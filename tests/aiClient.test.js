@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAiClient } from '../src/game/aiClient.js';
+
+const jsonRes = (data, status = 200, headers = {}) => ({
+  ok: status < 400,
+  status,
+  headers: { get: (n) => ({ 'content-type': 'application/json; charset=utf-8', ...headers })[n.toLowerCase()] || null },
+  json: async () => data,
+});
+const htmlRes = (type = 'text/html') => ({ ok: true, status: 200, headers: { get: () => type }, json: async () => { throw new Error('not json'); } });
+const q = { id: 'theo', place: 'kitchen', text: 'hello', history: [{ who: 'them', text: 'Hi.' }, { who: 'you', text: 'hello' }] };
+const ON = () => jsonRes({ ok: true, ai: true, timeoutMs: 6000, maxCalls: 60 });
+
+function client(answers, opts = {}) {
+  const calls = [];
+  const clock = { t: 0 };
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return typeof next === 'function' ? next(init, clock) : next;
+  };
+  return { ai: createAiClient({ fetchImpl, isOnline: () => true, now: () => clock.t, ...opts }), calls, clock };
+}
+
+test('no function on this site (a web page or a script comes back): hand-written lines, no waiting, never asked again', async () => {
+  for (const type of ['text/html', 'text/javascript']) {
+    const { ai, calls, clock } = client([htmlRes(type)]);
+    assert.equal(await ai.probe(), false);
+    assert.equal(ai.status, 'off');
+    clock.t += 60_000;
+    assert.equal(await ai.respond(q), null);
+    await ai.probe();
+    assert.equal(calls.length, 1);
+  }
+  const no = client([jsonRes({ ok: true, ai: false })]);
+  assert.equal(await no.ai.probe(), false);
+  no.clock.t += 60_000;
+  await no.ai.respond(q);
+  assert.equal(no.calls.length, 1, '"no model set up" is a real answer and is not asked again');
+});
+
+test('offline or no answer: off at once, and asked again later (a few times only)', async () => {
+  let online = false;
+  const off = client([ON()], { isOnline: () => online });
+  assert.equal(await off.ai.probe(), false);
+  assert.equal(off.calls.length, 0);
+  online = true;
+  assert.equal(await off.ai.probe(), true, 'back online: the next check works');
+
+  const { ai, calls, clock } = client([new Error('network'), new Error('network'), ON(), jsonRes({ ok: true, text: 'Hi.' })]);
+  assert.equal(await ai.probe(), false);
+  assert.equal(ai.status, 'off');
+  assert.equal(await ai.respond(q), null); // too soon to ask again
+  assert.equal(calls.length, 1);
+  clock.t += 16_000;
+  assert.equal(await ai.respond(q), null); // asks again in the background; this reply does not wait
+  await ai.probe();
+  assert.equal(calls.length, 2);
+  await ai.probe(); // pressing Start straight away does not ask again yet
+  assert.equal(calls.length, 2);
+  clock.t += 16_000;
+  await ai.probe(); // e.g. the next player presses Start
+  assert.equal(ai.status, 'on');
+  assert.deepEqual(await ai.respond(q), { text: 'Hi.' });
+
+  const never = client([new Error('x'), new Error('x'), new Error('x'), new Error('x')]);
+  await never.ai.probe();
+  for (let i = 0; i < 10; i++) {
+    never.clock.t += 20_000;
+    await never.ai.respond(q);
+    await never.ai.probe();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  assert.equal(never.calls.length, 3, 'gives up after a few tries');
+});
+
+test('before the answer to "is a model set up?" arrives, replies do not wait for it', async () => {
+  let release;
+  const { ai } = client([() => new Promise((r) => (release = () => r(ON())))]);
+  assert.equal(await ai.respond(q), null); // asks in the background, answers at once
+  release();
+  await ai.probe();
+  assert.equal(ai.status, 'on');
+});
+
+test('a model reply is used; the browser sends only character, place, text, earlier lines and story progress', async () => {
+  const { ai, calls } = client([ON(), jsonRes({ ok: true, text: ' Look down, Danny. ' })]);
+  await ai.probe();
+  assert.deepEqual(await ai.respond({ ...q, unlocked: ['tiles'] }), { text: 'Look down, Danny.' });
+  const sent = JSON.parse(calls[1].init.body);
+  assert.deepEqual(Object.keys(sent).sort(), ['character', 'history', 'place', 'text', 'unlocked']);
+  assert.deepEqual(sent.history, [{ who: 'them', text: 'Hi.' }]);
+  assert.deepEqual(sent.unlocked, ['tiles']);
+  assert.equal(calls[1].url, '/api/chat');
+});
+
+test('two failures in a row, or four in all, switch to hand-written lines for the rest of the session', async () => {
+  const { ai, calls } = client([ON(), jsonRes({ ok: false, reason: 'upstream' }, 502), jsonRes({ ok: true, text: 'Fine.' }), new Error('down'), jsonRes({ ok: false, reason: 'timeout' }, 504), jsonRes({ ok: true, text: 'never asked' })]);
+  await ai.probe();
+  assert.equal(await ai.respond(q), null);
+  assert.deepEqual(await ai.respond(q), { text: 'Fine.' }); // a success clears the run
+  assert.equal(await ai.respond(q), null);
+  assert.equal(await ai.respond(q), null);
+  assert.equal(ai.status, 'off');
+  assert.equal(await ai.respond(q), null);
+  assert.equal(calls.length, 5);
+
+  const bad = () => jsonRes({ ok: false, reason: 'empty' }, 502);
+  const good = () => jsonRes({ ok: true, text: 'ok' });
+  const alt = client([ON(), bad(), good(), bad(), good(), bad(), good(), bad(), good()]);
+  await alt.ai.probe();
+  for (let i = 0; i < 8; i++) await alt.ai.respond(q);
+  assert.equal(alt.ai.status, 'off', 'a model that fails every other time is switched off too');
+  assert.equal(alt.calls.length, 8);
+});
+
+test('a model that works but is slow is used twice, then switched off', async () => {
+  const slow = (text) => (init, clock) => { clock.t += 5000; return jsonRes({ ok: true, text }); };
+  const { ai, calls } = client([ON(), slow('one'), slow('two'), slow('three')]);
+  await ai.probe();
+  assert.deepEqual(await ai.respond(q), { text: 'one' });
+  assert.equal(ai.status, 'on');
+  assert.deepEqual(await ai.respond(q), { text: 'two' });
+  assert.equal(ai.status, 'off');
+  assert.equal(await ai.respond(q), null);
+  assert.equal(calls.length, 3);
+});
+
+test('"too many requests" pauses the model without counting as a failure', async () => {
+  const limited = () => jsonRes({ ok: false, reason: 'rate' }, 429, { 'retry-after': '30' });
+  const { ai, calls, clock } = client([ON(), limited(), jsonRes({ ok: true, text: 'Back.' }), jsonRes({ ok: false, reason: 'busy' }, 429, { 'retry-after': '99999' }), jsonRes({ ok: true, text: 'Again.' })]);
+  await ai.probe();
+  assert.equal(await ai.respond(q), null);
+  assert.equal(await ai.respond(q), null); // still waiting: no request made
+  assert.equal(calls.length, 2);
+  assert.equal(ai.status, 'on');
+  clock.t += 31_000;
+  assert.deepEqual(await ai.respond(q), { text: 'Back.' });
+  assert.equal(await ai.respond(q), null);
+  clock.t += 121_000; // the wait is capped at two minutes
+  assert.deepEqual(await ai.respond(q), { text: 'Again.' });
+});
+
+test('a session has a call limit, some characters are never generated, and reset starts again', async () => {
+  const { ai, calls } = client([jsonRes({ ok: true, ai: true, maxCalls: 2 }), jsonRes({ ok: true, text: 'a' }), jsonRes({ ok: true, text: 'b' }), jsonRes({ ok: true, ai: true, maxCalls: 2 }), jsonRes({ ok: true, text: 'c' })], { skip: (id) => id === 'suitMan' });
+  await ai.probe();
+  assert.equal(await ai.respond({ ...q, id: 'suitMan' }), null);
+  await ai.respond(q);
+  await ai.respond(q);
+  assert.equal(await ai.respond(q), null, 'over the limit');
+  assert.equal(calls.length, 3);
+  ai.reset();
+  await ai.probe();
+  assert.deepEqual(await ai.respond(q), { text: 'c' });
+});
+
+test('a reply that arrives after a reset is ignored, and nothing ever throws', async () => {
+  let release;
+  const { ai } = client([ON(), () => new Promise((r) => (release = () => r(jsonRes({ ok: true, text: 'late' })))), ON(), () => { throw new TypeError('boom'); }]);
+  await ai.probe();
+  const pending = ai.respond(q);
+  ai.reset();
+  release();
+  assert.equal(await pending, null);
+  await ai.probe();
+  assert.equal(await ai.respond(q), null);
+});

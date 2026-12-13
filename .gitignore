@@ -5,3 +5,9 @@ dist/
 *.log
 .env
 .env.*
+
+# Secrets: the API key lives only in a Vercel environment variable (ALIBABA_API_KEY).
+.env.local
+
+# The teacher's assignment sheet is not ours to publish.
+docs/assignment.pdf

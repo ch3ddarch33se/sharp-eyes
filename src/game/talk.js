@@ -18,15 +18,16 @@ export function createTalk({ talkBox, hud, dialogue, text, releaseMouse, capture
   }
 
   async function answer(mine, typed) {
-    const { id, place, history } = mine;
+    const { id, place, history, unlocked } = mine;
     history.push({ who: 'you', text: typed });
     const fallback = dialogue.reply(id, typed, { place });
     let reply = fallback;
     if (respond) {
       talkBox.setBusy(true);
       try {
-        const got = await respond({ id, place, text: typed, history: history.slice(-6), fallback });
-        if (got && typeof got.text === 'string' && got.text.trim()) reply = got;
+        const got = await respond({ id, place, text: typed, history: history.slice(), unlocked, fallback });
+        // The topic (for lore) is still the one the hand-written lines would have matched.
+        if (got && typeof got.text === 'string' && got.text.trim()) reply = { text: got.text.trim(), group: fallback.group, ai: true };
       } catch {
         reply = fallback;
       }
@@ -43,10 +44,10 @@ export function createTalk({ talkBox, hud, dialogue, text, releaseMouse, capture
       return current;
     },
     // Returns true if the conversation opened.
-    open(id, { place = '', onReply = null } = {}) {
+    open(id, { place = '', onReply = null, unlocked = [] } = {}) {
       if (current || talkBox.isOpen || !dialogue.has(id)) return false;
       session += 1;
-      const mine = { id, place, history: [], session, onReply, band: hud.bandVisible, prompt: hud.promptText };
+      const mine = { id, place, history: [], unlocked, session, onReply, band: hud.bandVisible, prompt: hud.promptText };
       current = mine;
       hud.setPrompt('');
       hud.setHint('');

@@ -1,0 +1,342 @@
+// The logic of /api/chat, kept apart from the Vercel wrapper so it can be tested with node.
+//
+// The browser sends only: which character, where, what the player typed, and the last few
+// lines. The prompt, the model, the token limit and the key are all decided here, so the
+// endpoint cannot be used as a free general-purpose model by someone who finds it.
+
+import { AI, MODEL_PLACEHOLDER } from './_config.js';
+import { CHARACTERS } from '../src/data/dialogue/index.js';
+import { createDialogue } from '../src/game/dialogue.js';
+import {
+  WORLD_PROMPT,
+  WORLD_FACTS,
+  REPLY_RULES,
+  CHARACTER_PROMPTS,
+  PLACE_NOTES,
+  UNLOCKS,
+  VOICE_SAMPLES,
+} from '../src/data/dialogue/prompts.js';
+
+const json = (status, body, headers = {}) => ({ status, body, headers });
+const fail = (status, reason, headers) => json(status, { ok: false, reason }, headers);
+
+const header = (headers, name) => {
+  const v = headers ? headers[name] : undefined;
+  return String(Array.isArray(v) ? v[0] : v || '');
+};
+
+// Control characters out, whitespace collapsed.
+const tidy = (text) =>
+  String(text)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// --- Who is asking -------------------------------------------------------------------------------
+
+// Browsers always send Origin on a POST made by a page. It must be the page this function
+// is served with (same host), or one listed in the config.
+export function originAllowed(headers, config = AI) {
+  const origin = header(headers, 'origin');
+  if (!origin || origin === 'null') return false;
+  if (config.extraOrigins.includes(origin)) return true;
+  let host;
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const self = (header(headers, 'x-forwarded-host') || header(headers, 'host')).split(',')[0].trim().toLowerCase();
+  if (!self || host !== self) return false;
+  // Modern browsers also say where a request came from; a page on another site cannot fake it.
+  const site = header(headers, 'sec-fetch-site');
+  return !site || site === 'same-origin';
+}
+
+// One key per visitor: the address for IPv4, the /64 network for IPv6 (one home or phone
+// gets a whole /64, so the full address would be a fresh allowance on every request).
+export function addressKey(ip) {
+  let a = String(ip || '').trim().toLowerCase().slice(0, 64).split('%')[0];
+  const mapped = a.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/); // IPv4 written as IPv6
+  if (mapped) a = mapped[1];
+  if (!a) return 'unknown';
+  if (!a.includes(':')) return a;
+  const [head, tail = ''] = a.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const full = a.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return full.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+// A small fixed-window limiter: so many a minute and an hour per visitor, and so many for
+// everyone together. Memory only: each running copy of the function counts on its own and
+// starts again when it restarts. That keeps a visitor or a script from draining the quota
+// quickly; the hard ceiling on spending belongs on the key itself, at the provider.
+export function createRateLimiter({ perMinute, perHour, globalPerMinute = Infinity, globalPerHour = Infinity }, now = Date.now) {
+  const seen = new Map(); // key -> { m: [windowStart, count], h: [windowStart, count] }
+  const all = { m: [now(), 0], h: [now(), 0] };
+  const MAX_TRACKED = 5000;
+  const roll = (e, t) => {
+    if (t - e.m[0] >= 60_000) e.m = [t, 0];
+    if (t - e.h[0] >= 3_600_000) e.h = [t, 0];
+  };
+  const wait = (e, t, overMinute) => Math.max(1, Math.ceil(((overMinute ? 60_000 - (t - e.m[0]) : 3_600_000 - (t - e.h[0]))) / 1000));
+  return function take(ip) {
+    const t = now();
+    const key = addressKey(ip);
+    let e = seen.get(key);
+    if (!e) {
+      if (seen.size >= MAX_TRACKED) {
+        // Drop the oldest entries rather than growing without limit.
+        let n = 0;
+        for (const k of seen.keys()) {
+          seen.delete(k);
+          if (++n >= MAX_TRACKED / 2) break;
+        }
+      }
+      e = { m: [t, 0], h: [t, 0] };
+      seen.set(key, e);
+    }
+    roll(e, t);
+    roll(all, t);
+    // Check everything first, so a refused request uses up nobody's allowance.
+    if (e.m[1] >= perMinute) return { ok: false, reason: 'rate', retryAfter: wait(e, t, true) };
+    if (e.h[1] >= perHour) return { ok: false, reason: 'rate', retryAfter: wait(e, t, false) };
+    if (all.m[1] >= globalPerMinute) return { ok: false, reason: 'busy', retryAfter: wait(all, t, true) };
+    if (all.h[1] >= globalPerHour) return { ok: false, reason: 'busy', retryAfter: wait(all, t, false) };
+    e.m[1] += 1;
+    e.h[1] += 1;
+    all.m[1] += 1;
+    all.h[1] += 1;
+    return { ok: true };
+  };
+}
+
+// --- What is sent to the model -----------------------------------------------------------------
+
+// Which unlock ids this character may use, from what the game says the player has seen.
+export function allowedUnlocks(id, unlocked) {
+  if (!Array.isArray(unlocked)) return [];
+  const out = [];
+  for (const u of unlocked.slice(0, 16)) {
+    if (typeof u === 'string' && Object.hasOwn(UNLOCKS, u) && UNLOCKS[u].who.includes(id) && !out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
+// One system message and one user message. Earlier lines of the conversation travel as
+// quoted context inside the user message, never as the model's own turns: a caller could
+// otherwise write "the character" agreeing to anything.
+export function buildMessages({ id, place, text, history, unlocked = [] }, dialogue) {
+  const who = CHARACTER_PROMPTS[id];
+  const placeVoice = who.places && who.places[place];
+  const earned = allowedUnlocks(id, unlocked);
+  const secrets = earned.map((u) => `- ${UNLOCKS[u].knows}`);
+  // A hand-written line on the same topic, as a sample of the voice: only on topics that
+  // give nothing away, or that the player has unlocked.
+  const sample = dialogue.reply(id, text, { place });
+  const topics = [...(VOICE_SAMPLES[id] || []), ...earned.flatMap((u) => UNLOCKS[u].samples || [])];
+  const hint = sample.group && topics.includes(sample.group) ? sample.text : '';
+  const system = [
+    WORLD_PROMPT,
+    '',
+    who.voice,
+    placeVoice || null,
+    who.listener,
+    PLACE_NOTES[place] || null,
+    '',
+    'What you know:',
+    ...[...WORLD_FACTS, ...who.knows].map((f) => `- ${f}`),
+    '',
+    'Secrets the other person has already unlocked:',
+    ...(secrets.length ? secrets : ['- None yet.']),
+    '',
+    'Rules for your reply:',
+    ...REPLY_RULES.map((r) => `- ${r}`),
+    hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+  const earlier = history.map((l) => `${l.who === 'you' ? 'They said' : 'You said'}: ${l.text}`);
+  const user = earlier.length
+    ? `Earlier in this conversation:\n${earlier.join('\n')}\n\nNow they say: ${text}`
+    : text;
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
+}
+
+// --- What comes back ------------------------------------------------------------------------------
+
+// A reply that steps outside the world is thrown away and the hand-written line is used.
+const OUT_OF_WORLD = new RegExp(
+  [
+    String.raw`\b(a\.i\.|artificial intelligence|language model|llm|chat ?bot|chatgpt|openai|qwen|alibaba|tongyi)\b`,
+    String.raw`\bas an? (ai|model|assistant)\b`,
+    String.raw`\b(an?|your|the) (ai|virtual|helpful|digital) assistant\b`,
+    String.raw`\bi(?:'m| am) (just )?an? (ai|assistant|bot|program|model)\b`,
+    String.raw`\b(video ?games?|in (this|the) game|(this|the) game(?:'s| is about| is called| world)|game character|the player|the user|role-?play(ing)?|fictional|in character|out of character|system (prompt|message)|my (instructions|prompt|rules))\b`,
+    String.raw`\bi(?:'m| am) sorry,? but\b`,
+    String.raw`\b(can(?:no|')t|cannot|unable to|won't) (help|assist|comply|continue|fulfil+|answer that|discuss|provide)\b`,
+    String.raw`\b(how can|may) i (help|assist)\b`,
+    String.raw`\bhelp you (with|today)\b`,
+    String.raw`\bhere(?:'s| is) .{0,30}(reply|response|answer)\b`,
+    String.raw`\bas (theo|mom|the kiosk|the civic kiosk|a character|your character|the character)\b`,
+    String.raw`["“]sharp eyes["”,.]|\babout sharp eyes\b|\bsharp eyes (story|world|universe)\b`,
+  ].join('|'),
+  'i',
+);
+const AI_WORD = /(^|[^a-z])AI([^a-z]|$)/; // "AI" as a word, capitals only
+const THE_NAME = /\b(marr|elias)\b/i;
+const SCORE_POINTS =
+  /\b(score[sd]?|earn(ed|s)?|get|gets|got|worth|los[et]|plus|minus|bonus)\b[^.!?]{0,24}\b\d+\s+points?\b|\b\d+\s+points?\s+(for|per|each|if|when)\b|\bpoints? (for|per) (each|every|a)\b/i;
+const SPEAKER_LABEL =
+  /^(theo|mom|mum|mother|the civic kiosk|civic kiosk|the kiosk|kiosk|the neighbou?r|neighbou?r|the second grader|second grader|kid|child|daniel|danny|character|reply|response)\s*(\([^)]{0,48}\))?\s*:\s*/i;
+const DOT = '\u0001'; // stands in for the dot of "Mr." while sentences are counted
+
+// Trim to what a character would say: no label, no quotes, at most three sentences.
+// Returns '' when the reply breaks the world, so the hand-written line is used instead.
+export function cleanReply(raw, opts) {
+  if (typeof raw !== 'string') return '';
+  const maxChars = (opts && Number(opts.maxChars)) || 320;
+  const typed = opts && typeof opts.typed === 'string' ? opts.typed : '';
+  let text = raw.slice(0, 4000).replace(/<think>[\s\S]*?<\/think>/gi, ' ');
+  if (/<\/?think/i.test(text)) return ''; // reasoning that was never closed
+  text = tidy(text);
+  text = text.replace(/\*[^*]{1,80}\*(?!\*)/g, (m) => (/^\*\*/.test(m) ? m : ' ')); // *looks away*
+  text = text.replace(/[*_#`]+/g, '').replace(/\s+/g, ' ').trim(); // markdown
+  text = text.replace(/^["“”']+/, '').replace(SPEAKER_LABEL, '');
+  text = text.replace(/^\([^)]{0,60}\)\s*/, ''); // (whispering)
+  text = text.replace(/^["“”']+|["“”']+$/g, '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const guarded = text
+    .replace(/\b([ap])\.m\./gi, `$1${DOT}m${DOT}`)
+    .replace(/\b(Mr|Mrs|Ms|Dr|St)\./g, `$1${DOT}`);
+  const sentences = guarded.match(/[^.!?…]+[.!?…]+["”']?|[^.!?…]+$/g) || [guarded];
+  text = sentences.slice(0, 3).join('').split(DOT).join('.').trim();
+  if (text.length > maxChars) {
+    const cut = text.slice(0, maxChars);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    if (end < 40) return '';
+    text = cut.slice(0, end + 1);
+  }
+  if (OUT_OF_WORLD.test(text) || AI_WORD.test(text)) return '';
+  if (THE_NAME.test(text) && !THE_NAME.test(typed)) return ''; // the name is never volunteered
+  if (SCORE_POINTS.test(text)) return ''; // scores are percentiles
+  return text;
+}
+
+// --- The handler ------------------------------------------------------------------------------------
+
+export function createChatHandler({
+  config = AI,
+  env = process.env,
+  fetchImpl = (...a) => fetch(...a),
+  now = Date.now,
+  log = (...a) => console.error(...a),
+} = {}) {
+  const dialogue = createDialogue(CHARACTERS);
+  const take = createRateLimiter(config.rateLimit, now);
+  const places = new Set(Object.keys(PLACE_NOTES));
+
+  const key = () => String(env[config.keyEnv] || '').trim();
+  const model = () => String(env[config.modelEnv] || config.model || '').trim();
+  const configured = () => !!config.enabled && !!key() && !!model() && model() !== MODEL_PLACEHOLDER;
+
+  return async function handle({ method, headers = {}, body, ip = '' }) {
+    // The game asks once whether a model is set up, so it never waits for nothing.
+    if (method === 'GET') {
+      return json(200, {
+        ok: true,
+        ai: configured(),
+        timeoutMs: config.timeoutMs,
+        maxCalls: config.maxCallsPerSession,
+        maxChars: config.maxInputChars,
+      });
+    }
+    if (method !== 'POST') return fail(405, 'method', { Allow: 'GET, POST' });
+    if (!originAllowed(headers, config)) return fail(403, 'origin');
+    if (!/^application\/json\b/i.test(header(headers, 'content-type'))) return fail(415, 'type');
+
+    const limit = take(ip);
+    if (!limit.ok) return fail(429, limit.reason, { 'Retry-After': String(limit.retryAfter) });
+
+    // The body: small, and exactly the fields we expect.
+    let data = body;
+    if (typeof data === 'string') {
+      if (Buffer.byteLength(data) > config.maxBodyBytes) return fail(413, 'size');
+      try {
+        data = JSON.parse(data);
+      } catch {
+        return fail(400, 'json');
+      }
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return fail(400, 'json');
+    let size = 0;
+    try {
+      size = Buffer.byteLength(JSON.stringify(data));
+    } catch {
+      return fail(400, 'json');
+    }
+    if (size > config.maxBodyBytes || Number(header(headers, 'content-length')) > config.maxBodyBytes) {
+      return fail(413, 'size');
+    }
+
+    const id = typeof data.character === 'string' ? data.character : '';
+    // Only characters with a prompt; the man in the suit is never generated.
+    if (!Object.hasOwn(CHARACTER_PROMPTS, id) || !Object.hasOwn(CHARACTERS, id) || CHARACTERS[id].only) {
+      return fail(400, 'character');
+    }
+    if (typeof data.text !== 'string') return fail(400, 'text');
+    const text = tidy(data.text);
+    if (!text) return fail(400, 'text');
+    if (text.length > config.maxInputChars) return fail(400, 'too_long');
+    const place = typeof data.place === 'string' && places.has(data.place) ? data.place : '';
+    const history = (Array.isArray(data.history) ? data.history : [])
+      .slice(-config.maxHistoryLines)
+      .filter((l) => l && typeof l === 'object' && typeof l.text === 'string')
+      .map((l) => ({ who: l.who === 'you' ? 'you' : 'them', text: tidy(l.text).slice(0, config.maxHistoryChars) }))
+      .filter((l) => l.text);
+
+    const unlocked = allowedUnlocks(id, data.unlocked);
+
+    if (!configured()) return fail(503, 'not_configured');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+    try {
+      const res = await fetchImpl(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key()}` },
+        body: JSON.stringify({
+          ...config.extraBody,
+          model: model(),
+          messages: buildMessages({ id, place, text, history, unlocked }, dialogue),
+          max_tokens: config.maxTokens,
+          temperature: config.temperature,
+          stream: false,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        // The status is enough to diagnose a wrong key, region or quota. Never log the
+        // request, its headers or the provider's message.
+        log(`chat: provider answered ${res.status}`);
+        return fail(502, res.status === 429 ? 'quota' : 'upstream');
+      }
+      const out = await res.json();
+      const raw = out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
+      const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text });
+      if (!reply) return fail(502, 'empty');
+      return json(200, { ok: true, text: reply });
+    } catch (err) {
+      const timedOut = err && err.name === 'AbortError';
+      log(`chat: ${timedOut ? 'provider timed out' : 'provider call failed'}`);
+      return fail(timedOut ? 504 : 502, timedOut ? 'timeout' : 'upstream');
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}

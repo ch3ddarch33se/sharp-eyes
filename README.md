@@ -1,0 +1,59 @@
+# Sharp Eyes
+
+A short first-person browser game for a dystopian story project. You walk a little brother
+through the Daily Walk: a looping hallway where you turn back if something has changed and
+keep walking if nothing has. It takes about five minutes.
+
+Mild horror and flickering lights.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+The offline build (`npm run build`, then `npm run preview`) plays the whole game with no
+internet. Tests: `npm test`.
+
+## Layout
+
+- `src/data/` — every line of story text, dialogue and lore, kept apart from the code.
+  `canon.js` is the story (Draft 3 in `docs/build-brief.md`), word for word.
+- `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/` — the game.
+- `api/` — one small server function, `/api/chat`, used for typed conversations.
+- `docs/` — the build brief and the world bible.
+
+## Typed conversations and the API key
+
+Every character has hand-written replies, and the game is complete with only those.
+If a model is set up, `/api/chat` asks it for a reply first and falls back to the
+hand-written line on any error, timeout or limit.
+
+**The API key is never in this repository.** It is read from an environment variable on the
+server:
+
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `ALIBABA_API_KEY` | for AI replies | The provider key. Set it in Vercel: Project → Settings → Environment Variables. |
+| `ALIBABA_MODEL` | optional | Model id. Overrides `model` in `api/_config.js`. |
+
+The base URL, model, timeout and limits are in `api/_config.js`. With no key, or with the
+model left as the placeholder, the function answers "not set up" and the game uses its own
+lines.
+
+`/api/chat` is public, so it is limited:
+
+- only requests from the site's own pages are accepted (other websites are refused; a
+  script that fakes its headers is not, which is what the other limits are for);
+- the browser sends only a character, a place, up to 200 typed characters and a few earlier
+  lines; the prompt, model and reply length are fixed on the server;
+- per-address and overall rate limits, kept in memory.
+
+These slow abuse down. The hard ceiling on spending belongs on the key itself, in the
+provider's console.
+
+## Credits
+
+Hallway rules adapted from *The Exit 8* by Kotake Create. Full credits, including AI use,
+are on the game's credits screen.

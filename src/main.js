@@ -11,6 +11,7 @@ import { createSound } from './audio/sound.js';
 import { createSettings, TEXT_SCALE } from './game/settings.js';
 import { createDialogue } from './game/dialogue.js';
 import { createTalk } from './game/talk.js';
+import { createAiClient } from './game/aiClient.js';
 import { CHARACTERS } from './data/dialogue/index.js';
 import { createHallway } from './scenes/hallway.js';
 import { createKitchen } from './scenes/kitchen.js';
@@ -87,8 +88,11 @@ const ctx = {
 };
 const session = { answer: '' };
 
-// Typed conversations. Replies come from the hand-written lines in src/data/dialogue.
+// Typed conversations. A model answers through /api/chat when one is set up on this site;
+// otherwise, and whenever it fails, the reply is the hand-written line from src/data/dialogue.
 const dialogue = createDialogue(CHARACTERS);
+const ai = createAiClient({ skip: (id) => !!(CHARACTERS[id] && CHARACTERS[id].only) });
+ai.probe(); // asked once, in the background, long before anyone types
 const talk = createTalk({
   talkBox,
   hud,
@@ -96,7 +100,7 @@ const talk = createTalk({
   text: TALK,
   releaseMouse: ctx.releaseMouse,
   captureMouse: ctx.captureMouse,
-  respond: null, // step 5: ask the model first, fall back to the hand-written line
+  respond: (question) => ai.respond(question),
   onClose({ id, place, history }) {
     // They get a last word as you walk away, if you said anything.
     if (!history.some((h) => h.who === 'you')) return;
@@ -189,6 +193,7 @@ const title = createTitleScreen(uiRoot, {
   controlsHint: CONTROL_HINT,
   onStart: () => {
     sound.unlock();
+    ai.probe();
     startDay('kitchen');
   },
   onResetSave: resetSave,
@@ -454,6 +459,8 @@ window.addEventListener(
     e.preventDefault();
     e.stopImmediatePropagation();
     resetSave();
+    ai.reset(); // the next classmate gets a fresh session
+    ai.probe();
     showTitle();
   },
   true,
@@ -499,6 +506,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     talkBox,
     talk,
     dialogue,
+    ai,
     exitScreen,
     title,
     sound,

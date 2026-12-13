@@ -8,6 +8,7 @@ import { HALLWAY_BEATS, WALK_RULES } from '../data/hallwayBeats.js';
 import { CANON, SCREEN_TEXT } from '../data/canon.js';
 import { OBJECTIVES, PROMPTS, HINTS, CHOICE, BAND } from '../data/uiText.js';
 import { ENDINGS } from '../data/endings.js';
+import { UNLOCK_AFTER } from '../data/dialogue/unlocks.js';
 
 // The hallway scene: one corridor segment that brings the player back to its start.
 //
@@ -927,7 +928,9 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     talk() {
       if (!lp || ending || pendingEnd || logic.state.ended || lp.choiceOpen || captions.blocking) return false;
       if (blinkT >= 0 || (seq && seq.hold) || !theo.group.visible || !ctx.talkTo) return false;
-      return ctx.talkTo('theo', { place: 'hallway' });
+      // What Theo may talk about depends on which story lines have been on screen this walk.
+      const unlocked = Object.keys(UNLOCK_AFTER).filter((u) => walk && walk.shown.has(UNLOCK_AFTER[u]));
+      return ctx.talkTo('theo', { place: 'hallway', unlocked });
     },
     get logic() {
       return logic;
