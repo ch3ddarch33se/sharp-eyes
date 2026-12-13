@@ -18,18 +18,20 @@ export const STREET_BEATS = {
   // "It's not hard," he said on the way to the morning walk. The player may walk the home
   // street while Daniel explains, but the pair waits at the kerb until he has finished.
   opening: [
+    { fx: 'objective', arg: 'listen' },
     { fx: 'speed', arg: 'talk' },
     { say: ['r1a', 'r1b', 'r1c', 'r1d', 'r2a', 'r2b'] },
     { fx: 'lookAt', arg: 'theo' },
     { say: 'r3' },
     { fx: 'lookAt', arg: 'ahead' },
     { fx: 'speed', arg: 'walk' },
+    { fx: 'objective', arg: 'street' },
     { fx: 'talkDone' },
   ],
   walk: [
     { z: -4, needsTalk: true, caption: 'r4' }, // lampposts and their signs
     { z: -29, scene: [{ fx: 'lookAt', arg: 'statue' }, { caption: 'r5a' }], hold: false }, // entering the square
-    { near: 'kids', within: 12, z: -45, scene: [{ caption: 'r5b' }, { caption: 'r5c' }], hold: false },
+    { near: 'kids', within: 7, z: -41, scene: [{ caption: 'r5b' }, { caption: 'r5c' }], hold: false },
     { z: -54, scene: [{ fx: 'lookAt', arg: 'okafor' }, { caption: 'r6' }], hold: false }, // the Okafor house
     { z: -74.5, scene: [{ caption: 'e1' }, { fx: 'objective', arg: 'scan' }], hold: false }, // the entrance
   ],
@@ -101,5 +103,5 @@ export const STREET_RULES = {
   tileDay1: '#ffffff', // the first square in Theo's notebook
   tileNow: WALK_RULES.tileRed, // the tiles as they really are
   notebookSquares: WALK_RULES.notebookSquares,
-  tileCompareSeconds: 12, // the Day 1 / today comparison stays this long unless dismissed
+  tileCompareSeconds: 7, // the Day 1 / today comparison stays this long unless dismissed
 };

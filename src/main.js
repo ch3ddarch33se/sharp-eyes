@@ -126,7 +126,11 @@ function applySetting(key, value) {
     document.documentElement.style.setProperty('--ui-scale', String(TEXT_SCALE[value] || 1));
   } else if (key === 'graphics') {
     if (value === 'low' || value === 'high') view.setQuality(value);
-    else view.auto = true;
+    else {
+      // Auto starts from high again and drops by itself only if the frame rate asks for it.
+      view.setQuality('high', { byAuto: true });
+      view.auto = true;
+    }
   }
 }
 for (const [key, value] of Object.entries(settings.all())) applySetting(key, value);
@@ -197,7 +201,7 @@ const menuOpen = () =>
 
 function play() {
   paused = false;
-  controls.enabled = true;
+  controls.enabled = !trans || trans.phase === 'back'; // not while a fade is still going dark
   controls.clearKeys();
   hud.hidePanel('pause');
   hud.hidePanel('day');
@@ -251,7 +255,7 @@ function stopForMenu() {
 }
 
 controls.on('pause', ({ source } = {}) => {
-  if (menuOpen() || trans) return;
+  if (menuOpen()) return;
   if (source === 'unlock' && (mouseLent || talkBox.isOpen)) return; // we gave the mouse back on purpose
   if (!paused) pause();
   else if (source === 'key') play(); // losing the mouse lock can pause, never resume
@@ -269,14 +273,21 @@ controls.on('lock', (locked) => {
 // E, Space, click, Enter: first dismiss a story line, otherwise use whatever is in front.
 function onInteract() {
   if (paused || trans || talkBox.isOpen) return;
-  if (captions.advance()) return;
+  // While a story line is held, the key only ever moves the story on.
+  if (captions.blocking) {
+    captions.advance();
+    return;
+  }
   if (active.interact) active.interact();
 }
 controls.on('interact', onInteract);
 // Enter: dismiss a story line, otherwise talk to whoever is nearest.
 controls.on('talk', () => {
   if (paused || trans || talkBox.isOpen) return;
-  if (captions.advance()) return;
+  if (captions.blocking) {
+    captions.advance();
+    return;
+  }
   if (active.talk && active.talk()) return;
   if (active.interact) active.interact();
 });
@@ -341,6 +352,8 @@ function startDay(from = 'kitchen') {
   talk.close();
   talkBox.close();
   mouseLent = false;
+  lookHintOn = false;
+  clearTimeout(lookHintTimer);
   inDay = true;
   cutTo(from, from === 'street' ? { mode: 'morning' } : undefined);
   hud.setHint(CONTROL_HINT);
@@ -378,7 +391,7 @@ function showDayComplete() {
       { label: MENU.title, onClick: () => showTitle(), ghost: true },
     ],
   });
-  hud.showPanel('day');
+  hud.showPanel('day', { focus: false });
 }
 
 scenes.hallway.on('end', (result) => {
@@ -414,6 +427,8 @@ function showTitle() {
   talk.close();
   talkBox.close();
   mouseLent = false;
+  lookHintOn = false;
+  clearTimeout(lookHintTimer);
   exitScreen.hide();
   hud.hidePanel('day');
   captions.clear();
@@ -430,12 +445,19 @@ function showTitle() {
 }
 
 // Showcase mode: one hidden key puts the game back to a fresh Day 1 for the next classmate.
-window.addEventListener('keydown', (e) => {
-  if (e.code !== 'F9') return;
-  e.preventDefault();
-  resetSave();
-  showTitle();
-});
+// F9, or Alt+Shift+R on keyboards whose top row is brightness and volume. Caught before
+// anything else, so it works with a text box open.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (!(e.code === 'F9' || (e.altKey && e.shiftKey && e.code === 'KeyR'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    resetSave();
+    showTitle();
+  },
+  true,
+);
 
 // --- Frame loop ----------------------------------------------------------------------------------------------
 

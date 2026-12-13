@@ -128,8 +128,13 @@ export function createControls(canvas, camera) {
       return;
     }
     if (e.repeat) return;
-    if (e.code === 'KeyE' || e.code === 'Space') emit('interact', { source: 'key' });
-    else if (e.code === 'Enter') emit('talk');
+    if (e.code === 'KeyE' || e.code === 'Space') {
+      e.preventDefault();
+      emit('interact', { source: 'key' });
+    } else if (e.code === 'Enter') {
+      e.preventDefault();
+      emit('talk');
+    }
     else if (e.code === 'Escape') emit('pause', { source: 'key' });
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));

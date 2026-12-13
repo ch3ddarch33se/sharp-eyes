@@ -6,7 +6,7 @@
 export default {
   id: 'theo',
   name: 'Theo',
-  hint: 'Ask about the tiles, his notebook, the bill, Dad…',
+  hint: 'Ask about the tiles, his notebook, the bill, the walk…',
   greeting: [
     'Danny. You keep looking at the hairs. I keep looking at everything else.',
     'What. I\'m listening. I just look at stuff while I listen.',
@@ -30,16 +30,16 @@ export default {
         'Mr. Okafor complained about something last month. Then the curtains went.',
         'You can see right through his front window now. Where did he go, Danny?',
         'He used to say good morning really loud. I haven\'t heard it in a while.',
-        'He was upset about the park. I don\'t remember what he said, just that he was loud about it.',
+        'He was upset about something. I don\'t remember what, just that he was loud about it.',
       ],
     },
     {
       id: 'notebook',
-      keywords: ['notebook', 'squares', 'crayon', 'pencil', 'sock', 'paper', 'drawing', 'book'],
+      keywords: ['notebook', 'squares', 'crayon', 'pencil', 'sock', 'paper', 'drawing', 'book', 'write', 'writing', 'wrote'],
       lines: [
         'One square for every walk. The colour of the floor that day. That\'s all it is.',
-        'The first square is white. Don\'t tell anyone where I keep it, okay?',
-        'Next to each other, no two look different. Put the first one next to the last one, though.',
+        'Don\'t tell anyone where I keep it, okay?',
+        'Next to each other, no two look different.',
         'I know paper\'s not allowed. That\'s why it\'s small enough for a sock.',
         'I colour it at the table after. You have to remember the floor all the way home.',
       ],
@@ -59,7 +59,6 @@ export default {
       keywords: ['grey coat', 'gray coat', 'coat', 'walker', 'the man', 'that man', 'his face', 'stranger'],
       lines: [
         'The man in the grey coat walks the other way. Every loop. Eyes on the floor.',
-        'He doesn\'t have a wristband. Everybody has a wristband. Even me.',
         'He\'s in loop zero, so he doesn\'t count. You said memorize all of it. I did.',
         'He walks like somebody I know. I just never get to see his face.',
         'Never trust a face. That\'s what they say in class. But what if you know the face?',
@@ -69,20 +68,18 @@ export default {
       id: 'fountain',
       keywords: ['fountain', 'drink', 'water', 'thirst'],
       lines: [
-        'There used to be a drinking fountain between the fifth and sixth doors. Now there\'s just wall.',
-        'The wall there is smoother than the rest. Like somebody patched it.',
-        'You remember it, right? You had to stand on your toes. Where do fountains go?',
-        'Nobody talks about it. It\'s like it was always wall.',
+        'Count to the fifth door. Then look at the wall after it.',
+        'Where do fountains go, Danny?',
+        'Nobody talks about it. So I stopped asking.',
       ],
     },
     {
       id: 'doors',
       keywords: ['door', 'deadbolt', 'bolt', 'lock', 'slot'],
       lines: [
-        'Every door has a deadbolt. On the outside. Our front door at home locks on the inside.',
-        'There\'s a slot in each door at eye level. Grown-up eye level. Not mine.',
-        'The screws on the deadbolts still shine. Shiny means new, right?',
-        'The doors never open. So why do they need locks?',
+        'Look at the doors, Danny. Not the handles.',
+        'Our front door at home locks on the inside. Look which side theirs lock on.',
+        'The doors never open. So what are they for?',
       ],
     },
     {
@@ -157,12 +154,21 @@ export default {
     },
     {
       id: 'help',
-      keywords: ['help', 'scared', 'afraid', 'stuck', 'hint', 'what do i do', 'how do i', 'advice'],
+      keywords: ['help', 'stuck', 'hint', 'what do i do', 'how do i', 'advice'],
       lines: [
         'Memorize loop zero. If something\'s different, turn back. If it\'s the same, keep walking.',
         'Look for the loose little things. A hair. A frame. A handle.',
         'Watch the exit sign, not the band. The band dings no matter what.',
         'I can point if you want. I\'m good at looking. Just not at the right things, they say.',
+      ],
+    },
+    {
+      id: 'fear',
+      keywords: ['scared', 'afraid', 'nervous', 'worried', 'are you ok', 'are you okay'],
+      lines: [
+        'Not of the loops. I just don\'t like the doors.',
+        'A little. Not of getting it wrong. Of you getting it wrong because of me.',
+        'Are you? You never look scared. You never look at anything else, either.',
       ],
     },
     {
@@ -172,7 +178,7 @@ export default {
         'Look at them, Danny. Not for hairs. Just at the colour.',
         'They never change between loops. So they never count. Right?',
         'Pinkish is what you call it when you only look at one day.',
-        'The first square in my notebook is white. So which day was the floor white?',
+        'I keep track of the floor. One square at a time.',
         'What colour would you say they are? Say it out loud.',
       ],
     },
@@ -250,7 +256,7 @@ export default {
         'Danny. Count to the fifth door. Then look at the wall after it.',
       ],
       generic: [
-        'Look at the doors. Not the handles. The locks.',
+        'Every door is the same, Danny. Look at one properly.',
         'Read the whole poster. Not just the big words.',
         'Look up, Danny. The cameras in the corners never move.',
         'The man in the grey coat. Look at his wrists.',

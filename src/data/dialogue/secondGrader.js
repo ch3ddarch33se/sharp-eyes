@@ -27,7 +27,7 @@ export default {
       keywords: ['okafor', 'curtain'],
       lines: [
         'I don\'t know a Mr. Okafor. Is he on your street?',
-        'When people go to the new building to get better, sometimes their house gets very tidy. Even the windows.',
+        'I don\'t know the grown-ups on your street. Only the ones at my school.',
         'Is Mr. Okafor a teacher? I only know the teachers at my school.',
       ],
     },
@@ -55,7 +55,7 @@ export default {
       keywords: ['park', 'building', 'fence', 'wellness', 'centre', 'center', 'construction'],
       lines: [
         'The new building is where people go to get better at looking.',
-        'There was a fence with smiley families painted on it. Before that it was... a park? I forget.',
+        'There was a fence with smiley families painted on it. I don\'t know what was there before.',
         'It has no windows so you can concentrate. That\'s what my mom says.',
         'People come back from there really happy. Really, really happy.',
       ],

@@ -10,11 +10,13 @@ import './captions.css';
 // A "line" is { text, kind, speaker } as stored in the data files. Text is shown exactly
 // as given; nothing here edits words.
 
-const READ_BASE = 1.5; // seconds
-const READ_PER_CHAR = 0.055;
+const READ_BASE = 0.8; // seconds
+const READ_PER_CHAR = 0.05; // about 240 words a minute
+const HELD_EXTRA = 1.15; // a held line waits a little longer before it moves on by itself
+const HURRY_PER_CHAR = 0.045; // the fastest a story line may go when more are waiting
 const MIN_SHOWN = 0.35; // a line cannot be skipped faster than this
 
-const readTime = (text) => Math.max(2.4, READ_BASE + text.length * READ_PER_CHAR);
+const readTime = (text) => Math.max(2.0, READ_BASE + text.length * READ_PER_CHAR);
 
 export function createCaptions(root) {
   const box = document.createElement('div');
@@ -33,7 +35,7 @@ export function createCaptions(root) {
   function show(item) {
     current = item;
     shownFor = 0;
-    duration = readTime(item.line.text) * (item.blocking ? 1.6 : 1);
+    duration = readTime(item.line.text) * (item.blocking ? HELD_EXTRA : 1);
     const { text, kind = 'narration', speaker = '' } = item.line;
     box.className = `cap show ${kind}${item.blocking ? ' blocking' : ''}`;
     speakerEl.textContent = kind === 'dialogue' ? speaker.toUpperCase() : '';
@@ -100,7 +102,12 @@ export function createCaptions(root) {
       if (!current) return;
       shownFor += dt;
       // Walking captions hurry up when more are waiting, so the words keep pace with the walk.
-      const limit = !current.blocking && queue.length ? Math.min(duration, 1.9) : duration;
+      // A story line still gets time to be read; only hints step aside quickly.
+      let limit = duration;
+      if (!current.blocking && queue.length) {
+        const least = current.line.kind === 'hint' ? 1.9 : Math.max(1.9, current.line.text.length * HURRY_PER_CHAR);
+        limit = Math.min(duration, least);
+      }
       if (shownFor >= limit) next();
     },
     clear() {

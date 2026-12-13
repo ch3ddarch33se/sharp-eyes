@@ -12,7 +12,7 @@ export function normalise(text) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9%+]+/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ') // "+18%" -> "18"
     .trim();
 }
 

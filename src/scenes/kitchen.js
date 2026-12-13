@@ -78,6 +78,7 @@ export function createKitchen(ctx) {
       radius: 4.2, // readable from where the player starts
       minDot: 0.8,
       label: PROMPTS.bill,
+      enabled: () => !billSeen, // read once: the story does not say it twice
       use() {
         billSeen = true;
         seqr.play([
@@ -151,7 +152,7 @@ export function createKitchen(ctx) {
     seqr.update(dt);
     cam.update(dt);
     steps.update();
-    things.update(!seqr.holding && leaving < 0 && !ctx.talking?.());
+    things.update(!seqr.holding && leaving < 0 && !captions.blocking && !ctx.talking?.());
 
     // Theo writes: small movements of the hand, eyes on the page.
     theo.setArmRaise('R', 0.95 + Math.sin(t * 7) * 0.05, 0.12 + Math.sin(t * 3.1) * 0.05);
@@ -177,7 +178,7 @@ export function createKitchen(ctx) {
     interact: () => things.interact(),
     // Enter: Theo is the only one here to talk to.
     talk() {
-      if (seqr.holding || leaving >= 0 || !ctx.talkTo) return false;
+      if (seqr.holding || captions.blocking || leaving >= 0 || !ctx.talkTo) return false;
       return ctx.talkTo('theo', { place: 'kitchen' });
     },
     on(name, fn) {

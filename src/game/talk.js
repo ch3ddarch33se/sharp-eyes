@@ -11,7 +11,8 @@ export function createTalk({ talkBox, hud, dialogue, text, releaseMouse, capture
     const was = current;
     current = null;
     session += 1;
-    hud.setBandVisible(true);
+    hud.setBandVisible(was.band);
+    hud.setPrompt(was.prompt); // the world stood still, so what was in front still is
     captureMouse();
     if (onClose) onClose(was);
   }
@@ -45,7 +46,7 @@ export function createTalk({ talkBox, hud, dialogue, text, releaseMouse, capture
     open(id, { place = '', onReply = null } = {}) {
       if (current || talkBox.isOpen || !dialogue.has(id)) return false;
       session += 1;
-      const mine = { id, place, history: [], session, onReply };
+      const mine = { id, place, history: [], session, onReply, band: hud.bandVisible, prompt: hud.promptText };
       current = mine;
       hud.setPrompt('');
       hud.setHint('');

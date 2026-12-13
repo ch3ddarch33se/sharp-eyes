@@ -445,7 +445,7 @@ export function createStreet(ctx) {
     steps.update();
     updatePeople(dt);
     if (!finishing) fireBeats();
-    things.update(!seqr.holding && !autoWalk && !finishing && !ctx.talking?.());
+    things.update(!seqr.holding && !autoWalk && !finishing && !captions.blocking && !ctx.talking?.());
 
     if (doorT >= 0) {
       doorT += dt;
@@ -475,7 +475,7 @@ export function createStreet(ctx) {
     },
     // Enter: whoever is in front, otherwise Theo, who is always beside you.
     talk() {
-      if (mode !== 'morning' || seqr.holding || autoWalk || finishing || !ctx.talkTo) return false;
+      if (mode !== 'morning' || seqr.holding || captions.blocking || autoWalk || finishing || !ctx.talkTo) return false;
       const front = things.current;
       if (front && (front.id === 'kid' || front.id === 'kiosk')) {
         front.use();

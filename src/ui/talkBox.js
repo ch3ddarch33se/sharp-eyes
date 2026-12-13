@@ -95,6 +95,8 @@ export function createTalkBox(root) {
     lines.push({ who: 'you', tag: '', text });
     render();
     safeCall(onSend, text);
+    // Clicking SAY moves the focus to the button: bring it back so the next words land in the box.
+    if (open && typeof input.focus === 'function') input.focus({ preventScroll: true });
   }
 
   function leave() {

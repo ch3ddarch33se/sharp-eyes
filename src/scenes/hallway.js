@@ -29,9 +29,7 @@ const BAND_RED = '#ff3b30';
 const BLINK = [
   [0.0, 1],
   [0.16, 1],
-  [0.2, 0.25],
-  [0.25, 0.9],
-  [0.31, 0],
+  [0.31, 0], // one dip to black and back: never a double flash
 ];
 const SWAP_AT = 0.08;
 const BLINK_END = BLINK[BLINK.length - 1][0];
@@ -836,6 +834,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
   function updateFlicker(dt) {
     if (blinkT >= 0 || pendingEnd || (lp && lp.flash > 0)) {
       flick.t = -1;
+      if (blinkT >= 0) flick.wait = Math.max(flick.wait, 1.5); // never right after a blink
       return;
     }
     if (flick.t < 0) {
@@ -926,7 +925,8 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     stats,
     // Enter: whisper to Theo. Not during a story scene, a blink or an ending.
     talk() {
-      if (!lp || ending || blinkT >= 0 || (seq && seq.hold) || !theo.group.visible || !ctx.talkTo) return false;
+      if (!lp || ending || pendingEnd || logic.state.ended || lp.choiceOpen || captions.blocking) return false;
+      if (blinkT >= 0 || (seq && seq.hold) || !theo.group.visible || !ctx.talkTo) return false;
       return ctx.talkTo('theo', { place: 'hallway' });
     },
     get logic() {

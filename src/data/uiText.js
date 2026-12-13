@@ -12,6 +12,7 @@ export const OBJECTIVES = {
   // Before and after the hallway
   kitchenBill: 'Look at the bill on the fridge.',
   kitchenLeave: 'Leave for the morning walk: go to the door.',
+  listen: 'Daniel explains the walk. Press E for the next line.',
   street: 'Walk Theo to the hallway entrance, at the end of the street.',
   scan: 'Scan your wristband at the post by the students\' door.',
   enter: "Go to the students' door.",

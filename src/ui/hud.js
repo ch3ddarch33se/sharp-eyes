@@ -24,6 +24,7 @@ export function createHud(root) {
   const theoBand = el('div', 'band-theo');
   band.append(theoBand);
   const objective = el('div', 'objective');
+  let promptText = '';
   const prompt = el('div', 'prompt');
   const choice = el('div', 'choice');
   const fade = el('div', 'fade');
@@ -91,8 +92,15 @@ export function createHud(root) {
     },
     // "[E] do the thing" under the crosshair.
     setPrompt(text) {
+      promptText = text || '';
       prompt.innerHTML = text ? `<kbd>E</kbd> ${text}` : '';
       prompt.classList.toggle('show', !!text);
+    },
+    get promptText() {
+      return promptText;
+    },
+    get bandVisible() {
+      return band.style.visibility !== 'hidden';
     },
     // The loop-eight choice: two ways to walk, shown side by side. Pass null to hide.
     setChoice(opts) {
@@ -165,12 +173,15 @@ export function createHud(root) {
       p.append(box);
       return p;
     },
-    showPanel(name) {
+    // focus: false leaves the buttons unfocused, so a key the player is still pressing
+    // from the game cannot press one by accident.
+    showPanel(name, { focus = true } = {}) {
       const p = panels.get(name);
       if (!p) return;
       p.classList.add('show');
       const first = p.querySelector('button');
-      if (first) first.focus({ preventScroll: true });
+      if (first && focus) first.focus({ preventScroll: true });
+      else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     },
     hidePanel(name) {
       const p = panels.get(name);
