@@ -161,8 +161,9 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 9, 10, 0.78);
+  background: rgba(8, 9, 10, 0.86);
   pointer-events: auto;
+  z-index: 30; /* over prompts, captions and close looks; under the title screen */
 }
 
 .panel.show {

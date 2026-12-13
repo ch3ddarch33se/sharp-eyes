@@ -89,7 +89,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     safeBeats[n] = bad ? { ...beat, anomaly: null } : beat;
   }
 
-  const listeners = { decision: new Set(), end: new Set(), loop: new Set() };
+  const listeners = { decision: new Set(), end: new Set(), loop: new Set(), flicker: new Set() };
   const emit = (name, arg) => listeners[name].forEach((fn) => fn(arg));
 
   // --- State ---
@@ -123,6 +123,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     headPitch: 0,
   };
   let camEase = null; // a scene gently turning Daniel's head: { target, t }
+  let flick = { wait: 9, t: -1 }; // the fluorescent tubes stutter now and then
   const walkerState = { s: WALKER_START, phase: 0, mode: 'walk', active: true };
 
   const tmp = new THREE.Vector3();
@@ -306,6 +307,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     pendingEnd = null;
     ending = null;
     camEase = null;
+    flick = { wait: 7 + rng() * 6, t: -1 };
     blinkT = -1;
     tileT = -1;
     clearSeqs();
@@ -314,6 +316,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     hud.resetWalkUi();
     controls.canMove = true;
     controls.frozen = false;
+    controls.speed = 2.8;
     corridor.setFalseExit(false);
     corridor.setExitCount(0);
     tileNow.set(CORRIDOR.TILE_BASELINE);
@@ -801,6 +804,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     if (controls.pitch < controls.minPitch) {
       controls.setPose({ pitch: Math.min(controls.minPitch, controls.pitch + dt * 1.6) });
     }
+    updateFlicker(dt);
     if (blinkT >= 0) updateBlink(dt);
     else if (lp.loop && !logic.state.ended) {
       if (!seq || !seq.hold) walk.seconds += dt;
@@ -820,6 +824,32 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
       updateCamEase(dt);
     }
     updateLights();
+  }
+
+  // Fluorescent flicker: two quick dips in the light, a few times a minute.
+  const FLICK = [
+    [0.0, 0.22],
+    [0.05, 0],
+    [0.12, 0.16],
+    [0.17, 0],
+  ];
+  function updateFlicker(dt) {
+    if (blinkT >= 0 || pendingEnd || (lp && lp.flash > 0)) {
+      flick.t = -1;
+      return;
+    }
+    if (flick.t < 0) {
+      flick.wait -= dt;
+      if (flick.wait > 0) return;
+      flick.wait = 9 + rng() * 14;
+      flick.t = 0;
+      emit('flicker');
+    }
+    flick.t += dt;
+    let dark = 0;
+    for (const [at, d] of FLICK) if (flick.t >= at) dark = d;
+    hud.setBlink(dark);
+    if (flick.t >= FLICK[FLICK.length - 1][0]) flick.t = -1;
   }
 
   // A scene turning Daniel's head: toward Theo, the walker's face, or back down the hallway.
@@ -884,6 +914,7 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
   return {
     name: 'hallway',
     scene,
+    far: 80,
     corridor,
     anomalyFx,
     people: { theo, walker, otherDaniel },

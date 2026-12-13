@@ -1,0 +1,157 @@
+/* The talk box: bottom centre, never taller than 45% of the screen. Sized in em so it
+   follows --ui-scale through #ui's font-size. */
+.tb {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2em;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  width: min(38em, 92vw);
+  max-height: 45vh;
+  padding: 0.6em 0.8em 0.7em;
+  border-radius: 0.6em;
+  border-top: 3px solid var(--sign);
+  background: rgba(12, 13, 15, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--paper);
+  pointer-events: auto;
+}
+
+.tb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+  flex: 0 0 auto;
+}
+
+.tb-name {
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--sign);
+}
+
+.tb-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0.4em 0;
+  user-select: text;
+}
+
+.tb-line {
+  margin: 0.25em 0;
+  font-size: 0.95em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tb-them .tb-text {
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  color: #fff;
+}
+
+.tb-who {
+  margin-right: 0.5em;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--sign);
+}
+
+.tb-you {
+  text-align: right;
+  color: #cfe0d6;
+}
+
+.tb-busy {
+  color: #8f989d;
+  animation: tb-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tb-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tb-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  flex: 0 0 auto;
+}
+
+.tb-row.off {
+  display: none;
+}
+
+.tb-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.45em 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0.35em;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.95em;
+  user-select: text;
+}
+
+.tb-input:focus {
+  outline: 2px solid var(--sign);
+  outline-offset: 1px;
+}
+
+.tb-input::placeholder {
+  color: #858d92;
+}
+
+.tb-count {
+  flex: 0 0 auto;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.68em;
+  color: #8f989d;
+  white-space: nowrap;
+}
+
+.tb-btn {
+  flex: 0 0 auto;
+  padding: 0.4em 0.9em;
+  border: 2px solid var(--sign);
+  border-radius: 0.35em;
+  background: var(--sign);
+  color: #17140a;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.tb-btn:hover,
+.tb-btn:focus-visible {
+  background: #ffd84a;
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.tb-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tb-close {
+  padding: 0.25em 0.8em;
+  background: transparent;
+  color: var(--sign);
+  font-size: 0.75em;
+}
+
+.tb-close:hover,
+.tb-close:focus-visible {
+  background: rgba(242, 195, 24, 0.15);
+}

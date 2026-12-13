@@ -28,7 +28,7 @@ export function createCaptions(root) {
   let current = null;
   let shownFor = 0;
   let duration = 0;
-  let onLine = null;
+  const lineListeners = [];
 
   function show(item) {
     current = item;
@@ -38,7 +38,7 @@ export function createCaptions(root) {
     box.className = `cap show ${kind}${item.blocking ? ' blocking' : ''}`;
     speakerEl.textContent = kind === 'dialogue' ? speaker.toUpperCase() : '';
     textEl.textContent = text;
-    if (onLine) onLine(item.line);
+    for (const fn of lineListeners) fn(item.line);
   }
 
   function next() {
@@ -52,7 +52,7 @@ export function createCaptions(root) {
   const api = {
     // Called once for every line as it appears (used to record which lines were shown).
     onLine(fn) {
-      onLine = fn;
+      if (typeof fn === 'function') lineListeners.push(fn);
     },
     // `urgent` lines (something the player is looking at right now) jump the queue of
     // walking captions; the line on screen is cut short rather than dropped.

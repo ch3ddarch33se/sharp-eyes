@@ -1,0 +1,307 @@
+import './titleScreen.css';
+
+// Title sheet over the running corridor: rules, settings and credits. All text comes
+// from the caller; only the controls hint is HTML (ours, with <kbd> tags).
+
+const SWALLOW = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyE', 'Escape']);
+
+const CHOICES = [
+  {
+    key: 'muted',
+    label: 'Sound',
+    options: [
+      [false, 'On'],
+      [true, 'Off'],
+    ],
+  },
+  {
+    key: 'textSize',
+    label: 'Text size',
+    options: [
+      ['normal', 'Normal'],
+      ['large', 'Large'],
+      ['xlarge', 'Extra large'],
+    ],
+  },
+  {
+    key: 'graphics',
+    label: 'Graphics',
+    options: [
+      ['auto', 'Auto'],
+      ['low', 'Low'],
+      ['high', 'High'],
+    ],
+  },
+];
+
+let uid = 0;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = String(text ?? '');
+  return node;
+}
+
+function button(className, text, onClick) {
+  const btn = el('button', className, text);
+  btn.type = 'button';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return btn;
+}
+
+// A settings object that may be missing or half-built must not break the menu.
+function safeSettings(settings) {
+  const ok = settings && typeof settings.get === 'function';
+  return {
+    get: (key) => {
+      try {
+        return ok ? settings.get(key) : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    set: (key, value) => {
+      try {
+        if (settings && typeof settings.set === 'function') settings.set(key, value);
+      } catch (err) {
+        console.error('settings.set failed', err);
+      }
+    },
+    onChange: (fn) => {
+      try {
+        if (settings && typeof settings.onChange === 'function') {
+          const off = settings.onChange(fn);
+          if (typeof off === 'function') return off;
+        }
+      } catch {
+        // No live updates then.
+      }
+      return () => {};
+    },
+  };
+}
+
+export function buildSettingsControls(settings, { onResetSave } = {}) {
+  const s = safeSettings(settings);
+  const root = el('div', 'ts-settings');
+  const rows = [];
+
+  for (const choice of CHOICES) {
+    const row = el('div', 'ts-row');
+    const id = `ts-label-${++uid}`;
+    const label = el('span', 'ts-row-label', choice.label);
+    label.id = id;
+    const group = el('div', 'ts-toggle');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-labelledby', id);
+    const buttons = choice.options.map(([value, text]) => {
+      const btn = button('ts-opt', text, () => s.set(choice.key, value));
+      btn.dataset.value = String(value);
+      group.append(btn);
+      return { btn, value };
+    });
+    row.append(label, group);
+    root.append(row);
+    rows.push({ key: choice.key, buttons });
+  }
+
+  function sync() {
+    for (const row of rows) {
+      const current = s.get(row.key);
+      // Unknown current value: show the first option as chosen rather than nothing.
+      const known = row.buttons.some((b) => b.value === current);
+      row.buttons.forEach((b, i) => {
+        const on = known ? b.value === current : i === 0;
+        b.btn.classList.toggle('on', on);
+        b.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+  }
+
+  if (typeof onResetSave === 'function') {
+    const row = el('div', 'ts-row ts-reset');
+    const showAsk = () => {
+      const ask = el('span', 'ts-reset-ask', 'Erase all progress on this computer?');
+      const yes = button('ts-opt ts-danger', 'Yes, erase', () => {
+        try {
+          onResetSave();
+        } catch (err) {
+          console.error('reset save failed', err);
+        }
+        showIdle();
+      });
+      const no = button('ts-opt', 'Cancel', () => {
+        showIdle();
+        row.querySelector('button')?.focus({ preventScroll: true });
+      });
+      row.replaceChildren(ask, yes, no);
+      no.focus({ preventScroll: true });
+    };
+    const showIdle = () => {
+      row.replaceChildren(button('ts-opt ts-danger', 'Reset save', showAsk));
+    };
+    showIdle();
+    root.append(row);
+  }
+
+  sync();
+  // Drop the subscription once this element has been shown and then thrown away.
+  let attached = false;
+  const off = s.onChange(() => {
+    if (root.isConnected) attached = true;
+    else if (attached) return off();
+    sync();
+  });
+  return root;
+}
+
+export function createTitleScreen(root, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const { settings, title, rules, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  let node = null;
+  let content = null;
+  let view = 'main';
+  let returnFocus = null;
+
+  function startGame() {
+    if (!node) return;
+    hide();
+    if (typeof onStart === 'function') {
+      try {
+        onStart();
+      } catch (err) {
+        console.error('onStart failed', err);
+      }
+    }
+  }
+
+  function buildMain() {
+    const box = el('div', 'ts-main');
+    box.append(el('h1', 'ts-title', title ?? ''));
+    const list = Array.isArray(rules) ? rules : [];
+    if (list.length) {
+      box.append(el('div', 'ts-heading', 'THE RULES'));
+      const ol = el('ol', 'ts-rules');
+      for (const rule of list) ol.append(el('li', '', rule));
+      box.append(ol);
+    }
+    if (warning) box.append(el('p', 'ts-warning', warning));
+
+    const actions = el('div', 'ts-actions');
+    const start = button('ts-btn ts-primary', 'START', startGame);
+    const set = button('ts-btn', 'SETTINGS', () => go('settings', set));
+    const cred = button('ts-btn', 'CREDITS', () => go('credits', cred));
+    actions.append(start, set, cred);
+    box.append(actions);
+    return { box, focus: start };
+  }
+
+  function buildSub(heading, body, scroll) {
+    const box = el('div', 'ts-sub');
+    box.append(el('div', 'ts-heading', heading));
+    const inner = el('div', scroll ? 'ts-sub-body ts-scroll' : 'ts-sub-body');
+    inner.append(body);
+    box.append(inner);
+    const back = button('ts-btn', 'BACK', () => go('main'));
+    const actions = el('div', 'ts-actions');
+    actions.append(back);
+    box.append(actions);
+    return { box, focus: back };
+  }
+
+  function buildCredits() {
+    const wrap = el('div', 'ts-credits');
+    const list = Array.isArray(credits) ? credits : [];
+    for (const block of list) {
+      if (!block || typeof block !== 'object') continue;
+      const sec = el('section', 'ts-credit');
+      if (block.heading) sec.append(el('h2', 'ts-credit-head', block.heading));
+      const lines = Array.isArray(block.lines) ? block.lines : [];
+      for (const line of lines) sec.append(el('div', 'ts-credit-line', line));
+      wrap.append(sec);
+    }
+    return wrap;
+  }
+
+  function go(next, opener) {
+    if (!node) return;
+    let built;
+    if (next === 'settings') {
+      built = buildSub('SETTINGS', buildSettingsControls(settings, { onResetSave }), false);
+    } else if (next === 'credits') {
+      built = buildSub('CREDITS', buildCredits(), true);
+    } else {
+      built = buildMain();
+    }
+    const from = view;
+    view = next === 'settings' || next === 'credits' ? next : 'main';
+    if (opener) returnFocus = opener.textContent;
+    content.replaceChildren(built.box);
+    // Coming back to the main view, put focus on the button that left it.
+    let target = built.focus;
+    if (view === 'main' && from !== 'main' && returnFocus) {
+      const match = [...built.box.querySelectorAll('button')].find((b) => b.textContent === returnFocus);
+      if (match) target = match;
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  function onKey(e) {
+    if (!node || !SWALLOW.has(e.code)) return;
+    // Capture phase on window: the game never sees these while the title is up.
+    e.stopPropagation();
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (view !== 'main' && !e.repeat) go('main');
+      return;
+    }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      // A focused menu button activates itself; anywhere else on the main view, Enter starts.
+      const focused = document.activeElement;
+      const onOwnButton = focused && focused.tagName === 'BUTTON' && node.contains(focused);
+      if (onOwnButton) return;
+      e.preventDefault();
+      if (view === 'main' && !e.repeat) startGame();
+    }
+  }
+
+  function hide() {
+    window.removeEventListener('keydown', onKey, true);
+    if (node) node.remove();
+    node = null;
+    content = null;
+  }
+
+  function show() {
+    if (node) return;
+    node = el('div', 'title-screen');
+    node.setAttribute('role', 'dialog');
+    node.setAttribute('aria-modal', 'true');
+    const sheet = el('div', 'ts-sheet');
+    content = el('div', 'ts-content');
+    sheet.append(content);
+    if (controlsHint) {
+      const hint = el('div', 'ts-hint');
+      hint.innerHTML = String(controlsHint); // trusted: written by us, holds <kbd> tags
+      sheet.append(hint);
+    }
+    node.append(sheet);
+    (root || document.body).append(node);
+    window.addEventListener('keydown', onKey, true);
+    view = 'main';
+    returnFocus = null;
+    go('main');
+  }
+
+  return {
+    show,
+    hide,
+    get isOpen() {
+      return node !== null;
+    },
+  };
+}
