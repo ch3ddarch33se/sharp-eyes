@@ -25,10 +25,10 @@ export default {
     },
     {
       id: 'okafor',
-      keywords: ['okafor', 'neighbo', 'curtain', 'grey coat', 'gray coat'],
+      keywords: ['okafor', 'neighbo', 'curtain'],
       lines: [
         "Mr. Okafor. He always waved when I took the bins out. Eat your toast, love.",
-        "He had a lot of opinions about the construction, that's all I know. Some people can't let a thing go.",
+        "He had a lot of opinions, that's all I know. Some people can't let a thing go.",
         "The curtains are gone, yes. I'm sure there's a reason. Please don't stop and stare at the house on your way past.",
         "We don't talk about other people's business in this kitchen. Did you remember your wristband?",
       ],
@@ -41,7 +41,7 @@ export default {
         "Your shoes are by the door. The left lace is coming undone again.",
         "Look at the time. You two will be late if you stand here asking me things.",
         "Is it going to rain, do you think? Take the umbrella, the blue one.",
-        "There's one piece of toast left and your brother hasn't touched his. Make sure he eats it.",
+        "Your collar's folded under. Come here, let me fix it.",
       ],
     },
     {
@@ -71,7 +71,7 @@ export default {
         "Top walker in grade eleven. I tell everyone at work, I can't help it.",
         "Your score holds this house up, love. I know that's a lot to carry.",
         "If you can get your brother anywhere near yours, it would change everything. Can you?",
-        "They put your name on the board at school again, didn't they? Your brother never mentions his.",
+        "Top of your age group again, they told me. Your brother never mentions his.",
       ],
     },
     {
@@ -135,7 +135,7 @@ export default {
     },
     {
       id: 'statue',
-      keywords: ['statue', 'bronze', 'chant', 'square', 'poster', 'face'],
+      keywords: ['statue', 'bronze', 'chant', 'the square', 'poster', 'face'],
       lines: [
         "The bronze man in the square? Forty days lost, one rule found. We all owe him our safety.",
         "Never trust a face, love. You learned that before you could tie your shoes.",
@@ -174,7 +174,7 @@ export default {
     },
     {
       id: 'help',
-      keywords: ['help', 'advice', 'what should', 'what do i do', 'tell me'],
+      keywords: ['help', 'advice', 'what should', 'what do i do'],
       lines: [
         "Help your brother look where he's meant to look. That's all I'm asking.",
         "Eat something, hold his hand, and come straight home after. That's my advice.",
@@ -197,7 +197,7 @@ export default {
     "I don't know about that. What I know is your score, and I'm very proud of it.",
     "Ask me later, love. Is Theo writing in that notebook again?",
     "That's a strange thing to ask at breakfast. Are you worried about today's walk?",
-    "Let's not. Tell me about the hallway this morning instead, was it quick?",
+    "Let's not. Tell me how your brother did yesterday instead, was he any quicker?",
   ],
   goodbye: [
     "Hold his hand the whole way. And come straight home.",
@@ -207,7 +207,7 @@ export default {
     review: {
       greeting: [
         "Daniel. Sit down a minute, love. Another letter came about the review.",
-        "Morning. I didn't sleep. Don't look at the fridge, I've taken the note down.",
+        "Morning. I didn't sleep. Don't mind the new note on the fridge, love.",
         "There you are. Just walk well today, that's all. Both of you.",
       ],
       generic: [

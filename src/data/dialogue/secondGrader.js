@@ -19,17 +19,25 @@ export default {
         'Who is that? My teacher only ever says the first one out.',
         'I don\'t know that name. Is that a grown-up word?',
         'We don\'t say names in the chant. We just say forty days lost, and everybody knows who.',
-        'Maybe the kiosk knows that name. My teacher says the first one out, so that\'s what I say.',
+        'Maybe the kiosk knows that name. I only know the chant, and the chant doesn\'t have names.',
       ],
     },
     {
       id: 'okafor',
-      keywords: ['okafor', 'grey coat', 'gray coat', 'coat', 'walker', 'curtain'],
+      keywords: ['okafor', 'curtain'],
       lines: [
-        'The man in the grey coat is part of loop zero, so he doesn\'t count. He\'s always there.',
-        'He never looks up. My teacher says that\'s good manners in the hallway.',
         'I don\'t know a Mr. Okafor. Is he on your street?',
         'When people go to the new building to get better, sometimes their house gets very tidy. Even the windows.',
+        'Is Mr. Okafor a teacher? I only know the teachers at my school.',
+      ],
+    },
+    {
+      id: 'coat',
+      keywords: ['grey coat', 'gray coat', 'coat', 'man in grey', 'man in gray'],
+      lines: [
+        'A man in a grey coat? If he\'s there in loop zero, he doesn\'t count. My teacher says so.',
+        'If he never looks up, that\'s good manners in the hallway. My teacher says so.',
+        'Never trust a face! That\'s the rule for everybody you pass in the hallway.',
       ],
     },
     {
@@ -96,13 +104,13 @@ export default {
       lines: [
         'Never trust a face. Faces in the hallway are tricks.',
         'If a face looks like somebody you know, that\'s the trick part. Eyes down and keep going.',
-        'The poster man used to look like the bronze man, a big kid told me. Now he looks like... nobody?',
+        'The poster man is always smiling. He\'s watching for danger, so we don\'t have to be scared!',
         'Strangers out here are okay. Some of them are Civic Observers keeping us safe, but you can\'t tell which ones.',
       ],
     },
     {
       id: 'statue',
-      keywords: ['statue', 'bronze', 'hero', 'the man', 'pointing', 'first one'],
+      keywords: ['statue', 'bronze', 'hero', 'bronze man', 'pointing', 'first one'],
       lines: [
         'That\'s the first one out! He was lost forty days and he found the rule.',
         'He\'s pointing at the hallway so we always know the way.',
@@ -137,7 +145,7 @@ export default {
         'My teacher says it every morning. Every walk begins clean.',
         'In class we practise with two pictures and you find the hair. I\'m fast.',
         'We get new seats all the time. My teacher says it\'s for fairness.',
-        'Big kids get a hallway mark on their report card. I can\'t wait!',
+        'I get a hallway mark on my report card. It\'s my favourite mark!',
       ],
     },
     {
@@ -146,7 +154,7 @@ export default {
       lines: [
         'The tiles are pink! Like strawberry milk.',
         'Floors never count, because they\'re the same every loop. My teacher says that.',
-        'The crosswalks are red. They were always red, I think. Were they?',
+        'Crosswalks are for crossing. You hold a grown-up\'s hand and look straight ahead, like in the walk!',
         'On my first walk the floor was... I forget. You\'re supposed to forget! Every walk begins clean.',
       ],
     },

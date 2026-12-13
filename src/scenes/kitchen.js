@@ -175,6 +175,11 @@ export function createKitchen(ctx) {
     update,
     constrain: (x, z, px, pz) => constrainMove(x, z, px, pz),
     interact: () => things.interact(),
+    // Enter: Theo is the only one here to talk to.
+    talk() {
+      if (seqr.holding || leaving >= 0 || !ctx.talkTo) return false;
+      return ctx.talkTo('theo', { place: 'kitchen' });
+    },
     on(name, fn) {
       listeners[name].add(fn);
       return () => listeners[name].delete(fn);

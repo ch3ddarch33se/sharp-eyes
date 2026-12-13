@@ -25,11 +25,11 @@ export default {
     },
     {
       id: 'okafor',
-      keywords: ['okafor', 'grey coat', 'gray coat', 'curtain', 'neighbo'],
+      keywords: ['okafor', 'curtain', 'neighbo'],
       lines: [
         'RECORD FOUND: CONCERN FILED BY OKAFOR, LAST MONTH. SUBJECT: CONSTRUCTION BY THE PARK. STATUS: LOGGED.',
         'Citizen Okafor submitted one concern regarding construction by the park. Reply issued: THANK YOU. YOUR CONCERN HAS BEEN LOGGED. No further entries are public.',
-        'CURRENT ADDRESS OF CITIZEN OKAFOR: RECORDS UNAVAILABLE. Would you like to log a concern of your own?',
+        'CONCERN RECORD: OKAFOR. SUBJECT: CONSTRUCTION BY THE PARK. Would you like to log a concern of your own?',
         'Household changes are private. Curtains are not a civic record. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
       ],
     },
@@ -38,7 +38,7 @@ export default {
       keywords: ['trial', '0417', 'approv', 'error rate'],
       lines: [
         'Trial records are not available to the public. Every approved improvement is for your safety.',
-        'APPROVED means the city is improving. Details: RECORDS UNAVAILABLE.',
+        'TRIAL RECORDS: RECORDS UNAVAILABLE. Thank you for your interest in civic safety.',
         'Questions about trials have been noted. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
       ],
     },
@@ -47,7 +47,7 @@ export default {
       keywords: ['statue', 'bronze', 'hero', 'founder', 'first one', 'chant', 'forty'],
       lines: [
         'The bronze man was the first one out. Forty days lost. One rule found.',
-        'STATUE PLAQUE: he proved through scientific study that sharp eyes keep us safe. He points toward the hallway entrance.',
+        'STATUE PLAQUE: he proved through scientific study that the hallway has one rule. He points toward the hallway entrance.',
         'The hero is CURRENTLY RESTING. Further personal details: RECORDS UNAVAILABLE.',
         'Second graders recite the chant every morning. Forty days lost. One rule found. Sharp eyes keep us safe.',
       ],
@@ -88,7 +88,7 @@ export default {
         'REMINDER: paper is not permitted on the Daily Walk. Is someone you know carrying paper?',
         'Keeping records is a harmful influence. Would you like to REPORT A HARMFUL INFLUENCE? Reports are anonymous.',
         'Paper is banned on the walk to keep every walk fair. Every walk begins clean.',
-        'Unauthorized material is noted at the exit. Thank you for helping keep the walk clean.',
+        'Paper is not permitted on the Daily Walk. Thank you for helping keep the walk clean.',
       ],
     },
     {
@@ -96,7 +96,7 @@ export default {
       keywords: ['poster', 'trust a', 'smiling', 'watching for', 'fountain', 'deadbolt', 'slot'],
       lines: [
         'Poster text is approved and unchanged. WATCH FOR DANGER.',
-        'NEVER TRUST A FACE. Faces in the hallway are anomalies. Please keep your eyes on the details.',
+        'NEVER TRUST A FACE. Please keep your eyes on the details.',
         'Hallway fixtures are maintained to standard. Earlier fixtures: RECORDS UNAVAILABLE.',
         'Questions about hallway doors are logged as concerns. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
       ],
@@ -106,7 +106,7 @@ export default {
       keywords: ['look up', 'graffiti', 'crazy', 'slogan'],
       lines: [
         'NOTICE: unofficial writing has been reported in your area. Please do not respond to it. Every walk begins clean.',
-        'MIND YOUR SURROUNDINGS. LOOK UP: RETIRED SLOGAN. The current slogan is Every walk begins clean.',
+        'LOOK UP is not an approved message. Please do not respond to it. Every walk begins clean.',
         'Interest in unofficial messages has been noted. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
       ],
     },
@@ -132,7 +132,7 @@ export default {
     },
     {
       id: 'home',
-      keywords: ['home', 'sick', 'attend', 'absent', 'ill ', 'injur'],
+      keywords: ['home', 'sick', 'attend', 'absent', 'ill', 'illness', 'injur'],
       lines: [
         'HOME VIGILANCE: Can\'t attend? We\'ll bring the walk to you.',
         'Home Vigilance citizens walk on a screen in their own room. A camera is installed for your comfort.',

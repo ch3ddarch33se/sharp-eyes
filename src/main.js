@@ -9,6 +9,9 @@ import { createExitScreen } from './ui/exitScreen.js';
 import { createTitleScreen, buildSettingsControls } from './ui/titleScreen.js';
 import { createSound } from './audio/sound.js';
 import { createSettings, TEXT_SCALE } from './game/settings.js';
+import { createDialogue } from './game/dialogue.js';
+import { createTalk } from './game/talk.js';
+import { CHARACTERS } from './data/dialogue/index.js';
 import { createHallway } from './scenes/hallway.js';
 import { createKitchen } from './scenes/kitchen.js';
 import { createStreet } from './scenes/street.js';
@@ -16,7 +19,7 @@ import { createStepper } from './scenes/sceneKit.js';
 import { FORWARD, BACK } from './game/loopLogic.js';
 import { computeScore, ordinal } from './game/scoring.js';
 import { ENDINGS, fillScreen } from './data/endings.js';
-import { RULES, MENU } from './data/uiText.js';
+import { RULES, MENU, TALK } from './data/uiText.js';
 import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 
 // Boot and flow: title screen, then the morning of Draft 3 in order:
@@ -75,9 +78,32 @@ const ctx = {
     mouseLent = false;
     if (!paused) controls.requestLock();
   },
-  onAnswer: null, // set in step 4: what the player typed to Theo
-  talkTo: null, // set in step 4: open a conversation with a character
+  // What the player typed when Theo asked about the tiles. The story goes on the same way.
+  onAnswer(text) {
+    session.answer = String(text || '');
+  },
+  // Open a conversation with a character. Returns true if it opened.
+  talkTo: (id, opts) => talk.open(id, opts),
 };
+const session = { answer: '' };
+
+// Typed conversations. Replies come from the hand-written lines in src/data/dialogue.
+const dialogue = createDialogue(CHARACTERS);
+const talk = createTalk({
+  talkBox,
+  hud,
+  dialogue,
+  text: TALK,
+  releaseMouse: ctx.releaseMouse,
+  captureMouse: ctx.captureMouse,
+  respond: null, // step 5: ask the model first, fall back to the hand-written line
+  onClose({ id, place, history }) {
+    // They get a last word as you walk away, if you said anything.
+    if (!history.some((h) => h.who === 'you')) return;
+    const bye = dialogue.goodbye(id, { place });
+    if (bye) captions.caption({ kind: 'dialogue', speaker: dialogue.name(id), text: bye });
+  },
+});
 
 const scenes = {
   hallway: createHallway(ctx),
@@ -247,12 +273,19 @@ function onInteract() {
   if (active.interact) active.interact();
 }
 controls.on('interact', onInteract);
-controls.on('talk', onInteract);
+// Enter: dismiss a story line, otherwise talk to whoever is nearest.
+controls.on('talk', () => {
+  if (paused || trans || talkBox.isOpen) return;
+  if (captions.advance()) return;
+  if (active.talk && active.talk()) return;
+  if (active.interact) active.interact();
+});
 
 // --- Moving between scenes -----------------------------------------------------------------------------
 
 function switchTo(name, opts) {
   active = scenes[name];
+  captions.clear(); // nothing said in the last place follows you into the next
   view.camera.far = active.far || 80;
   view.camera.updateProjectionMatrix();
   active.start(opts);
@@ -305,6 +338,7 @@ function updateTransition(dt) {
 function startDay(from = 'kitchen') {
   title.hide();
   exitScreen.hide();
+  talk.close();
   talkBox.close();
   mouseLent = false;
   inDay = true;
@@ -377,8 +411,9 @@ function showTitle() {
   stopForMenu();
   inDay = false;
   trans = null;
-  mouseLent = false;
+  talk.close();
   talkBox.close();
+  mouseLent = false;
   exitScreen.hide();
   hud.hidePanel('day');
   captions.clear();
@@ -416,9 +451,12 @@ function frame(now) {
 function tick(dt) {
   if (!paused) {
     if (trans) updateTransition(dt);
-    controls.update(dt, active.constrain);
-    active.update(dt);
-    if (active === scenes.hallway) hallSteps.update();
+    // The world waits while you type to someone.
+    if (!talk.current) {
+      controls.update(dt, active.constrain);
+      active.update(dt);
+      if (active === scenes.hallway) hallSteps.update();
+    }
   }
   view.render(active.scene);
 }
@@ -437,6 +475,8 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     overlays,
     closeLooks,
     talkBox,
+    talk,
+    dialogue,
     exitScreen,
     title,
     sound,

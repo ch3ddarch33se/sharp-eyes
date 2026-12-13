@@ -473,6 +473,16 @@ export function createStreet(ctx) {
       }
       return things.interact();
     },
+    // Enter: whoever is in front, otherwise Theo, who is always beside you.
+    talk() {
+      if (mode !== 'morning' || seqr.holding || autoWalk || finishing || !ctx.talkTo) return false;
+      const front = things.current;
+      if (front && (front.id === 'kid' || front.id === 'kiosk')) {
+        front.use();
+        return true;
+      }
+      return ctx.talkTo('theo', { place: 'street' });
+    },
     on(name, fn) {
       listeners[name].add(fn);
       return () => listeners[name].delete(fn);

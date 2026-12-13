@@ -79,6 +79,12 @@ export const ASK = {
   skip: 'Say nothing',
 };
 
+// The box for typing to a character. Each character's own placeholder is in their file.
+export const TALK = {
+  placeholder: 'Type what you say…',
+  leave: 'Leave',
+};
+
 export const MENU = {
   playAgain: 'PLAY AGAIN',
   hallwayAgain: 'BACK TO THE HALLWAY',

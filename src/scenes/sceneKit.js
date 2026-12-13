@@ -60,6 +60,9 @@ export function createInteractables({ view, hud }) {
       items.push(item);
       return item;
     },
+    get current() {
+      return current;
+    },
     clear() {
       items.length = 0;
       current = null;

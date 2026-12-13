@@ -924,6 +924,11 @@ export function createHallway(ctx, { beats = HALLWAY_BEATS, rng = Math.random } 
     interact,
     commit,
     stats,
+    // Enter: whisper to Theo. Not during a story scene, a blink or an ending.
+    talk() {
+      if (!lp || ending || blinkT >= 0 || (seq && seq.hold) || !theo.group.visible || !ctx.talkTo) return false;
+      return ctx.talkTo('theo', { place: 'hallway' });
+    },
     get logic() {
       return logic;
     },

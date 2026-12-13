@@ -191,4 +191,4 @@ export function createHud(root) {
 }
 
 export const CONTROL_HINT =
-  '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · mouse to look · <kbd>E</kbd> interact · <kbd>Esc</kbd> pause';
+  '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · mouse to look · <kbd>E</kbd> interact · <kbd>Enter</kbd> talk · <kbd>Esc</kbd> pause';

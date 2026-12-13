@@ -155,3 +155,8 @@
 .tb-close:focus-visible {
   background: rgba(242, 195, 24, 0.15);
 }
+
+/* Story captions wait out of sight while the player is typing. */
+#ui:has(.tb) .cap {
+  opacity: 0;
+}

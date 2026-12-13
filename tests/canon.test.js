@@ -65,3 +65,29 @@ test('canon line ids are unique and every line has a scene and kind', () => {
     if (l.kind === 'dialogue') assert.ok(l.speaker, `dialogue ${l.id} needs a speaker`);
   }
 });
+
+// Every line of Draft 3 has to be played by the game, not only stored.
+test('every canon line is used by the walk-forward path', async () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), 'utf8');
+  const sources = [
+    'data/hallwayBeats.js',
+    'data/streetBeats.js',
+    'scenes/hallway.js',
+    'scenes/kitchen.js',
+    'scenes/street.js',
+  ]
+    .map(read)
+    .join('\n');
+  const { ENDINGS, fillScreen } = await import('../src/data/endings.js');
+  const screen = fillScreen(ENDINGS.exit.screen, { daniel: '99TH', theo: '71ST' }).join(' ');
+  for (const line of CANON_LINES) {
+    if (line.kind === 'screen') {
+      assert.ok(screen.includes(line.text), `exit screen is missing: ${line.text}`);
+    } else {
+      assert.ok(
+        sources.includes(`'${line.id}'`) || sources.includes(`CANON.${line.id}.`) || sources.includes(`CANON.${line.id})`),
+        `canon line ${line.id} is never shown: ${line.text}`,
+      );
+    }
+  }
+});
