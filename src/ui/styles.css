@@ -1,0 +1,232 @@
+:root {
+  --ui-scale: 1;
+  --ink: #101214;
+  --paper: #f3f1ec;
+  --band: #15181b;
+  --band-text: #d9f2e4;
+  --warn: #e0372c;
+  --sign: #f2c318;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: var(--paper);
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-size: calc(16px * var(--ui-scale));
+  user-select: none;
+}
+
+/* Lights-out blink that hides each loop seam. */
+.blink {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+}
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(20, 20, 20, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2em;
+  transform: translateX(-50%);
+  padding: 0.45em 0.9em;
+  border-radius: 0.5em;
+  background: rgba(16, 18, 20, 0.72);
+  color: #eef0f1;
+  font-size: 0.9em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: opacity 400ms;
+}
+
+.hint kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05em 0.35em;
+  margin: 0 0.1em;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 0.3em;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .hint {
+    bottom: 6.2em;
+  }
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 1.2em;
+  transform: translateX(-50%);
+  padding: 0.4em 0.9em;
+  border-radius: 0.5em;
+  background: rgba(16, 18, 20, 0.78);
+  font-size: 0.85em;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.toast.show {
+  opacity: 1;
+}
+
+/* The wristband. */
+.band {
+  position: absolute;
+  right: 1.4em;
+  bottom: 1.4em;
+  width: 13.5em;
+  padding: 0.55em 0.7em 0.6em;
+  border-radius: 0.9em;
+  background: var(--band);
+  border: 2px solid #2b3035;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: var(--band-text);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.band-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.62em;
+  letter-spacing: 0.14em;
+  color: #7f8b92;
+}
+
+.band-line {
+  min-height: 1.5em;
+  margin-top: 0.25em;
+  font-size: 0.86em;
+  letter-spacing: 0.06em;
+}
+
+.band-led {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #2f3a36;
+}
+
+.band.ding .band-led {
+  background: #5dffa6;
+  box-shadow: 0 0 10px #5dffa6;
+}
+
+.band.warn .band-led {
+  background: var(--warn);
+  box-shadow: 0 0 10px var(--warn);
+}
+
+.band.warn .band-line {
+  color: #ff8d84;
+}
+
+/* Full-screen panels (start, pause, placeholder end). */
+.panel {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 9, 10, 0.78);
+  pointer-events: auto;
+}
+
+.panel.show {
+  display: flex;
+}
+
+.panel-box {
+  max-width: 34em;
+  padding: 1.6em 2em;
+  text-align: center;
+}
+
+.panel-box h1 {
+  margin: 0 0 0.4em;
+  font-size: 2em;
+  letter-spacing: 0.12em;
+}
+
+.panel-box p {
+  margin: 0.5em 0;
+  line-height: 1.5;
+  color: #d5d8da;
+}
+
+.btn {
+  margin-top: 1em;
+  padding: 0.6em 1.6em;
+  border: 2px solid var(--sign);
+  border-radius: 0.4em;
+  background: var(--sign);
+  color: #17140a;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  background: #ffd84a;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--sign);
+  margin-left: 0.6em;
+}
+
+.debug {
+  position: absolute;
+  left: 0.6em;
+  top: 0.6em;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #0b0;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 2px 6px;
+  white-space: pre;
+}
