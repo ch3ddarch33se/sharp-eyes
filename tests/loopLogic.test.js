@@ -96,14 +96,29 @@ test('a wrong choice resets to 0 and seen story beats do not replay', () => {
   assert.equal(wrong.reset, true);
   assert.equal(wrong.counter, 0);
   assert.equal(logic.state.resets, 1);
-  // Loops 1-3 are now random, loop 4 is still the unseen story beat.
-  for (let n = 1; n <= 3; n++) {
+  // Loops 1-2 were passed, so they are random now. Loop 3's beat was never played or
+  // passed, so it is still the story beat; so is loop 4.
+  for (let n = 1; n <= 2; n++) {
     assert.equal(logic.state.current.loopNo, n);
     assert.equal(logic.state.current.kind, 'random');
     playRight(logic);
   }
+  assert.equal(logic.state.current.loopNo, 3);
+  assert.equal(logic.state.current.kind, 'story');
+  playRight(logic);
   assert.equal(logic.state.current.loopNo, 4);
   assert.equal(logic.state.current.kind, 'story');
+});
+
+test('a beat that was played in full does not replay, even after a wrong move', () => {
+  const logic = createLoopLogic({ beats: BEATS, pool: POOL, rng: seeded(7) });
+  logic.begin();
+  logic.decide(FORWARD);
+  // Loop 1 (the hair): the scene showed the whole beat, then the player walked on anyway.
+  const wrong = logic.decide(FORWARD, { beatPlayed: true });
+  assert.equal(wrong.reset, true);
+  assert.equal(logic.state.current.loopNo, 1);
+  assert.equal(logic.state.current.kind, 'random');
 });
 
 test('random loops: anomaly means back, clean means forward, no immediate repeats, never 3 clean in a row', () => {
@@ -197,11 +212,34 @@ test('an empty pool gives only clean loops and never throws', () => {
   assert.equal(logic.state.ended, 'exit');
 });
 
-test('the loop-zero beat plays once even if the player turns back on loop zero', () => {
+test('the loop-zero beat stays until it has played, then never repeats', () => {
   const logic = createLoopLogic({ beats: { 0: { lines: ['baseline'] } }, pool: POOL, rng: seeded() });
   const first = logic.begin();
   assert.deepEqual(first.beat, { lines: ['baseline'] });
-  const again = logic.decide(BACK);
+  const early = logic.decide(BACK); // turned back before the beat finished
+  assert.equal(early.next.kind, 'baseline');
+  assert.deepEqual(early.next.beat, { lines: ['baseline'] });
+  const again = logic.decide(BACK, { beatPlayed: true });
   assert.equal(again.next.kind, 'baseline');
   assert.equal(again.next.beat, null);
+});
+
+test('after enough resets the offered anomaly appears on the very next loop, once', () => {
+  const logic = createLoopLogic({
+    beats: BEATS,
+    pool: POOL,
+    rng: seeded(4),
+    offerAfterResets: 2,
+    offerAnomaly: 'falseExit',
+  });
+  logic.begin();
+  logic.decide(FORWARD);
+  const wrong = () => logic.decide(logic.state.current.correct === BACK ? FORWARD : BACK);
+  const first = wrong();
+  assert.notEqual(first.next.anomaly, 'falseExit');
+  const second = wrong();
+  assert.equal(second.next.anomaly, 'falseExit');
+  assert.equal(second.next.correct, BACK);
+  const third = wrong();
+  assert.notEqual(third.next.anomaly, 'falseExit');
 });

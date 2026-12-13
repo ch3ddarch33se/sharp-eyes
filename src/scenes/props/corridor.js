@@ -27,6 +27,8 @@ export const CORRIDOR = {
   N: 7,
   EXT: 8,
   SIGN_S: 4.4,
+  FOUNTAIN_S: 18, // left wall, between the fifth and sixth doors
+  FALSE_EXIT: { s0: 13.0, s1: 14.1, h: 2.15 }, // opening in the right wall, when offered
   TILE_BASELINE: '#f5dfda', // faint pinkish warmth, the colour of a healing scrape
 };
 CORRIDOR.L = CORRIDOR.M * CORRIDOR.N;
@@ -54,12 +56,32 @@ export function buildCorridor() {
   ceiling.position.set(0, H, -midS);
   group.add(ceiling);
 
-  const wallMat = basic({ map: wallTexture({ repeatX: modules }) });
-  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(total, H).rotateY(Math.PI / 2), wallMat);
-  leftWall.position.set(-W / 2, H / 2, -midS);
-  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(total, H).rotateY(-Math.PI / 2), wallMat);
-  rightWall.position.set(W / 2, H / 2, -midS);
-  group.add(leftWall, rightWall);
+  // Walls are built from pieces whose texture coordinates come from their place in the
+  // corridor, so pieces line up invisibly and one piece can be swapped for an opening.
+  const wallTex = wallTexture();
+  wallTex.wrapS = THREE.RepeatWrapping;
+  const wallMat = basic({ map: wallTex });
+  const sMin = -EXT * M;
+  const sMax = (N + EXT) * M;
+  function wallPiece(side, s0, s1, y0 = 0, y1 = H) {
+    const geo = new THREE.PlaneGeometry(s1 - s0, y1 - y0);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      const along = side < 0 ? s0 + uv.getX(i) * (s1 - s0) : s1 - uv.getX(i) * (s1 - s0);
+      uv.setXY(i, along / M, (y0 + uv.getY(i) * (y1 - y0)) / H);
+    }
+    geo.rotateY(side < 0 ? Math.PI / 2 : -Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, wallMat);
+    mesh.position.set((side * W) / 2, (y0 + y1) / 2, -(s0 + s1) / 2);
+    group.add(mesh);
+    return mesh;
+  }
+  wallPiece(-1, sMin, sMax);
+  const FX = CORRIDOR.FALSE_EXIT;
+  wallPiece(1, sMin, FX.s0);
+  wallPiece(1, FX.s1, sMax);
+  wallPiece(1, FX.s0, FX.s1, FX.h, H);
+  const exitPlug = wallPiece(1, FX.s0, FX.s1, 0, FX.h); // the wall where the false exit opens
 
   // --- Shared materials and geometry for the repeated props ---
   const doorTex = doorTexture();
@@ -88,6 +110,31 @@ export function buildCorridor() {
   const camBodyGeo = new THREE.BoxGeometry(0.1, 0.1, 0.24);
   const camLensGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 12).rotateX(Math.PI / 2);
 
+  // Deadbolt on the outside and a narrow slot at eye level: on every door, from loop zero.
+  const doorCount = N + EXT * 2;
+  const boltGeo = new THREE.BoxGeometry(0.035, 0.07, 0.13);
+  const boltBarGeo = new THREE.BoxGeometry(0.02, 0.025, 0.09);
+  const slotFrameGeo = new THREE.BoxGeometry(0.012, 0.085, 0.36);
+  const slotGeo = new THREE.BoxGeometry(0.014, 0.04, 0.31);
+  const steel = basic({ color: '#dfe2e4' });
+  const hardware = {
+    bolt: new THREE.InstancedMesh(boltGeo, steel, doorCount),
+    bar: new THREE.InstancedMesh(boltBarGeo, steel, doorCount),
+    slotFrame: new THREE.InstancedMesh(slotFrameGeo, basic({ color: '#7b8084' }), doorCount),
+    slot: new THREE.InstancedMesh(slotGeo, basic({ color: '#0d0e10' }), doorCount),
+  };
+  let doorIndex = 0;
+  const place = new THREE.Matrix4();
+  function addHardware(s) {
+    const x = -W / 2;
+    hardware.bolt.setMatrixAt(doorIndex, place.makeTranslation(x + 0.082, 1.2, -s + 0.34));
+    hardware.bar.setMatrixAt(doorIndex, place.makeTranslation(x + 0.075, 1.2, -s + 0.45)); // reaches onto the frame
+    hardware.slotFrame.setMatrixAt(doorIndex, place.makeTranslation(x + 0.068, 1.56, -s));
+    hardware.slot.setMatrixAt(doorIndex, place.makeTranslation(x + 0.07, 1.56, -s));
+    doorIndex += 1;
+  }
+  Object.values(hardware).forEach((m) => group.add(m));
+
   const doors = [];
   const posters = [];
   const lights = [];
@@ -112,6 +159,7 @@ export function buildCorridor() {
     handle.add(rose, leverPivot);
     g.add(frame, leaf, handle);
     group.add(g);
+    addHardware(s);
     return { group: g, leaf, handle, leverPivot, s };
   }
 
@@ -199,6 +247,76 @@ export function buildCorridor() {
     group.add(g);
   }
 
+  // --- Where the drinking fountain used to be: a patch of newer paint. Built in. ---
+  // Newer paint: a shade cleaner than the wall around it, easy to walk past.
+  const patchMat = basic({ color: '#ffffff', transparent: true, opacity: 0.34, depthWrite: false });
+  const patchEdge = basic({ color: '#8f9396', transparent: true, opacity: 0.3, depthWrite: false });
+  for (const s of [CORRIDOR.FOUNTAIN_S - L, CORRIDOR.FOUNTAIN_S, CORRIDOR.FOUNTAIN_S + L]) {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.08).rotateY(Math.PI / 2), patchEdge);
+    edge.position.set(-W / 2 + 0.004, 0.86, -s);
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 1.04).rotateY(Math.PI / 2), patchMat);
+    patch.position.set(-W / 2 + 0.007, 0.86, -s);
+    group.add(edge, patch);
+  }
+
+  // --- The false exit: a staircase up into daylight, behind the right wall. Hidden until
+  // the hallway offers it. Warm light, the only warm thing in the corridor.
+  const falseExit = new THREE.Group();
+  falseExit.visible = false;
+  {
+    const width = FX.s1 - FX.s0;
+    const midFx = (FX.s0 + FX.s1) / 2;
+    const x0 = W / 2;
+    const day = basic({ color: '#fffbe8', fog: false });
+    const warmWall = basic({ color: '#efe5c6', fog: false });
+    // Risers are darker than treads so the steps read as steps from across the corridor.
+    const riser = basic({ color: '#bfb38c', fog: false });
+    const tread = basic({ color: '#fff8df', fog: false });
+    const landing = new THREE.Mesh(new THREE.PlaneGeometry(0.3, width).rotateX(-Math.PI / 2), tread);
+    landing.position.set(x0 + 0.15, 0.002, -midFx);
+    falseExit.add(landing);
+    for (let i = 0; i < 9; i++) {
+      const h = 0.17 * (i + 1);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.3, h, width), [riser, riser, tread, riser, riser, riser]);
+      step.position.set(x0 + 0.3 + 0.3 * i + 0.15, h / 2, -midFx);
+      falseExit.add(step);
+    }
+    const depth = 3.2;
+    const sideA = new THREE.Mesh(new THREE.PlaneGeometry(depth, 3.6), warmWall);
+    sideA.position.set(x0 + depth / 2, 1.8, -FX.s0); // faces +s ... seen from inside
+    sideA.rotation.y = Math.PI;
+    const sideB = new THREE.Mesh(new THREE.PlaneGeometry(depth, 3.6), warmWall);
+    sideB.position.set(x0 + depth / 2, 1.8, -FX.s1);
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(width, 3.6).rotateY(-Math.PI / 2), day);
+    sky.position.set(x0 + depth, 1.8, -midFx);
+    const lid = new THREE.Mesh(new THREE.PlaneGeometry(depth, width).rotateX(Math.PI / 2), day);
+    lid.position.set(x0 + depth / 2, 3.6, -midFx);
+    const trimMat = basic({ color: '#bdb69c' });
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, width + 0.12), trimMat);
+    trimTop.position.set(x0 - 0.01, FX.h + 0.035, -midFx);
+    const trimA = new THREE.Mesh(new THREE.BoxGeometry(0.06, FX.h, 0.06), trimMat);
+    trimA.position.set(x0 - 0.01, FX.h / 2, -FX.s0 + 0.03);
+    const trimB = trimA.clone();
+    trimB.position.z = -FX.s1 - 0.03;
+    // Daylight spilling onto the corridor floor and the opposite wall.
+    const spill = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, width + 1.6).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.38, depthWrite: false, fog: false }),
+    );
+    spill.position.set(x0 - 1.2, 0.006, -midFx);
+    falseExit.add(sideA, sideB, sky, lid, trimTop, trimA, trimB, spill);
+  }
+  group.add(falseExit);
+
+  // Shadows from the people fall on this invisible sheet just above the tiles.
+  const shadowSheet = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, 18).rotateX(-Math.PI / 2),
+    new THREE.ShadowMaterial({ opacity: 0.22 }),
+  );
+  shadowSheet.position.y = 0.008;
+  shadowSheet.receiveShadow = true;
+  group.add(shadowSheet);
+
   const tileColor = new THREE.Color(CORRIDOR.TILE_BASELINE);
 
   return {
@@ -208,6 +326,15 @@ export function buildCorridor() {
     lights,
     cameras,
     floorMat,
+    shadowSheet,
+    get falseExitOpen() {
+      return falseExit.visible;
+    },
+    // Offer (or withdraw) the staircase up into daylight.
+    setFalseExit(open) {
+      falseExit.visible = !!open;
+      exitPlug.visible = !open;
+    },
     setExitCount(n) {
       drawExitSign(signCanvas, n);
       signTex.needsUpdate = true;

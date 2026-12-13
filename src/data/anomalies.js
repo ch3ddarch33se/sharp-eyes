@@ -29,6 +29,14 @@ export const ANOMALIES = [
     door: 5,
     label: 'A loose door handle',
   },
+  {
+    // Not planted by anyone: the hallway's own offer (world canon, "Walkers").
+    // Never drawn at random; the walk rules decide when it appears.
+    id: 'falseExit',
+    story: true,
+    type: 'falseExit',
+    label: 'A staircase up into daylight that was not there before',
+  },
 
   // --- Random pool (after a reset). All loose things, all easier to spot than the story ones. ---
   { id: 'hairFar', type: 'hair', door: 6, label: 'A hair near the sixth door' },

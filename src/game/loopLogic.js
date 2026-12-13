@@ -20,6 +20,8 @@ export function createLoopLogic({
   rng = Math.random,
   anomalyChance = 0.6,
   helpAfterResets = 3,
+  offerAfterResets = Infinity, // after this many resets, the next loop shows `offerAnomaly`...
+  offerAnomaly = null, // ...once (the false exit)
 } = {}) {
   const state = {
     counter: 0,
@@ -32,9 +34,17 @@ export function createLoopLogic({
     current: null,
     lastRandom: null,
     cleanStreak: 0,
+    queued: null, // an anomaly the walk rules want on the next random loop
+    offered: false,
   };
 
   function pickRandom() {
+    if (state.queued) {
+      const id = state.queued;
+      state.queued = null;
+      state.cleanStreak = 0;
+      return id;
+    }
     // The same anomaly never comes up twice running (clean loops between do not count),
     // unless it is the only one there is.
     const fresh = pool.filter((a) => a.id !== state.lastRandom);
@@ -54,19 +64,17 @@ export function createLoopLogic({
   function makeLoop() {
     const help = state.resets >= helpAfterResets;
     if (!state.zeroDone) {
-      // The loop-zero beat plays once, even if the player turns back and walks it again.
+      // The loop-zero beat stays until it has played, even if the player turns back first.
       const beat = state.seenBeats.has(0) ? null : beats[0] || null;
-      state.seenBeats.add(0);
       return { loopNo: 0, kind: 'baseline', anomaly: null, correct: FORWARD, beat, help: false };
     }
     const loopNo = state.counter + 1;
     const beat = beats[loopNo] || null;
     if (beat && beat.choice) {
-      state.seenBeats.add(loopNo);
       return { loopNo, kind: 'choice', anomaly: null, correct: null, beat, help: false };
     }
-    if (beat && !state.seenBeats.has(loopNo)) {
-      state.seenBeats.add(loopNo);
+    // A queued offer (the false exit) goes first; the story beat waits for the next time.
+    if (beat && !state.seenBeats.has(loopNo) && !state.queued) {
       const anomaly = beat.anomaly || null;
       return { loopNo, kind: 'story', anomaly, correct: anomaly ? BACK : FORWARD, beat, help };
     }
@@ -80,7 +88,10 @@ export function createLoopLogic({
   }
 
   // Apply the player's move for the current loop and advance to the next one.
-  function decide(move) {
+  // `beatPlayed`: the scene says the loop's story beat was shown in full. A beat counts as
+  // seen (and will not replay) once it was played or its loop was passed correctly; a beat
+  // the player never reached stays scripted for the next time round.
+  function decide(move, { beatPlayed = false } = {}) {
     if (move !== FORWARD && move !== BACK) throw new Error(`Unknown move: ${move}`);
     if (state.ended) return { move, ignored: true, counter: state.counter, ended: state.ended };
     if (!state.current) begin();
@@ -127,6 +138,14 @@ export function createLoopLogic({
       }
     }
 
+    if (loop.beat && (beatPlayed || result.correct || state.ended)) state.seenBeats.add(loop.loopNo);
+
+    // After enough resets the offer is queued for the next random loop.
+    if (result.reset && !state.ended && !state.offered && offerAnomaly && state.resets >= offerAfterResets) {
+      state.offered = true;
+      state.queued = offerAnomaly;
+    }
+
     result.counter = state.counter;
     result.ended = state.ended;
     state.current = state.ended ? null : makeLoop();
@@ -146,5 +165,10 @@ export function createLoopLogic({
     };
   }
 
-  return { state, begin, decide, snapshot, target };
+  // Put a particular anomaly on the next random loop (used for the false exit).
+  function queueAnomaly(id) {
+    state.queued = id;
+  }
+
+  return { state, begin, decide, snapshot, queueAnomaly, target };
 }

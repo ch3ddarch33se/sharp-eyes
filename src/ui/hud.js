@@ -21,14 +21,22 @@ export function createHud(root) {
     '<div class="band-title"><span>CIVIC BAND</span><span class="band-led"></span></div><div class="band-line"></div>',
   );
   const bandLine = band.querySelector('.band-line');
+  const theoBand = el('div', 'band-theo');
+  band.append(theoBand);
+  const objective = el('div', 'objective');
+  const prompt = el('div', 'prompt');
+  const choice = el('div', 'choice');
+  const fade = el('div', 'fade');
+  const centerText = el('div', 'center-text');
   const debug = el('div', 'debug');
   debug.style.display = 'none';
-  root.append(blink, crosshair, hint, toast, band, debug);
+  root.append(blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, debug);
 
   const panels = new Map();
   let toastTimer = 0;
   let dingTimer = 0;
   let bandTimer = 0;
+  let theoTimer = 0;
 
   const hud = {
     root,
@@ -60,11 +68,80 @@ export function createHud(root) {
     setBandWarn(on) {
       band.classList.toggle('warn', !!on);
     },
+    // The band blinks red with a message for a moment, then goes quiet again.
+    bandWarn(text, ms = 2600) {
+      band.classList.add('warn');
+      hud.setBandLine(text);
+      clearTimeout(bandTimer);
+      bandTimer = setTimeout(() => {
+        band.classList.remove('warn');
+        bandLine.textContent = '';
+      }, ms);
+    },
+    // A second, smaller line for Theo's band (his hesitations are his own).
+    theoBand(text, ms = 3200) {
+      theoBand.textContent = text || '';
+      theoBand.classList.toggle('show', !!text);
+      clearTimeout(theoTimer);
+      if (text && ms) theoTimer = setTimeout(() => theoBand.classList.remove('show'), ms);
+    },
+    setObjective(text) {
+      objective.textContent = text || '';
+      objective.classList.toggle('show', !!text);
+    },
+    // "[E] do the thing" under the crosshair.
+    setPrompt(text) {
+      prompt.innerHTML = text ? `<kbd>E</kbd> ${text}` : '';
+      prompt.classList.toggle('show', !!text);
+    },
+    // The loop-eight choice: two ways to walk, shown side by side. Pass null to hide.
+    setChoice(opts) {
+      choice.classList.toggle('show', !!opts);
+      if (!opts) return;
+      choice.innerHTML = '';
+      for (const side of [opts.back, opts.forward]) {
+        const card = el('div', 'choice-card');
+        card.append(el('div', 'choice-label', side.label), el('div', 'choice-note', side.note));
+        choice.append(card);
+      }
+      if (opts.reminder) choice.append(el('div', 'choice-reminder', opts.reminder));
+    },
+    // A flat colour over the whole view (white-out, fade to black).
+    setFade(color, alpha) {
+      fade.style.background = color;
+      fade.style.opacity = String(Math.max(0, Math.min(1, alpha)));
+    },
+    setCenterText(text, alpha = 1) {
+      centerText.textContent = text || '';
+      centerText.style.opacity = text ? String(alpha) : '0';
+    },
+    setBandVisible(on) {
+      band.style.visibility = on ? '' : 'hidden';
+    },
     setInGame(on) {
       const show = on ? '' : 'none';
       crosshair.style.display = show;
       band.style.display = show;
       hint.style.display = show;
+      objective.style.display = show;
+      prompt.style.display = show;
+      choice.style.display = show;
+    },
+    // Clear everything a walk may have left on screen.
+    resetWalkUi() {
+      clearTimeout(bandTimer);
+      clearTimeout(theoTimer);
+      clearTimeout(dingTimer);
+      band.classList.remove('warn', 'ding');
+      bandLine.textContent = '';
+      theoBand.classList.remove('show');
+      hud.setObjective('');
+      hud.setPrompt('');
+      hud.setChoice(null);
+      hud.setFade('#000', 0);
+      hud.setCenterText('');
+      hud.setBlink(0);
+      hud.setBandVisible(true);
     },
     // Panels: named full-screen overlays with a title, body text and buttons.
     panel(name, { title = '', body = '', buttons = [] } = {}) {

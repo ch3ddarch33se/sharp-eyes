@@ -22,6 +22,9 @@ export function createControls(canvas, camera) {
     pitch: 0,
     eye: EYE_HEIGHT,
     enabled: false, // movement and look
+    canMove: true, // false holds the player in place but still lets them look around
+    frozen: false, // true ignores all input (the game is moving the camera itself)
+    minPitch: -MAX_PITCH, // raise this to stop the player looking down
     locked: false,
     speed: WALK_SPEED,
     moving: false, // true while the player is actually walking this frame
@@ -35,7 +38,7 @@ export function createControls(canvas, camera) {
       c.x = x;
       c.z = z;
       c.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); // keep within -PI..PI
-      c.pitch = pitch;
+      c.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch)); // the scene eases it up to minPitch
       apply();
     },
     requestLock() {
@@ -57,6 +60,10 @@ export function createControls(canvas, camera) {
     update(dt, constrain) {
       c.moving = false;
       if (!c.enabled) return;
+      if (c.frozen) {
+        apply();
+        return;
+      }
       let turn = 0;
       if (keys.has('ArrowLeft')) turn += 1;
       if (keys.has('ArrowRight')) turn -= 1;
@@ -64,10 +71,12 @@ export function createControls(canvas, camera) {
 
       let f = 0;
       let s = 0;
-      if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
-      if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
-      if (keys.has('KeyD')) s += 1;
-      if (keys.has('KeyA')) s -= 1;
+      if (c.canMove) {
+        if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+        if (keys.has('KeyD')) s += 1;
+        if (keys.has('KeyA')) s -= 1;
+      }
 
       if (f || s) {
         const len = Math.hypot(f, s);
@@ -100,9 +109,9 @@ export function createControls(canvas, camera) {
   }
 
   function look(dx, dy) {
-    if (!c.enabled) return;
+    if (!c.enabled || c.frozen) return;
     c.yaw -= dx * MOUSE_SENS;
-    c.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, c.pitch - dy * MOUSE_SENS));
+    c.pitch = Math.max(c.minPitch, Math.min(MAX_PITCH, c.pitch - dy * MOUSE_SENS));
     c.idleTime = 0;
   }
 
@@ -119,7 +128,7 @@ export function createControls(canvas, camera) {
       return;
     }
     if (e.repeat) return;
-    if (e.code === 'KeyE') emit('interact', { source: 'key' });
+    if (e.code === 'KeyE' || e.code === 'Space') emit('interact', { source: 'key' });
     else if (e.code === 'Enter') emit('talk');
     else if (e.code === 'Escape') emit('pause', { source: 'key' });
   });

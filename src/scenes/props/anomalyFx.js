@@ -88,6 +88,21 @@ const TYPES = {
       cam.head.rotation.x = cam.restPitch;
     };
   },
+
+  falseExit(corridor) {
+    corridor.setFalseExit(true);
+    return () => corridor.setFalseExit(false);
+  },
+};
+
+// Where each anomaly is, in world space, so Daniel can notice it and Theo can point at it.
+const WHERE = {
+  hair: (c, a) => [-CORRIDOR.W / 2 + 0.5, 0.02, -(c.doors[a.door - 1].s + 0.35)],
+  looseHandle: (c, a) => [-CORRIDOR.W / 2 + 0.09, 1.0, -(c.doors[a.door - 1].s - 0.3)],
+  crookedFrame: (c, a) => [CORRIDOR.W / 2 - 0.03, 1.55, -c.posters[a.poster - 1].s],
+  lightOut: (c, a) => [0, CORRIDOR.H - 0.05, -c.lights[a.light - 1].s],
+  cameraDroop: (c, a) => [c.cameras[a.camera - 1].group.position.x, CORRIDOR.H - 0.2, -c.cameras[a.camera - 1].s],
+  falseExit: () => [CORRIDOR.W / 2, 1.2, -(CORRIDOR.FALSE_EXIT.s0 + CORRIDOR.FALSE_EXIT.s1) / 2],
 };
 
 // Which part of the corridor each type points at, so bad data is caught before play.
@@ -102,6 +117,7 @@ const TARGETS = {
 export function createAnomalyFx(corridor, anomaliesById) {
   let off = null;
   let currentId = null;
+  const position = new THREE.Vector3();
 
   // True if this anomaly id exists, its type is known and it points at a real door, poster...
   function canShow(id) {
@@ -118,6 +134,15 @@ export function createAnomalyFx(corridor, anomaliesById) {
       return currentId;
     },
     canShow,
+    // World position of the anomaly now showing, or null on a clean loop.
+    get position() {
+      if (!currentId) return null;
+      const a = anomaliesById[currentId];
+      const where = WHERE[a.type];
+      if (!where) return null;
+      const [x, y, z] = where(corridor, a);
+      return position.set(x, y, z);
+    },
     // Pass an anomaly id, or null for a clean loop. Returns true if something is now showing.
     set(id) {
       if (off) {

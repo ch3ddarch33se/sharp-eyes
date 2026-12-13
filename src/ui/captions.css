@@ -1,0 +1,81 @@
+.cap {
+  position: absolute;
+  left: 50%;
+  bottom: max(11%, 6.6em);
+  transform: translateX(-50%);
+  width: min(46em, 86vw);
+  padding: 0.75em 1.2em 0.8em;
+  border-radius: 0.5em;
+  background: rgba(12, 13, 15, 0.82);
+  color: #f1efe9;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 180ms;
+}
+
+.cap.show {
+  opacity: 1;
+}
+
+.cap-text {
+  font-size: 1.18em;
+  line-height: 1.42;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+}
+
+.cap.narration .cap-text {
+  font-style: italic;
+  color: #e6e3db;
+}
+
+.cap.dialogue .cap-text,
+.cap.screen .cap-text {
+  font-style: normal;
+  color: #fff;
+}
+
+.cap.screen .cap-text {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  letter-spacing: 0.05em;
+}
+
+/* Words that are not from the story: hints from the game itself. */
+.cap.hint .cap-text {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-style: normal;
+  font-size: 1.02em;
+  color: #cfe0d6;
+}
+
+.cap-speaker {
+  min-height: 0;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #f2c318;
+}
+
+.cap-speaker:not(:empty) {
+  margin-bottom: 0.3em;
+}
+
+.cap-next {
+  display: none;
+  position: absolute;
+  right: 0.8em;
+  bottom: 0.45em;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  color: #9aa3a8;
+  animation: cap-pulse 1.2s ease-in-out infinite;
+}
+
+.cap.blocking .cap-next {
+  display: block;
+}
+
+@keyframes cap-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
