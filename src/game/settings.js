@@ -7,17 +7,29 @@ const DEFAULTS = Object.freeze({
   muted: false,
   textSize: 'normal',
   graphics: 'auto',
+  sensitivity: 1, // mouse look speed, as a multiple of the default
+  invertY: false,
 });
 
 const ALLOWED = {
   muted: [false, true],
   textSize: ['normal', 'large', 'xlarge'],
   graphics: ['auto', 'low', 'high'],
+  invertY: [false, true],
 };
+
+// Settings that are a number within a range.
+export const RANGES = Object.freeze({
+  sensitivity: Object.freeze({ min: 0.3, max: 2.5, step: 0.1 }),
+});
 
 export const TEXT_SCALE = Object.freeze({ normal: 1, large: 1.2, xlarge: 1.45 });
 
 function isValid(key, value) {
+  if (Object.prototype.hasOwnProperty.call(RANGES, key)) {
+    const r = RANGES[key];
+    return typeof value === 'number' && Number.isFinite(value) && value >= r.min && value <= r.max;
+  }
   return Object.prototype.hasOwnProperty.call(ALLOWED, key) && ALLOWED[key].includes(value);
 }
 

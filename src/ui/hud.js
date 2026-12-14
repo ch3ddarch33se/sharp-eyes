@@ -13,6 +13,7 @@ function el(tag, className, html) {
 export function createHud(root) {
   const blink = el('div', 'blink');
   const crosshair = el('div', 'crosshair');
+  const clickToPlay = el('div', 'click-to-play');
   const hint = el('div', 'hint');
   const toast = el('div', 'toast');
   const band = el(
@@ -31,7 +32,7 @@ export function createHud(root) {
   const centerText = el('div', 'center-text');
   const debug = el('div', 'debug');
   debug.style.display = 'none';
-  root.append(blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, debug);
+  root.append(blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, clickToPlay, debug);
 
   const panels = new Map();
   let toastTimer = 0;
@@ -95,6 +96,16 @@ export function createHud(root) {
       promptText = text || '';
       prompt.innerHTML = text ? `<kbd>E</kbd> ${text}` : '';
       prompt.classList.toggle('show', !!text);
+      crosshair.classList.toggle('on', !!text); // the reticle opens on anything you can use
+    },
+    // The reticle on its own, for things that have no prompt text.
+    setReticle(on) {
+      crosshair.classList.toggle('on', !!on || !!promptText);
+    },
+    // "Click to play": shown while the game is running but the mouse is not captured.
+    setClickToPlay(text) {
+      clickToPlay.textContent = text || '';
+      clickToPlay.classList.toggle('show', !!text);
     },
     get promptText() {
       return promptText;
@@ -129,6 +140,7 @@ export function createHud(root) {
     setInGame(on) {
       const show = on ? '' : 'none';
       crosshair.style.display = show;
+      if (!on) clickToPlay.classList.remove('show');
       band.style.display = show;
       hint.style.display = show;
       objective.style.display = show;
@@ -202,4 +214,4 @@ export function createHud(root) {
 }
 
 export const CONTROL_HINT =
-  '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · mouse to look · <kbd>E</kbd> interact · <kbd>Enter</kbd> talk · <kbd>Esc</kbd> pause';
+  'Mouse to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · <kbd>Shift</kbd> faster outside · <kbd>E</kbd> or click to use · <kbd>Enter</kbd> talk · <kbd>Esc</kbd> pause';

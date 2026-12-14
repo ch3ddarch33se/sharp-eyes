@@ -1,20 +1,24 @@
 // First-person controls.
-// Move: W A S D, or the Up / Down arrows. Turn: mouse, or the Left / Right arrows
-// (so the game is playable on a trackpad or with the keyboard alone).
-// E or click: interact. Enter: talk. Esc: pause.
 //
-// Mouse look uses pointer lock when the browser allows it and falls back to
-// click-and-drag when it does not.
+// Look: the mouse, captured with pointer lock (click the view; Esc gives the cursor back).
+// Move: W A S D or the arrow keys. Shift: walk faster, where the scene allows it.
+// E or left click: interact. Enter: talk. Esc: pause.
+//
+// Movement is a velocity that eases toward what the keys ask for, so starts and stops are
+// smooth. The scene owns its walls: `update(dt, constrain)` asks it where a step may end.
 
-const WALK_SPEED = 2.8; // metres per second
-const TURN_SPEED = 2.1; // radians per second for the arrow keys
-const MOUSE_SENS = 0.0022;
-const MAX_PITCH = 1.25;
+import { stepVelocity, wishDirection, lookDelta, MAX_PITCH } from './movement.js';
+
+const WALK_SPEED = 3.0; // metres per second
 const EYE_HEIGHT = 1.6;
+
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 
 export function createControls(canvas, camera) {
   const keys = new Set();
   const handlers = { interact: new Set(), talk: new Set(), pause: new Set(), lock: new Set() };
+  const vel = { x: 0, z: 0 };
   const c = {
     x: 0,
     z: 0,
@@ -23,13 +27,19 @@ export function createControls(canvas, camera) {
     eye: EYE_HEIGHT,
     enabled: false, // movement and look
     canMove: true, // false holds the player in place but still lets them look around
+    canRun: false, // Shift walks faster (outside the hallway)
     frozen: false, // true ignores all input (the game is moving the camera itself)
     minPitch: -MAX_PITCH, // raise this to stop the player looking down
     locked: false,
     speed: WALK_SPEED,
+    runFactor: 1.55,
+    sensitivity: 1, // multiplies mouse movement (settings)
+    invertY: false,
     moving: false, // true while the player is actually walking this frame
+    running: false,
     distance: 0, // total metres walked (for footsteps)
-    idleTime: 0, // seconds since the last movement input
+    idleTime: 0, // seconds since the player last moved or looked
+    lookTime: 0, // seconds since the player last turned the view
     on(event, fn) {
       handlers[event].add(fn);
       return () => handlers[event].delete(fn);
@@ -41,11 +51,39 @@ export function createControls(canvas, camera) {
       c.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch)); // the scene eases it up to minPitch
       apply();
     },
+    // Slide the player along without touching where they look or how fast they are going
+    // (the hallway's loop: the corridor repeats, so this cannot be seen).
+    shift(dx, dz) {
+      c.x += dx;
+      c.z += dz;
+      apply();
+    },
+    // Drop all momentum (a cut to another place).
+    stop() {
+      vel.x = 0;
+      vel.z = 0;
+      c.moving = false;
+      c.running = false;
+    },
+    get velocity() {
+      return vel;
+    },
     requestLock() {
       if (document.pointerLockElement === canvas) return;
       try {
-        const p = canvas.requestPointerLock && canvas.requestPointerLock();
-        if (p && p.catch) p.catch(() => {});
+        // Raw input where the browser offers it: no pointer acceleration, like any shooter.
+        let p = canvas.requestPointerLock && canvas.requestPointerLock({ unadjustedMovement: true });
+        if (p && p.catch) {
+          p.catch(() => {
+            // Not supported with that option (or refused): ask the plain way once.
+            try {
+              p = canvas.requestPointerLock();
+              if (p && p.catch) p.catch(() => {});
+            } catch {
+              /* drag-to-look still works */
+            }
+          });
+        }
       } catch {
         /* pointer lock unavailable: drag-to-look still works */
       }
@@ -56,49 +94,58 @@ export function createControls(canvas, camera) {
     clearKeys() {
       keys.clear();
     },
-    // `constrain(x, z)` returns the allowed {x, z}; the scene owns its walls.
+    // `constrain(x, z, px, pz)` returns the allowed {x, z}; the scene owns its walls.
     update(dt, constrain) {
       c.moving = false;
-      if (!c.enabled) return;
+      c.running = false;
+      if (!c.enabled) {
+        c.stop();
+        return;
+      }
       if (c.frozen) {
+        c.stop();
         apply();
         return;
       }
-      let turn = 0;
-      if (keys.has('ArrowLeft')) turn += 1;
-      if (keys.has('ArrowRight')) turn -= 1;
-      if (turn) c.yaw += turn * TURN_SPEED * dt;
 
       let f = 0;
       let s = 0;
       if (c.canMove) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
         if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
-        if (keys.has('KeyD')) s += 1;
-        if (keys.has('KeyA')) s -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
       }
+      const wish = wishDirection(f, s, c.yaw);
+      const running = c.canRun && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && (f !== 0 || s !== 0);
+      const speed = c.speed * (running ? c.runFactor : 1);
+      stepVelocity(vel, wish.x * speed, wish.z * speed, dt);
 
-      if (f || s) {
-        const len = Math.hypot(f, s);
-        f /= len;
-        s /= len;
-        const sin = Math.sin(c.yaw);
-        const cos = Math.cos(c.yaw);
-        // Forward is -Z at yaw 0; right is +X.
-        const dx = (-sin * f + cos * s) * c.speed * dt;
-        const dz = (-cos * f - sin * s) * c.speed * dt;
-        let nx = c.x + dx;
-        let nz = c.z + dz;
-        if (constrain) ({ x: nx, z: nz } = constrain(nx, nz, c.x, c.z));
-        const moved = Math.hypot(nx - c.x, nz - c.z);
+      if (vel.x !== 0 || vel.z !== 0) {
+        const wantX = c.x + vel.x * dt;
+        const wantZ = c.z + vel.z * dt;
+        let nx = wantX;
+        let nz = wantZ;
+        if (constrain) ({ x: nx, z: nz } = constrain(wantX, wantZ, c.x, c.z));
+        const mx = nx - c.x;
+        const mz = nz - c.z;
+        const moved = Math.hypot(mx, mz);
+        // A wall takes away the part of the speed that pointed into it, and nothing else,
+        // so sliding along it keeps its pace and leaving it is instant.
+        if (dt > 0 && (Math.abs(nx - wantX) > 1e-6 || Math.abs(nz - wantZ) > 1e-6)) {
+          vel.x = mx / dt;
+          vel.z = mz / dt;
+        }
         c.x = nx;
         c.z = nz;
         if (moved > 1e-5) {
           c.moving = true;
+          c.running = running;
           c.distance += moved;
         }
       }
-      c.idleTime = c.moving || turn ? 0 : c.idleTime + dt;
+      c.lookTime += dt;
+      c.idleTime = c.moving ? 0 : c.idleTime + dt;
       apply();
     },
   };
@@ -110,21 +157,23 @@ export function createControls(canvas, camera) {
 
   function look(dx, dy) {
     if (!c.enabled || c.frozen) return;
-    c.yaw -= dx * MOUSE_SENS;
-    c.pitch = Math.max(c.minPitch, Math.min(MAX_PITCH, c.pitch - dy * MOUSE_SENS));
+    const d = lookDelta(dx, dy, c.sensitivity, c.invertY);
+    if (!d) return;
+    c.yaw = Math.atan2(Math.sin(c.yaw + d.yaw), Math.cos(c.yaw + d.yaw));
+    c.pitch = Math.max(c.minPitch, Math.min(MAX_PITCH, c.pitch + d.pitch));
     c.idleTime = 0;
+    c.lookTime = 0;
+    apply(); // the view follows the mouse at once, not on the next simulation step
   }
 
   const emit = (event, arg) => handlers[event].forEach((fn) => fn(arg));
 
-  const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-
   window.addEventListener('keydown', (e) => {
     const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     if (typing) return;
-    if (MOVE_KEYS.has(e.code)) {
+    if (MOVE_KEYS.has(e.code) || RUN_KEYS.has(e.code)) {
       keys.add(e.code);
-      if (e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code.startsWith('Arrow')) e.preventDefault(); // or the page scrolls
       return;
     }
     if (e.repeat) return;
@@ -134,11 +183,13 @@ export function createControls(canvas, camera) {
     } else if (e.code === 'Enter') {
       e.preventDefault();
       emit('talk');
-    }
-    else if (e.code === 'Escape') emit('pause', { source: 'key' });
+    } else if (e.code === 'Escape') emit('pause', { source: 'key' });
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) keys.clear();
+  });
 
   let dragging = false;
   canvas.addEventListener('mousedown', (e) => {
@@ -146,16 +197,17 @@ export function createControls(canvas, camera) {
     if (c.locked) {
       emit('interact', { source: 'click' });
     } else if (c.enabled) {
-      dragging = true;
+      dragging = true; // where the mouse cannot be captured, hold and drag to look
       c.requestLock();
     }
   });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('mouseup', () => {
     dragging = false;
   });
   window.addEventListener('mousemove', (e) => {
     if (c.locked) look(e.movementX || 0, e.movementY || 0);
-    else if (dragging) look((e.movementX || 0) * 1.4, (e.movementY || 0) * 1.4); // hold and drag to look
+    else if (dragging) look((e.movementX || 0) * 1.4, (e.movementY || 0) * 1.4);
   });
 
   document.addEventListener('pointerlockchange', () => {

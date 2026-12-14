@@ -135,7 +135,7 @@ export function createKitchen(ctx) {
     controls.canMove = true;
     controls.frozen = false;
     controls.minPitch = -1.25;
-    controls.speed = 2.0; // indoors
+    controls.speed = 2.4; // indoors
     controls.setPose({ x: A.spawn.x, z: A.spawn.z, yaw: A.spawn.yaw ?? 0, pitch: 0 });
     // Start by looking toward the fridge, so the bill is the first thing seen.
     const dx = A.bill.x - A.spawn.x;

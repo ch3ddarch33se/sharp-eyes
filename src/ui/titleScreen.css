@@ -240,3 +240,22 @@
     opacity: 1;
   }
 }
+
+.ts-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.ts-range {
+  width: 11em;
+  accent-color: #f2c318;
+  cursor: pointer;
+}
+
+.ts-range-value {
+  min-width: 2.6em;
+  font-size: 0.85em;
+  color: #cfd3d5;
+  font-variant-numeric: tabular-nums;
+}

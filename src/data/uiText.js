@@ -90,7 +90,8 @@ export const MENU = {
   playAgain: 'PLAY AGAIN',
   hallwayAgain: 'BACK TO THE HALLWAY',
   title: 'TITLE SCREEN',
-  resume: 'RESUME',
+  resume: 'CLICK TO PLAY',
+  clickToPlay: 'Click to play',
   paused: 'PAUSED',
   lowGraphics: 'Low graphics mode switched on to keep things smooth.',
 };

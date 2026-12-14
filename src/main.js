@@ -117,15 +117,14 @@ const scenes = {
 let active = scenes.hallway; // the corridor is the backdrop of the title screen
 let inDay = false; // false on the title screen and the end-of-day panel
 let trans = null; // a fade between scenes
-let lookHintTimer = 0;
-let lookHintOn = false;
 let hintTimer = 0;
-const LOOK_HINT = 'Click the view to look with the mouse, or turn with <kbd>←</kbd> <kbd>→</kbd>';
 
 // --- Settings ---------------------------------------------------------------------------------
 
 function applySetting(key, value) {
   if (key === 'muted') sound.setMuted(!!value);
+  else if (key === 'sensitivity') controls.sensitivity = Number(value) || 1;
+  else if (key === 'invertY') controls.invertY = !!value;
   else if (key === 'textSize') {
     document.documentElement.style.setProperty('--ui-scale', String(TEXT_SCALE[value] || 1));
   } else if (key === 'graphics') {
@@ -215,14 +214,20 @@ function play() {
   if (mouseLent) return; // a text box is open: leave the mouse free
   canvas.focus({ preventScroll: true });
   controls.requestLock();
-  // If the mouse was not captured (Esc resume, or a browser that refuses), say how to look.
-  clearTimeout(lookHintTimer);
-  lookHintTimer = setTimeout(() => {
-    if (!paused && !controls.locked && !mouseLent) {
-      lookHintOn = true;
-      hud.setHint(LOOK_HINT);
-    }
-  }, 700);
+}
+
+// "Click to play" whenever the game is running but the mouse is not captured (the browser
+// only captures it on a click, and gives it back on Esc or when the window loses focus).
+let clickToPlayOn = false;
+let unlockedFor = 0;
+function updateClickToPlay(dt) {
+  const waiting = !paused && inDay && !controls.locked && !mouseLent && !talkBox.isOpen && !trans && !menuOpen();
+  unlockedFor = waiting ? unlockedFor + dt : 0;
+  const show = unlockedFor > 0.35; // not for the instant between the click and the capture
+  if (show !== clickToPlayOn) {
+    clickToPlayOn = show;
+    hud.setClickToPlay(show ? MENU.clickToPlay : '');
+  }
 }
 
 function pause() {
@@ -257,6 +262,10 @@ function stopForMenu() {
   });
   const box = panel.querySelector('.panel-box');
   box.insertBefore(buildSettingsControls(settings), box.querySelector('button'));
+  // Clicking anywhere outside the box carries on too.
+  panel.addEventListener('mousedown', (e) => {
+    if (e.target === panel && e.button === 0) play();
+  });
 }
 
 controls.on('pause', ({ source } = {}) => {
@@ -269,10 +278,6 @@ controls.on('pause', ({ source } = {}) => {
 controls.on('lock', (locked) => {
   // A lock that arrives late, over a panel, would hide the cursor: give it straight back.
   if (locked && (paused || mouseLent)) controls.releaseLock();
-  if (locked && !paused && lookHintOn) {
-    lookHintOn = false;
-    hud.setHint('');
-  }
 });
 
 // E, Space, click, Enter: first dismiss a story line, otherwise use whatever is in front.
@@ -302,6 +307,8 @@ controls.on('talk', () => {
 function switchTo(name, opts) {
   active = scenes[name];
   captions.clear(); // nothing said in the last place follows you into the next
+  controls.stop();
+  controls.canRun = name !== 'hallway'; // Shift walks faster, outside the hallway only
   view.camera.far = active.far || 80;
   view.camera.updateProjectionMatrix();
   active.start(opts);
@@ -357,8 +364,6 @@ function startDay(from = 'kitchen') {
   talk.close();
   talkBox.close();
   mouseLent = false;
-  lookHintOn = false;
-  clearTimeout(lookHintTimer);
   inDay = true;
   cutTo(from, from === 'street' ? { mode: 'morning' } : undefined);
   hud.setHint(CONTROL_HINT);
@@ -432,8 +437,6 @@ function showTitle() {
   talk.close();
   talkBox.close();
   mouseLent = false;
-  lookHintOn = false;
-  clearTimeout(lookHintTimer);
   exitScreen.hide();
   hud.hidePanel('day');
   captions.clear();
@@ -487,6 +490,7 @@ function tick(dt) {
       if (active === scenes.hallway) hallSteps.update();
     }
   }
+  updateClickToPlay(dt);
   view.render(active.scene);
 }
 

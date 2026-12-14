@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMover } from '../engine/collision.js';
 
 // Shared pieces for the scenes outside the hallway (kitchen, street, outside):
 // where the player may walk, things that can be looked at and used, scripted beats,
@@ -8,26 +9,11 @@ export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const smooth = (t) => t * t * (3 - 2 * t);
 
-// --- Movement ---------------------------------------------------------------------------
-// walkable: rectangles whose union is the floor; colliders: solid things standing on it.
+// Walls and furniture: see src/engine/collision.js. Returns constrain(x, z, px, pz).
 export function makeMover(walkable = [], colliders = [], radius = 0.3) {
-  const inside = (x, z) =>
-    walkable.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) &&
-    !colliders.some(
-      (c) => x > c.minX - radius && x < c.maxX + radius && z > c.minZ - radius && z < c.maxZ + radius,
-    );
-  // Try the whole step, then each axis on its own, so the player slides along walls.
-  return function constrain(x, z, px, pz) {
-    if (inside(x, z)) return { x, z };
-    if (inside(x, pz)) return { x, z: pz };
-    if (inside(px, z)) return { x: px, z };
-    return { x: px, z: pz };
-  };
+  return createMover({ walkable, colliders, radius }).constrain;
 }
 
-// --- Things to look at and use ------------------------------------------------------------
-// add({ id, pos (Vector3), label, use(), radius, minDot, enabled() }). The one the player is
-// closest to and facing gets the "[E] label" prompt; interact() uses it.
 export function createInteractables({ view, hud }) {
   const items = [];
   const dir = new THREE.Vector3();

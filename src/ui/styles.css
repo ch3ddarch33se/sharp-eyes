@@ -51,12 +51,53 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
   border-radius: 50%;
   background: rgba(20, 20, 20, 0.55);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+  transition:
+    width 0.12s ease,
+    height 0.12s ease,
+    margin 0.12s ease,
+    background 0.12s ease,
+    box-shadow 0.12s ease;
+  pointer-events: none;
+}
+
+/* Looking at something you can use: the dot opens into a ring. */
+.crosshair.on {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: transparent;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 0 3.5px rgba(0, 0, 0, 0.45);
+}
+
+.click-to-play {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  padding: 0.55em 1.3em;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 0.25em;
+  background: rgba(8, 9, 10, 0.72);
+  color: #f1f2f2;
+  font-size: calc(1.05rem * var(--ui-scale, 1));
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none; /* the click goes through to the game, which captures the mouse */
+  transition: opacity 0.2s ease;
+  z-index: 20;
+}
+
+.click-to-play.show {
+  opacity: 1;
 }
 
 .hint {

@@ -1,9 +1,12 @@
 import './titleScreen.css';
+import { RANGES } from '../game/settings.js';
 
 // Title sheet over the running corridor: rules, settings and credits. All text comes
 // from the caller; only the controls hint is HTML (ours, with <kbd> tags).
 
 const SWALLOW = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyE', 'Escape']);
+
+const SLIDERS = [{ key: 'sensitivity', label: 'Mouse sensitivity', show: (v) => `${v.toFixed(1)}×` }];
 
 const CHOICES = [
   {
@@ -30,6 +33,14 @@ const CHOICES = [
       ['auto', 'Auto'],
       ['low', 'Low'],
       ['high', 'High'],
+    ],
+  },
+  {
+    key: 'invertY',
+    label: 'Look up and down',
+    options: [
+      [false, 'Normal'],
+      [true, 'Inverted'],
     ],
   },
 ];
@@ -109,7 +120,39 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
     rows.push({ key: choice.key, buttons });
   }
 
+  // Sliders (mouse sensitivity).
+  const sliders = SLIDERS.map((def) => {
+    const row = el('div', 'ts-row');
+    const id = `ts-label-${++uid}`;
+    const label = el('label', 'ts-row-label', def.label);
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.className = 'ts-range';
+    input.id = id;
+    label.htmlFor = id;
+    const r = RANGES[def.key];
+    input.min = String(r.min);
+    input.max = String(r.max);
+    input.step = String(r.step);
+    const value = el('span', 'ts-range-value');
+    input.addEventListener('input', () => {
+      s.set(def.key, Math.round(Number(input.value) * 10) / 10);
+      value.textContent = def.show(Number(input.value));
+    });
+    const wrap = el('div', 'ts-slider');
+    wrap.append(input, value);
+    row.append(label, wrap);
+    root.append(row);
+    return { def, input, value };
+  });
+
   function sync() {
+    for (const sl of sliders) {
+      const current = Number(s.get(sl.def.key));
+      const shown = Number.isFinite(current) ? current : 1;
+      if (Number(sl.input.value) !== shown) sl.input.value = String(shown);
+      sl.value.textContent = sl.def.show(shown);
+    }
     for (const row of rows) {
       const current = s.get(row.key);
       // Unknown current value: show the first option as chosen rather than nothing.
