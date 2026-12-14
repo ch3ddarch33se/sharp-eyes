@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { SCREEN_TEXT } from '../src/data/canon.js';
+import { SCREEN_TEXT, POSTER_PARTS } from '../src/data/canon.js';
 import { RULES } from '../src/data/uiText.js';
 import { BILL, EXIT_LINES, BAND_LINES, TILES_EXCHANGE, CARDS, dayData } from '../src/data/days.js';
 
@@ -64,6 +64,14 @@ test('the places that show the key lines take them from the data', () => {
   const uses = (file, what) => assert.ok(code[file] && code[file].includes(what), `${file} does not use ${what}`);
   uses('scenes/walk.js', 'BAND_LINES');
   uses('scenes/walk.js', 'SCREEN_TEXT.beginsClean');
+  uses('scenes/walk.js', 'SCREEN_TEXT.neverTrust');
+  uses('scenes/props/corridor.js', 'POSTER_PARTS');
+  // The poster's printed parts are the canon line and nothing else.
+  const { big, faint } = POSTER_PARTS;
+  assert.equal(big.join(' '), SCREEN_TEXT.poster);
+  assert.equal(`${faint[0]} ${big[0]}${faint[1]} ${big[1]} ${big[2]}`, SCREEN_TEXT.posterFull);
+  uses('ui/hud.js', 'BAND_LINES.title');
+  uses('ui/hud.js', 'BAND_LINES.ding');
   uses('scenes/street.js', 'TILES_EXCHANGE');
   uses('scenes/street.js', 'SCREEN_TEXT.neverTrust');
   uses('scenes/street.js', 'SCREEN_TEXT.lamppost');
@@ -74,5 +82,9 @@ test('the places that show the key lines take them from the data', () => {
   for (const [file, text] of Object.entries(code)) {
     if (file.startsWith('data/')) continue;
     assert.ok(!/kind:\s*'narration'/.test(text), `${file} still plays narration`);
+    // ...and nothing outside the data reaches for the story's narration lines either.
+    if (file === 'scenes/walk.js' || file === 'main.js') {
+      assert.ok(!/\bCANON\b|HALLWAY_BEATS|narrate\(/.test(text), `${file} still reaches for the story text`);
+    }
   }
 });

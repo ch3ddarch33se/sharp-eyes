@@ -40,7 +40,10 @@ const WALK_SPEED = 2.7;
 const WALKER_LANE = 0.8; // how far to the walker's own left of centre it keeps
 const WALKER_RADIUS = 0.55;
 const STARE_RANGE = 7; // metres: nearer than this, looking at its face counts
-const STARE_MISS = 0.24; // metres: how close to the middle of the face the reticle must be
+const STARE_MISS = 0.2; // metres: how close to the middle of the face the reticle must be
+const FACE_UP = 0.16; // metres from a person's neck to the middle of their face
+const WALKER_WAIT = 0.9; // metres short of the end wall where a walker stops, on the loop with the way out
+const WALKER_ASIDE = 0.98; // and how far from the middle of the corridor it stands there
 const MOVING_SPEED = 0.5; // slower than this counts as standing still
 const DIM_MOST = 0.5;
 
@@ -236,6 +239,14 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     walker.turn = 0;
   }
 
+  // Would the walker, standing at (x, w), be closer to the player than it is allowed to
+  // come, and closer than it is now?
+  function crowds(x, w) {
+    const pw = playerW();
+    const next = Math.hypot(controls.x - x, pw - w);
+    return next < WALKER_RADIUS + 0.04 && next < Math.hypot(controls.x - walker.x, pw - walker.w);
+  }
+
   function updateWalker(dt) {
     if (!walker.active) {
       walkerBody.group.visible = false;
@@ -258,6 +269,25 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       walker.pause -= dt;
       speed = 0;
     }
+    // On the loop with the way out, a walker going the player's way comes to the end wall
+    // and stops beside the door, eyes down. The door is not for it.
+    if (exitOpen && walker.go === space.dir) {
+      const ws = space.dir * (walker.w - space.origin);
+      const stopAt = EXIT_S - WALKER_WAIT;
+      if (ws > stopAt - 5) {
+        const side = walker.x * space.dir >= 0 ? 1 : -1; // loop-local side it is already on
+        const wantX = space.dir * side * WALKER_ASIDE;
+        const nextX = walker.x + clamp(wantX - walker.x, -0.5 * dt, 0.5 * dt);
+        if (!crowds(nextX, walker.w)) walker.x = nextX;
+      }
+      if (ws >= stopAt) {
+        speed = 0;
+        walker.w = space.origin + space.dir * stopAt;
+      }
+    }
+    // Someone standing in its way: it stops in front of them and waits, eyes down. It never
+    // walks through the player and never pushes them.
+    if (speed > 0 && crowds(walker.x, walker.w + walker.go * speed * dt)) speed = 0;
     walker.w += walker.go * speed * dt;
     walker.phase += speed * dt * 2.6;
     walkerBody.setWalk(walker.phase, speed > 0 ? 1 : 0);
@@ -277,7 +307,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     walkerBody.group.rotation.y = bodyYaw;
 
     // Looking it in the face.
-    walkerBody.head.getWorldPosition(headAt);
+    headAt.set(0, FACE_UP, 0); // the head's own origin is the neck
+    walkerBody.head.localToWorld(headAt);
     view.camera.getWorldDirection(lookDir);
     headAt.sub(view.camera.position);
     const headDist = headAt.length();
@@ -338,6 +369,15 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     emit('loop', loop);
   }
 
+  // The end wall has just been put across the corridor, out of sight. A walker beyond it
+  // (also out of sight) would have to come through it: it is not there any more.
+  function clearBeyondExit() {
+    if (exitOpen && walker.active && space.dir * (walker.w - space.origin) > EXIT_S - WALKER_WAIT) {
+      walker.active = false;
+      walkerBody.group.visible = false;
+    }
+  }
+
   function start({ day, backdrop: asBackdrop = false } = {}) {
     cfg = (day || dayData(1)).walk;
     backdrop = !!asBackdrop;
@@ -387,6 +427,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     if (walker.active) walker.w += ev.shift; // it stays where it was, relative to the player
     if (exitOpen || !logic || logic.state.ended) {
       placeFrame(); // nothing left to decide: the way out is ahead, whichever way you face
+      clearBeyondExit();
       return;
     }
     // What the next loop will hold, if the rules have something particular in mind.
@@ -403,7 +444,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     walk.lastOffer = !!(result.next && result.next.anomaly === 'falseExit');
     if (walk.lastOffer) walk.offered += 1;
     corridor.setExitCount(result.counter * signStep);
-    if (result.ended === 'exit') exitOpen = true;
+    if (result.ended === 'exit') {
+      exitOpen = true;
+      clearBeyondExit();
+    }
     showClock();
     showLoop(result.next);
     emit('decision', result);
@@ -489,11 +533,42 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   function constrain(x, z) {
     const lim = W / 2 - WALL_MARGIN;
     const { min, max } = space.limits();
-    let w = clamp(-z, min, max);
+    const offered = anomalyFx.current === 'falseExit';
+
+    // How far along the corridor the player may be, given where they are across it.
+    const along = (w, lx) => {
+      w = clamp(w, min, max);
+      if (exitOpen) {
+        // The end wall, with its doorway.
+        const inDoor = Math.abs(lx) < EXIT_HALF - 0.05;
+        const stop = inDoor ? EXIT_S + 0.4 : EXIT_S - WALL_MARGIN;
+        if (space.dir * (w - space.origin) > stop) w = space.origin + space.dir * stop;
+      }
+      return w;
+    };
+
+    // Round the walker, never through it.
+    let w = -z;
+    let nearWalker = false;
+    if (walker.active) {
+      const dx = x - walker.x;
+      const dw = w - walker.w;
+      const d = Math.hypot(dx, dw);
+      if (d < WALKER_RADIUS) {
+        nearWalker = true;
+        if (d > 1e-4) {
+          x = walker.x + (dx / d) * WALKER_RADIUS;
+          w = walker.w + (dw / d) * WALKER_RADIUS;
+        } else {
+          w = walker.w - walker.go * WALKER_RADIUS; // exactly on it: step out in front
+        }
+      }
+    }
+
+    w = clamp(w, min, max);
     const s = space.dir * (w - space.origin);
     let lx = space.dir * x; // loop-local: positive is the walker's right
     // The opening of the false exit, when it is there: one step through the wall.
-    const offered = anomalyFx.current === 'falseExit';
     const inOpening = offered && s > FX.s0 + 0.28 && s < FX.s1 - 0.28;
     const deep = offered && lx * FX.side > lim; // already inside the opening
     if (inOpening || deep) {
@@ -502,22 +577,18 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     } else {
       lx = clamp(lx, -lim, lim);
     }
-    if (exitOpen) {
-      // The end wall, with its doorway.
-      const s2 = space.dir * (w - space.origin);
-      const inDoor = Math.abs(lx) < EXIT_HALF - 0.05;
-      const stop = inDoor ? EXIT_S + 0.4 : EXIT_S - WALL_MARGIN;
-      if (s2 > stop) w = space.origin + space.dir * stop;
-    }
+    w = along(w, lx);
     let nx = space.dir * lx;
-    // Round the walker, never through it.
-    if (walker.active) {
+
+    // Pinned between the walker and a wall: the wall wins, and the player is slid along
+    // the corridor until they are clear of it.
+    if (nearWalker) {
       const dx = nx - walker.x;
       const dw = w - walker.w;
-      const d = Math.hypot(dx, dw);
-      if (d < WALKER_RADIUS && d > 1e-4) {
-        nx = clamp(walker.x + (dx / d) * WALKER_RADIUS, -lim, lim);
-        w = walker.w + (dw / d) * WALKER_RADIUS;
+      if (Math.hypot(dx, dw) < WALKER_RADIUS - 1e-3) {
+        const rest = Math.sqrt(Math.max(0, WALKER_RADIUS * WALKER_RADIUS - dx * dx));
+        const sign = dw !== 0 ? Math.sign(dw) : -walker.go;
+        w = along(walker.w + sign * rest, lx);
       }
     }
     return { x: nx, z: -w };

@@ -1,8 +1,9 @@
 # Sharp Eyes
 
-A short first-person browser game for a dystopian story project. You walk a little brother
-through the Daily Walk: a looping hallway where you turn back if something has changed and
-keep walking if nothing has. It takes about five minutes.
+A short first-person browser game for a dystopian story project. You are a citizen. Every
+morning is the Daily Walk: a looping hallway where you turn back if something has changed
+and keep walking if nothing has. Then the exit screen scores you, the rest of the day is
+yours to wander, and you go home and sleep. Day 1 takes three to five minutes.
 
 Mild horror and flickering lights.
 
@@ -18,8 +19,10 @@ internet. Tests: `npm test`.
 
 ## Layout
 
-- `src/data/` — every line of story text, dialogue and lore, kept apart from the code.
-  `canon.js` is the story (Draft 3 in `docs/build-brief.md`), word for word.
+- `src/data/` — every line of in-world text, dialogue and lore, kept apart from the code.
+  `days.js` is what each day contains and every number that tunes it (how long the walk
+  is, the clock, the scoring); `canon.js` is the story the world comes from (Draft 3 in
+  `docs/build-brief.md`), word for word; `anomalies.js` is what can change in the hallway.
 - `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/` — the game.
 - `api/` — one small server function, `/api/chat`, used for typed conversations.
 - `docs/` — the build brief and the world bible.

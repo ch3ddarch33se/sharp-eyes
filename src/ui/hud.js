@@ -1,4 +1,5 @@
 import './styles.css';
+import { BAND_LINES } from '../data/days.js';
 
 // All on-screen UI is plain DOM on top of the canvas: the wristband, hints, panels and
 // the lights-out blink. Nothing here knows about game rules.
@@ -19,7 +20,7 @@ export function createHud(root) {
   const band = el(
     'div',
     'band',
-    '<div class="band-title"><span>CIVIC BAND</span><span class="band-clock"></span><span class="band-led"></span></div><div class="band-line"></div><div class="band-meter"><div class="band-meter-fill"></div></div>',
+    `<div class="band-title"><span>${BAND_LINES.title}</span><span class="band-clock"></span><span class="band-led"></span></div><div class="band-line"></div><div class="band-meter"><div class="band-meter-fill"></div></div>`,
   );
   const bandLine = band.querySelector('.band-line');
   const bandClock = band.querySelector('.band-clock');
@@ -62,14 +63,20 @@ export function createHud(root) {
     // The band dings on every turn, right or wrong.
     ding() {
       band.classList.add('ding');
-      hud.setBandLine('DING', 900);
+      band.classList.remove('warn');
+      hud.setBandLine(BAND_LINES.ding, 900);
       clearTimeout(dingTimer);
       dingTimer = setTimeout(() => band.classList.remove('ding'), 900);
     },
     setBandLine(text, clearAfterMs = 0) {
       bandLine.textContent = text || '';
       clearTimeout(bandTimer);
-      if (clearAfterMs) bandTimer = setTimeout(() => (bandLine.textContent = ''), clearAfterMs);
+      if (clearAfterMs) {
+        bandTimer = setTimeout(() => {
+          bandLine.textContent = '';
+          band.classList.remove('warn'); // a warning this line replaced must not stay lit
+        }, clearAfterMs);
+      }
     },
     setBandWarn(on) {
       band.classList.toggle('warn', !!on);

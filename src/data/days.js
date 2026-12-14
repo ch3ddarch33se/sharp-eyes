@@ -43,6 +43,8 @@ export const EXIT_LINES = {
 export const BAND_LINES = {
   hesitation: SCREEN_TEXT.hesitation, // HESITATION NOTED
   late: 'LATE', // NEW
+  title: 'CIVIC BAND', // NEW: the name printed on the wristband
+  ding: 'DING', // the sound the band makes on every answer, written out (the brief's "ding")
 };
 
 // The bill on the fridge at home. {number} and {percent} are filled in.

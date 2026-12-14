@@ -12,6 +12,15 @@ export default {
     'GOOD MORNING. Your Daily Walk begins soon. How may this terminal assist you?',
     'WELCOME. Every walk begins clean. Please state your request or your concern.',
   ],
+  // Later in the day, after the walk: the same greetings without the morning one.
+  places: {
+    day: {
+      greeting: [
+        'WELCOME, CITIZEN. Civic records and services are available. Sharp eyes keep us safe.',
+        'WELCOME. Every walk begins clean. Please state your request or your concern.',
+      ],
+    },
+  },
   groups: [
     {
       id: 'marr',

@@ -587,16 +587,18 @@ export function createSound() {
   // ---------- endings, pause, teardown ----------
 
   // Fade everything down; the next setAmbience call brings sound back.
-  function hush(seconds) {
+  // Fade everything out. With keepFx, one-shot sounds (a door, a ding) are left alone and
+  // only the beds (ambience, hum, chant) go.
+  function hush(seconds, { keepFx = false } = {}) {
     if (!ready()) return;
     const s = Math.min(Math.max(num(seconds, 1.5), 0.05), 30);
     const t = now();
-    for (const bus of [beds, fx]) {
+    for (const bus of keepFx ? [beds] : [beds, fx]) {
       bus.gain.cancelScheduledValues(t);
       bus.gain.setValueAtTime(bus.gain.value, t);
       bus.gain.linearRampToValueAtTime(0, t + s);
     }
-    fx.gain.setValueAtTime(1, t + s + 0.05); // one-shots played after the hush are heard again
+    if (!keepFx) fx.gain.setValueAtTime(1, t + s + 0.05); // one-shots played after the hush are heard again
     stopAmbience(s);
     ambienceName = null;
     fadeChantOut(s);

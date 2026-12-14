@@ -8,6 +8,7 @@ import {
   exitSignCanvas,
   drawExitSign,
 } from '../../engine/textures.js';
+import { POSTER_PARTS } from '../../data/canon.js';
 
 // The corridor: one pattern of 7 modules (3.6 m each) repeated without end, running off
 // into the dark both ways. "s" is the distance along it; in world space it runs along -Z,
@@ -139,7 +140,7 @@ export function buildCorridor() {
   const lightGeo = new THREE.BoxGeometry(0.32, 0.05, 1.5);
   const lightMat = basic({ color: '#ffffff' });
 
-  const posterTex = posterTexture();
+  const posterTex = posterTexture({ words: POSTER_PARTS });
   const posterMat = basic({ map: posterTex });
   const posterFrameGeo = new THREE.BoxGeometry(0.03, 0.8, 0.6);
   const posterFrameMat = basic({ color: '#2b2c2e' });

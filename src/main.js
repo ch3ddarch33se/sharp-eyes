@@ -225,7 +225,8 @@ function play() {
 let clickToPlayOn = false;
 let unlockedFor = 0;
 function updateClickToPlay(dt) {
-  const waiting = !paused && inDay && !controls.locked && !mouseLent && !talkBox.isOpen && !trans && !menuOpen();
+  // (Where the mouse can never be captured there is nothing to wait for: drag to look.)
+  const waiting = !paused && inDay && !controls.locked && !controls.lockUnavailable && !mouseLent && !talkBox.isOpen && !trans && !menuOpen();
   unlockedFor = waiting ? unlockedFor + dt : 0;
   const show = unlockedFor > 0.35; // not for the instant between the click and the capture
   if (show !== clickToPlayOn) {
@@ -442,7 +443,7 @@ scenes.hallway.on('end', (result) => {
     EXIT_LINES,
   );
   stopForMenu();
-  sound.hush(0.8);
+  sound.hush(0.8, { keepFx: true }); // the hallway goes quiet, but the door is still heard
   sound.doorSlide();
   exitScreen.show({
     lines,
@@ -531,11 +532,13 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+let stepping = false; // the test hook is driving the game by hand, with no mouse to wait for
 function tick(dt) {
   if (!paused) {
     if (trans) updateTransition(dt);
-    // The world waits while you type to someone.
-    if (!talk.current) {
+    // The world waits while you type to someone, and while it is waiting for the click
+    // that gives it the mouse (or the band would note a hesitation nobody made).
+    if (!talk.current && !(clickToPlayOn && !stepping)) {
       controls.update(dt, active.constrain);
       active.update(dt);
       if (active === scenes.hallway) hallSteps.update();
@@ -586,7 +589,12 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     },
     // Advance the simulation by hand (rendering loops do not run in hidden tabs).
     step(seconds, dt = 1 / 60) {
-      for (let t = 0; t < seconds; t += dt) tick(dt);
+      stepping = true;
+      try {
+        for (let t = 0; t < seconds; t += dt) tick(dt);
+      } finally {
+        stepping = false;
+      }
     },
     info() {
       const l = hallway.logic;

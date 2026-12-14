@@ -126,3 +126,7 @@ export const SCREEN_TEXT = {
   neverTrust: 'Never trust a face',
   beginsClean: 'Every walk begins clean',
 };
+
+// How the hallway poster prints SCREEN_TEXT.posterFull: three words large (they read as
+// SCREEN_TEXT.poster), and the rest so faint that you only read it if you look properly.
+export const POSTER_PARTS = { big: ['WATCH', 'FOR', 'DANGER'], faint: ['WE ARE', 'ING'] };

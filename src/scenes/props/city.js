@@ -449,6 +449,9 @@ export function buildCity(opts = {}) {
   box('stone', 1.8, 0.1, 1.8, S.x, 0.05, S.z);
   box('plaque', 0.6, 0.34, 0.02, S.x, 0.62, S.z + 0.81);
   addCollider(S.x - 0.95, S.x + 0.95, S.z - 0.95, S.z + 0.95);
+  // The two rows of second graders who stand in front of it (placed by the street scene
+  // around anchors.chantSpot): nobody walks through them.
+  addCollider(S.x - 1.0, S.x + 1.0, S.z + 3.8 - 0.25, S.z + 3.8 + 0.8 + 0.25);
   const b = S.plinthH; // statue base
   // Facing +Z, his right side is -X.
   box('bronze', 0.3, 0.12, 0.46, S.x - 0.2, b + 0.06, S.z + 0.06); // feet

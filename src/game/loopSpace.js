@@ -17,7 +17,9 @@
 export const FORWARD = 'forward';
 export const BACK = 'back';
 
-export function createLoopSpace({ L, backLine = 3, patience = 3, facingMin = 0.5 } = {}) {
+const SLACK = 0.05; // metres past the back line, so rounding can never leave someone just short of it
+
+export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05 } = {}) {
   if (!(L > 0)) throw new Error('loopSpace needs a loop length');
   let dir = 1;
 
@@ -62,28 +64,30 @@ export function createLoopSpace({ L, backLine = 3, patience = 3, facingMin = 0.5
     // with them) along w; the direction of travel is already updated. Otherwise null.
     //
     // What a loop contained is cleared away at this moment, so the player must not be
-    // looking at it: a line only counts once they are facing the way they are going.
-    // Someone backing over a line is left alone for `patience` metres more (the corridor
-    // is the same there), and counted the moment they turn round, or at the end of that
-    // stretch if they never do. Without a yaw the lines count at once.
+    // looking back at it: the end line does not count while they face back down the loop
+    // (walking backwards over it), only once they turn at least side-on; `patience`
+    // metres on, limits() stops them going any further like that. The back line is the
+    // same the other way round, with no extra stretch: the next loop is laid out for
+    // someone who starts it on that line. Without a yaw the lines count at once.
     step(w, yaw) {
       const s = dir * (w - origin());
       const face = yaw === undefined ? null : Math.cos(yaw) * dir;
-      if (s >= L && (face === null || face >= facingMin || s >= L + patience)) {
+      if (s >= L && (face === null || face > -lookBack)) {
         return { move: FORWARD, shift: -dir * L };
       }
-      if (s <= -backLine && (face === null || face <= -facingMin || s <= -backLine - patience)) {
+      if (s <= -backLine && (face === null || face < lookBack)) {
         const shift = dir * L;
         dir = -dir;
         return { move: BACK, shift };
       }
       return null;
     },
-    // How far the player may go either side of the loop before a line must have been
-    // crossed (for the scene's own clamp).
+    // How far the player may go either side of the loop while facing the wrong way for
+    // the line there (for the scene's own clamp): `patience` metres past the end line,
+    // and a step past the back line.
     limits() {
-      const a = origin() - dir * (backLine + patience + 1);
-      const b = origin() + dir * (L + patience + 1);
+      const a = origin() - dir * (backLine + SLACK);
+      const b = origin() + dir * (L + patience);
       return { min: Math.min(a, b), max: Math.max(a, b) };
     },
   };

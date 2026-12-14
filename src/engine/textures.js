@@ -193,7 +193,8 @@ export function exitSignCanvas(count = 0) {
 
 // The poster. Three big words, WATCH FOR DANGER, are what anyone reads at a glance.
 // It has always had five: "WE ARE" and "ING" are printed small and pale.
-export function posterTexture({ face = 'smile' } = {}) {
+// `words` is { big: [three words], faint: [two scraps] }, from the data files.
+export function posterTexture({ face = 'smile', words = { big: [], faint: [] } } = {}) {
   const [c, g] = makeCanvas(256, 352);
   g.fillStyle = '#efece4';
   g.fillRect(0, 0, 256, 352);
@@ -226,17 +227,19 @@ export function posterTexture({ face = 'smile' } = {}) {
   g.textBaseline = 'middle';
   g.fillStyle = 'rgba(40,40,40,0.34)';
   g.font = `600 15px ${FONT}`;
-  g.fillText('WE ARE', 52, 214);
+  const big = words.big || [];
+  const faint = words.faint || [];
+  g.fillText(faint[0] || '', 52, 214);
   g.fillStyle = '#1d1d1b';
   g.font = `900 46px ${FONT}`;
-  g.fillText('WATCH', 118, 240);
+  g.fillText(big[0] || '', 118, 240);
   g.fillStyle = 'rgba(40,40,40,0.34)';
   g.font = `600 15px ${FONT}`;
-  g.fillText('ING', 222, 252);
+  g.fillText(faint[1] || '', 222, 252);
   g.fillStyle = '#1d1d1b';
   g.font = `900 46px ${FONT}`;
-  g.fillText('FOR', 128, 284);
-  g.fillText('DANGER', 128, 326);
+  g.fillText(big[1] || '', 128, 284);
+  g.fillText(big[2] || '', 128, 326);
   return toTexture(c);
 }
 

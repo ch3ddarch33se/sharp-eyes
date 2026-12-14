@@ -47,8 +47,11 @@ const PAIR_Z = CITY.CROSS2.z0 + 2.2; // on the pavement, home side of the second
 const PAIR_THEO_X = 1.35;
 const PAIR_DANIEL_X = 2.15;
 const PAIR_SPEED = 1.0; // a slow walk
-const PAIR_GONE_DIST = 45;
-const PAIR_GONE_Z = CITY.STREET_B.z0 + 1; // just into the square
+const PAIR_GONE_DIST = 45; // this far off they are taken away, if the player is not looking
+const PAIR_FOG_DIST = 130; // and this far off they are lost in the haze anyway
+const PAIR_GONE_Z = CITY.STREET_B.z0 + 1; // just into the square: from here they can be taken away unseen
+const PAIR_STOP_Z = CITY.SQUARE.z0 - 2; // the far end of the square: as far as they ever walk
+const PAIR_UNSEEN_DOT = 0.3; // the player is looking more than about 70 degrees away from them
 const PAIR_RADIUS = 0.55; // the player's centre is kept this far from the pair
 const HOME_FADE = 0.6;
 // The captions' own reading time (src/ui/captions.js), so the next line waits for it.
@@ -366,7 +369,7 @@ export function createStreet(ctx) {
         radius: 2.6,
         minDot: 0.75,
         label: PROMPTS.kiosk,
-        use: () => ctx.talkTo('kiosk', { place: 'square' }),
+        use: () => ctx.talkTo('kiosk', { place: 'day' }),
       });
     }
     things.add({
@@ -465,12 +468,39 @@ export function createStreet(ctx) {
     }
 
     if (pair.state === 'walking') {
-      pair.z += PAIR_SPEED * dt;
-      pair.phase += PAIR_SPEED * dt * 3.4;
+      // Someone standing right in front of them: they wait, they do not walk through.
+      const nearX = clamp(controls.x, PAIR_THEO_X, PAIR_DANIEL_X);
+      const gapZ = controls.z - pair.z;
+      const blocked = gapZ > 0 && Math.hypot(controls.x - nearX, gapZ) < PAIR_RADIUS + 0.35;
+      if (!blocked) {
+        pair.z += PAIR_SPEED * dt;
+        pair.phase += PAIR_SPEED * dt * 3.4;
+      }
       placePair(pair.z);
-      pairTheo.setWalk(pair.phase, 0.5);
-      pairDaniel.setWalk(pair.phase + 0.4, 0.45);
-      if (pair.z >= PAIR_GONE_Z || pairDist > PAIR_GONE_DIST) hidePair();
+      pairTheo.setWalk(pair.phase, blocked ? 0 : 0.5);
+      pairDaniel.setWalk(pair.phase + 0.4, blocked ? 0 : 0.45);
+      // They are taken away only where the player cannot see it happen: far off, or once
+      // they are into the square and the player is looking somewhere else.
+      const toX = (PAIR_THEO_X + PAIR_DANIEL_X) / 2 - controls.x;
+      const toZ = pair.z - controls.z;
+      const facing = pairDist > 0.01 ? (-Math.sin(controls.yaw) * toX - Math.cos(controls.yaw) * toZ) / pairDist : 1;
+      const unseen = facing < PAIR_UNSEEN_DOT;
+      if (pairDist > PAIR_FOG_DIST || (unseen && (pairDist > PAIR_GONE_DIST || pair.z >= PAIR_GONE_Z))) hidePair();
+      else if (pair.z >= PAIR_STOP_Z) {
+        // The far end of the square, still watched: they stand and wait.
+        pair.z = PAIR_STOP_Z;
+        placePair(pair.z);
+        pairTheo.setWalk(0, 0);
+        pairDaniel.setWalk(0, 0);
+      }
+    }
+    // Someone standing in their way is eased aside, not walked through.
+    if (pair.state !== 'hidden') {
+      const out = pushOutOfPair(controls.x, controls.z, controls.x, controls.z - 1);
+      if (out.x !== controls.x || out.z !== controls.z) {
+        const safe = constrainMove(out.x, out.z, controls.x, controls.z);
+        controls.shift(safe.x - controls.x, safe.z - controls.z);
+      }
     }
 
     if (!hinted && (ex.state === 'done' || ex.state === 'none' || (ex.state === 'waiting' && t >= HINT_AFTER))) {

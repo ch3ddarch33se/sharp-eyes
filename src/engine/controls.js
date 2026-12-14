@@ -32,6 +32,9 @@ export function createControls(canvas, camera) {
     frozen: false, // true ignores all input (the game is moving the camera itself)
     minPitch: -MAX_PITCH, // raise this to stop the player looking down
     locked: false,
+    // True where this browser (or the frame the game is in) will not capture the mouse
+    // at all: the game is then played by holding the mouse button and dragging to look.
+    lockUnavailable: typeof canvas.requestPointerLock !== 'function',
     speed: WALK_SPEED,
     runFactor: 1.55,
     sensitivity: 1, // multiplies mouse movement (settings)
@@ -227,13 +230,21 @@ export function createControls(canvas, camera) {
     const was = c.locked;
     c.locked = document.pointerLockElement === canvas;
     dragging = false;
+    if (c.locked) {
+      everLocked = true;
+      c.lockUnavailable = false;
+    }
     if (c.locked && !was) skipLookUntil = performance.now() + 80;
     emit('lock', c.locked);
     // Esc while locked only releases the lock (the browser swallows the key), so treat it as pause.
     if (was && !c.locked) emit('pause', { source: 'unlock' });
   });
+  let everLocked = false;
   document.addEventListener('pointerlockerror', () => {
     c.locked = false;
+    // A refusal after it has worked before is the browser's short wait after Esc; a
+    // refusal when it has never worked means it never will here.
+    if (!everLocked) c.lockUnavailable = true;
   });
 
   apply();
