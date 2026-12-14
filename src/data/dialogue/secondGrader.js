@@ -164,7 +164,7 @@ export default {
       lines: [
         'Are you a remedial pair? That means somebody needs help with looking.',
         'In a pair you hold on tight and don\'t let go. My teacher showed us with a jump rope.',
-        'Is that your little brother? He should look at the doors more, not up at the sky.',
+        'The big kids walk in pairs sometimes. One of them is good at looking and one of them isn\'t yet.',
       ],
     },
     {

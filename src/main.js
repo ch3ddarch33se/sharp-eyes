@@ -72,11 +72,13 @@ const ctx = {
   // Typing needs the mouse back; the scene says when it is finished.
   releaseMouse() {
     mouseLent = true;
+    controls.lent = true;
     controls.clearKeys();
     controls.releaseLock();
   },
   captureMouse() {
     mouseLent = false;
+    controls.lent = false;
     if (!paused) controls.requestLock();
   },
   // What the player typed when Theo asked about the tiles. The story goes on the same way.
@@ -365,6 +367,7 @@ function startDay(from = 'kitchen') {
   talk.close();
   talkBox.close();
   mouseLent = false;
+  controls.lent = false;
   inDay = true;
   cutTo(from, from === 'street' ? { mode: 'morning' } : undefined);
   hud.setHint(CONTROL_HINT);
@@ -438,6 +441,7 @@ function showTitle() {
   talk.close();
   talkBox.close();
   mouseLent = false;
+  controls.lent = false;
   exitScreen.hide();
   hud.hidePanel('day');
   captions.clear();

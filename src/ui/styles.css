@@ -396,3 +396,48 @@ body {
   color: #2a2618;
   opacity: 0;
 }
+
+/* The band during the walk: the clock, and the hesitation meter. */
+.band-clock {
+  letter-spacing: 0.1em;
+  color: #9fb0b8;
+  margin-left: auto;
+  margin-right: 0.7em;
+}
+
+.band-clock.late {
+  color: #ff8d84;
+}
+
+.band-meter {
+  display: none;
+  height: 0.32em;
+  margin-top: 0.4em;
+  border-radius: 0.2em;
+  background: #20262a;
+  overflow: hidden;
+}
+
+.band-meter.show {
+  display: block;
+}
+
+.band-meter-fill {
+  width: 0;
+  height: 100%;
+  background: #d8b23a;
+  transition: background 0.2s ease;
+}
+
+.band-meter.high .band-meter-fill {
+  background: var(--warn);
+}
+
+/* A whole-screen dimming used when the hallway's lights go low. */
+.dim {
+  position: absolute;
+  inset: 0;
+  background: #06080a;
+  opacity: 0;
+  pointer-events: none;
+}

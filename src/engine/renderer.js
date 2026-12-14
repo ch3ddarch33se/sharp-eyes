@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { useRadialFog } from './radialFog.js';
 
 // Renderer plus the graphics quality switch.
 // high: device pixel ratio (capped at 2), shadows on.
@@ -10,6 +11,7 @@ const QUALITY = {
 };
 
 export function createRenderer(canvas, { quality = 'high', onQualityChange } = {}) {
+  useRadialFog(); // before any material is compiled
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });

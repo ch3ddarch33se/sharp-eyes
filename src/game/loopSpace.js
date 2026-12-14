@@ -17,7 +17,7 @@
 export const FORWARD = 'forward';
 export const BACK = 'back';
 
-export function createLoopSpace({ L, backLine = 3 } = {}) {
+export function createLoopSpace({ L, backLine = 3, patience = 3, facingMin = 0.5 } = {}) {
   if (!(L > 0)) throw new Error('loopSpace needs a loop length');
   let dir = 1;
 
@@ -57,13 +57,22 @@ export function createLoopSpace({ L, backLine = 3 } = {}) {
     facing(yaw) {
       return Math.cos(yaw) * dir;
     },
-    // Call every frame with the player's world w. When a line is crossed it returns the
-    // move made and how far to slide the player (and anything travelling with them)
-    // along w; the direction of travel is already updated. Otherwise null.
-    step(w) {
+    // Call every frame with the player's world w (and their yaw). When a line is crossed
+    // it returns the move made and how far to slide the player (and anything travelling
+    // with them) along w; the direction of travel is already updated. Otherwise null.
+    //
+    // What a loop contained is cleared away at this moment, so the player must not be
+    // looking at it: a line only counts once they are facing the way they are going.
+    // Someone backing over a line is left alone for `patience` metres more (the corridor
+    // is the same there), and counted the moment they turn round, or at the end of that
+    // stretch if they never do. Without a yaw the lines count at once.
+    step(w, yaw) {
       const s = dir * (w - origin());
-      if (s >= L) return { move: FORWARD, shift: -dir * L };
-      if (s <= -backLine) {
+      const face = yaw === undefined ? null : Math.cos(yaw) * dir;
+      if (s >= L && (face === null || face >= facingMin || s >= L + patience)) {
+        return { move: FORWARD, shift: -dir * L };
+      }
+      if (s <= -backLine && (face === null || face <= -facingMin || s <= -backLine - patience)) {
         const shift = dir * L;
         dir = -dir;
         return { move: BACK, shift };
@@ -73,8 +82,8 @@ export function createLoopSpace({ L, backLine = 3 } = {}) {
     // How far the player may go either side of the loop before a line must have been
     // crossed (for the scene's own clamp).
     limits() {
-      const a = origin() - dir * (backLine + 1);
-      const b = origin() + dir * (L + 1);
+      const a = origin() - dir * (backLine + patience + 1);
+      const b = origin() + dir * (L + patience + 1);
       return { min: Math.min(a, b), max: Math.max(a, b) };
     },
   };
@@ -86,8 +95,9 @@ export function createLoopSpace({ L, backLine = 3 } = {}) {
 //   - Put in place: it is ahead of the player, who has just crossed the start line (or,
 //     after turning back, is `backLine` metres into the new loop). It must be further
 //     than `sight` from there.
-//   - Taken away: it is behind the player, who is walking away from it, so it only has to
-//     be `behind` times as far (0.6 by default).
+//   - Taken away: it is behind the player's back (a line only counts while they face the
+//     way they are going), so it cannot be seen going. `behind` times the sight distance
+//     (0.6 by default) is kept clear anyway, for someone who turns round at once.
 export function hiddenAtSeams(s, sight, { L, backLine = 2, behind = 0.6 }) {
   return s - backLine >= sight && L - s >= sight * behind;
 }

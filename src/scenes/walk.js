@@ -24,7 +24,7 @@ const HAZE_FROM = 4;
 const BACK_LINE = 3; // walk this far back past the start of a loop to turn back
 const WALL_MARGIN = 0.36;
 const START_S = 0.6; // where a walk begins: the first EXIT sign is just ahead
-const EXIT_S = 20.4; // the way out, on the loop that has it
+const EXIT_S = 22; // the way out, on the loop that has it (out of sight when that loop begins)
 const EXIT_HALF = 0.62; // half the width of the way out
 const WALK_SPEED = 2.7;
 
@@ -92,10 +92,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const day = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
     day.position.set(0, H / 2, -1.2);
     const spill = new THREE.Mesh(
-      new THREE.PlaneGeometry(EXIT_HALF * 2 + 0.5, 2.6).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(EXIT_HALF * 2 + 0.5, 1.6).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }),
     );
-    spill.position.set(0, 0.006, 1.2);
+    spill.position.set(0, 0.006, 0.8);
     const sideMat = new THREE.MeshBasicMaterial({ color: '#f4f4f1', side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       const cheek = new THREE.Mesh(new THREE.PlaneGeometry(1.2, doorH).rotateY(Math.PI / 2), sideMat);
@@ -218,7 +218,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     }
 
     walk.seconds += dt;
-    const ev = space.step(playerW());
+    const ev = space.step(playerW(), controls.yaw);
     if (ev) commit(ev);
     anomalyFx.update(dt);
 

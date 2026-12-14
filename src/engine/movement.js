@@ -6,9 +6,11 @@ export const MOUSE_RADIANS_PER_PIXEL = 0.0021; // at sensitivity 1
 export const ACCEL = 26; // metres per second, per second, when speeding up or turning
 export const DECEL = 20; // when the keys are let go: a short, soft stop
 
-// Some browsers report one enormous mouse movement when the cursor is captured or the
-// window regains focus. Anything this large in a single event is not a hand.
-const SPIKE_PIXELS = 420;
+// The most one mouse event may turn the view. Browsers merge a frame's worth of movement
+// into one event, so a fast flick on a slow frame is large and must still count; it is
+// capped, never thrown away. (The single bogus jump some browsers report when the cursor
+// is captured is dropped by the controls, which know when that happened.)
+export const MAX_LOOK_PIXELS = 1600;
 
 // The direction the keys ask for, in world space, length 0 or 1.
 // forward/strafe are -1, 0 or 1; yaw 0 faces -Z and +X is to the right.
@@ -50,7 +52,8 @@ export function stepVelocity(vel, wantX, wantZ, dt, { accel = ACCEL, decel = DEC
 // or down when inverted.
 export function lookDelta(dx, dy, sensitivity = 1, invertY = false) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
-  if (Math.abs(dx) > SPIKE_PIXELS || Math.abs(dy) > SPIKE_PIXELS) return null;
+  dx = Math.max(-MAX_LOOK_PIXELS, Math.min(MAX_LOOK_PIXELS, dx));
+  dy = Math.max(-MAX_LOOK_PIXELS, Math.min(MAX_LOOK_PIXELS, dy));
   if (dx === 0 && dy === 0) return null;
   const k = MOUSE_RADIANS_PER_PIXEL * (Number.isFinite(sensitivity) && sensitivity > 0 ? sensitivity : 1);
   return { yaw: -dx * k, pitch: (invertY ? dy : -dy) * k };

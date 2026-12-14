@@ -110,3 +110,39 @@ test('what can be changed at a seam without being seen', () => {
   assert.equal(hiddenAtSeams(19.8, 10, o), false, 'five metres behind is not');
   assert.equal(hiddenAtSeams(19.8, 10, { ...o, behind: 0.5 }), true);
 });
+
+test('a line only counts while the player faces the way they are going', () => {
+  const space = createLoopSpace({ L, backLine: 3, patience: 3 });
+  const AHEAD = 0; // yaw 0 looks up the corridor
+  const BEHIND = Math.PI;
+  // Backing over the end line, still looking at the loop: nothing happens yet...
+  assert.equal(space.step(L + 0.5, BEHIND), null);
+  assert.equal(space.step(L + 2.9, BEHIND), null);
+  assert.equal(space.step(L + 1, Math.PI / 2), null, 'side-on is not facing forward either');
+  // ...until they turn round,
+  const turned = space.step(L + 1, 0.4);
+  assert.deepEqual(turned, { move: FORWARD, shift: -L });
+  // or run out of patience.
+  assert.deepEqual(space.step(L + 3, BEHIND), { move: FORWARD, shift: -L });
+  // Walking forward normally counts on the line itself.
+  assert.deepEqual(space.step(L, AHEAD), { move: FORWARD, shift: -L });
+  assert.equal(space.step(L - 0.01, AHEAD), null);
+
+  // The back line: walking back (facing back) counts at once.
+  assert.equal(space.step(-3.5, AHEAD), null, 'backing over the back line while facing the loop waits');
+  assert.equal(space.dir, 1);
+  const back = space.step(-3.5, BEHIND);
+  assert.equal(back.move, BACK);
+  assert.equal(space.dir, -1);
+  // Now travelling the other way: "ahead" is yaw pi.
+  assert.equal(space.step(L - (L + 0.5), AHEAD), null, 'facing back along the new loop: wait');
+  assert.deepEqual(space.step(L - (L + 0.5), BEHIND), { move: FORWARD, shift: L });
+  // Patience on the back line too.
+  space.reset(1);
+  assert.equal(space.step(-5.9, AHEAD), null);
+  assert.equal(space.step(-6, AHEAD).move, BACK);
+  // The scene's clamp leaves room for all of it.
+  space.reset(1);
+  const { min, max } = space.limits();
+  assert.ok(min < -6 && max > L + 3);
+});

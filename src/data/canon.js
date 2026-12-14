@@ -122,4 +122,7 @@ export const SCREEN_TEXT = {
   exitDaniel: 'DANIEL — 99TH PERCENTILE. TOP WALKER, GRADE 11.',
   exitTheo: 'THEO — 71ST PERCENTILE. IMPROVEMENT NOTED. UNAUTHORIZED MATERIAL NOTED.',
   exitTrial: 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.',
+  // Two sayings from Draft 3's dialogue that the redesign places in the world as slogans.
+  neverTrust: 'Never trust a face',
+  beginsClean: 'Every walk begins clean',
 };

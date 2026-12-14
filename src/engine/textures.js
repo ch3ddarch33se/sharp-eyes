@@ -239,3 +239,34 @@ export function posterTexture({ face = 'smile' } = {}) {
   g.fillText('DANGER', 128, 326);
   return toTexture(c);
 }
+
+// A plain slogan poster: a blank face and a few words, one per line. The words are given
+// by the caller (they come from the data files).
+export function sloganTexture(words = []) {
+  const [c, g] = makeCanvas(256, 352);
+  g.fillStyle = '#efece4';
+  g.fillRect(0, 0, 256, 352);
+  // A face with nothing on it.
+  g.fillStyle = '#d9d3c6';
+  g.beginPath();
+  g.arc(128, 96, 58, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#c9c2b3';
+  g.beginPath();
+  g.ellipse(128, 184, 86, 40, 0, Math.PI, 0);
+  g.fill();
+  g.fillStyle = '#efece4';
+  g.fillRect(0, 184, 256, 168);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#1d1d1b';
+  const lines = words.slice(0, 4);
+  const size = lines.length > 3 ? 34 : 42;
+  g.font = `900 ${size}px ${FONT}`;
+  const top = 268 - ((lines.length - 1) * (size + 4)) / 2;
+  lines.forEach((w, i) => g.fillText(String(w), 128, top + i * (size + 4), 236));
+  g.strokeStyle = '#2b2c2e';
+  g.lineWidth = 10;
+  g.strokeRect(0, 0, 256, 352);
+  return toTexture(c);
+}

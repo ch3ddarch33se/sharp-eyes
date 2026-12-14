@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wishDirection, stepVelocity, lookDelta, ACCEL, DECEL, MAX_PITCH } from '../src/engine/movement.js';
+import { wishDirection, stepVelocity, lookDelta, ACCEL, DECEL, MAX_PITCH, MAX_LOOK_PIXELS } from '../src/engine/movement.js';
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 
@@ -69,7 +69,11 @@ test('mouse look: right turns right, up looks up, invert flips only up and down,
   const c = lookDelta(10, -10, 2, false);
   assert.ok(near(c.yaw, a.yaw * 2) && near(c.pitch, a.pitch * 2));
   assert.equal(lookDelta(0, 0), null);
-  assert.equal(lookDelta(5000, 0), null, 'a capture glitch is not a hand');
+  // A fast flick on a slow frame arrives as one big event: it turns the view, capped.
+  const flick = lookDelta(900, 0);
+  assert.ok(Math.abs(flick.yaw - a.yaw * 90) < 1e-9, 'a fast flick still counts in full');
+  assert.equal(lookDelta(50000, -50000).yaw, lookDelta(MAX_LOOK_PIXELS, 0).yaw, 'capped, not dropped');
+  assert.equal(lookDelta(50000, -50000).pitch, lookDelta(0, -MAX_LOOK_PIXELS).pitch);
   assert.equal(lookDelta(NaN, 1), null);
   assert.ok(lookDelta(3, 3, 0).yaw !== 0, 'a broken sensitivity falls back to 1');
   assert.ok(MAX_PITCH < Math.PI / 2, 'the view cannot flip over the top');

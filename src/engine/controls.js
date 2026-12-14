@@ -28,6 +28,7 @@ export function createControls(canvas, camera) {
     enabled: false, // movement and look
     canMove: true, // false holds the player in place but still lets them look around
     canRun: false, // Shift walks faster (outside the hallway)
+    lent: false, // true while a text box has the mouse: clicks on the view do nothing
     frozen: false, // true ignores all input (the game is moving the camera itself)
     minPitch: -MAX_PITCH, // raise this to stop the player looking down
     locked: false,
@@ -150,6 +151,16 @@ export function createControls(canvas, camera) {
     },
   };
 
+  // Keys typed into a text field belong to the field. Sliders, buttons and checkboxes are
+  // not text: Esc and the movement keys still work with one of those focused.
+  function isTextEntry(el) {
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    if (el.tagName !== 'INPUT') return false;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(type);
+  }
+
   function apply() {
     camera.position.set(c.x, c.eye, c.z);
     camera.rotation.set(c.pitch, c.yaw, 0);
@@ -169,8 +180,7 @@ export function createControls(canvas, camera) {
   const emit = (event, arg) => handlers[event].forEach((fn) => fn(arg));
 
   window.addEventListener('keydown', (e) => {
-    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-    if (typing) return;
+    if (isTextEntry(e.target)) return;
     if (MOVE_KEYS.has(e.code) || RUN_KEYS.has(e.code)) {
       keys.add(e.code);
       if (e.code.startsWith('Arrow')) e.preventDefault(); // or the page scrolls
@@ -192,11 +202,12 @@ export function createControls(canvas, camera) {
   });
 
   let dragging = false;
+  let skipLookUntil = 0; // drop the bogus jump some browsers report right after capture
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     if (c.locked) {
       emit('interact', { source: 'click' });
-    } else if (c.enabled) {
+    } else if (c.enabled && !c.lent) {
       dragging = true; // where the mouse cannot be captured, hold and drag to look
       c.requestLock();
     }
@@ -206,14 +217,17 @@ export function createControls(canvas, camera) {
     dragging = false;
   });
   window.addEventListener('mousemove', (e) => {
-    if (c.locked) look(e.movementX || 0, e.movementY || 0);
-    else if (dragging) look((e.movementX || 0) * 1.4, (e.movementY || 0) * 1.4);
+    if (c.locked) {
+      if (performance.now() < skipLookUntil) return;
+      look(e.movementX || 0, e.movementY || 0);
+    } else if (dragging && !c.lent) look((e.movementX || 0) * 1.4, (e.movementY || 0) * 1.4);
   });
 
   document.addEventListener('pointerlockchange', () => {
     const was = c.locked;
     c.locked = document.pointerLockElement === canvas;
     dragging = false;
+    if (c.locked && !was) skipLookUntil = performance.now() + 80;
     emit('lock', c.locked);
     // Esc while locked only releases the lock (the browser swallows the key), so treat it as pause.
     if (was && !c.locked) emit('pause', { source: 'unlock' });
