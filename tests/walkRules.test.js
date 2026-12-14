@@ -8,8 +8,9 @@ import {
   contributionPercent,
   signed,
   exitScreenLines,
+  familyNote,
 } from '../src/game/walkRules.js';
-import { DAYS, CLOCK, SCORING, EXIT_LINES, BILL, CITIZEN, TILES_EXCHANGE, dayData } from '../src/data/days.js';
+import { DAYS, CLOCK, SCORING, EXIT_LINES, BILL, CITIZEN, TILES_EXCHANGE, FAMILY_NOTES, NOTE_RULES, dayData } from '../src/data/days.js';
 import { ANOMALY_BY_ID } from '../src/data/anomalies.js';
 import { SCREEN_TEXT } from '../src/data/canon.js';
 import { ordinal } from '../src/game/scoring.js';
@@ -121,7 +122,7 @@ test('day data: every anomaly named exists, Day 1 has the showcase beats, key li
   for (const d of DAYS) {
     for (const id of [...d.walk.first, ...d.walk.pool]) assert.ok(ANOMALY_BY_ID[id], `day ${d.day}: no anomaly "${id}"`);
     assert.ok(d.walk.pool.every((id) => !ANOMALY_BY_ID[id].story));
-    assert.equal(d.walk.target, 8);
+    assert.equal(d.walk.target * (d.walk.signStep || 1), 8, 'the way out is always EXIT 8');
   }
   const one = dayData(1);
   assert.equal(one.trial.line, 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.');
@@ -132,4 +133,16 @@ test('day data: every anomaly named exists, Day 1 has the showcase beats, key li
     ['Danny, why are the tiles red?', "Don't worry about the tiles. Just focus on the hair."],
   );
   assert.equal(dayData(99).day, DAYS[DAYS.length - 1].day);
+});
+
+test('the note on the bill follows how the walk went', () => {
+  const note = (r) => familyNote(r, FAMILY_NOTES, NOTE_RULES);
+  const by = Object.fromEntries(FAMILY_NOTES.map((n) => [n.when, n.text]));
+  assert.equal(note({ percent: 1 }), by.low);
+  assert.equal(note({ percent: 6 }), by.otherwise);
+  assert.equal(note({ percent: 6, hesitations: 1 }), by.hesitation);
+  assert.equal(note({ percent: 20, hesitations: 1 }), by.high);
+  assert.equal(note({ percent: 20, lateMinutes: 2 }), by.late);
+  assert.equal(familyNote({ percent: 1 }, [], NOTE_RULES), '');
+  assert.ok(FAMILY_NOTES.every((n) => n.text === n.text.toLowerCase() && n.text.length < 30), 'short, in the same hand as "talk to him"');
 });

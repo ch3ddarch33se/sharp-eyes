@@ -89,7 +89,7 @@ export const TALK = {
 
 export const MENU = {
   playAgain: 'PLAY AGAIN',
-  hallwayAgain: 'BACK TO THE HALLWAY',
+  tryAgain: 'WALK AGAIN',
   title: 'TITLE SCREEN',
   resume: 'CLICK TO PLAY',
   clickToPlay: 'Click to play',

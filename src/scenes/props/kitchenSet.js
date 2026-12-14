@@ -97,7 +97,8 @@ function penLoop(g, cx, cy, rx, ry, rnd) {
 
 // A household tax bill: official-looking but unreadable, except the one circled row and
 // the handwritten note under it. Returns a canvas, or null if there is no document.
-export function drawTaxBill(text = {}) {
+// Pass `into` (a canvas drawTaxBill made earlier) to redraw that canvas in place.
+export function drawTaxBill(text = {}, into = null) {
   const t = text && typeof text === 'object' ? text : {};
   const taxLine = str(t.taxLine);
   const momNote = str(t.momNote);
@@ -105,7 +106,12 @@ export function drawTaxBill(text = {}) {
   const H = 820;
   let c = null;
   try {
-    const made = makeCanvas(W, H);
+    let made;
+    if (into && typeof into.getContext === 'function') {
+      into.width = W; // also wipes what was drawn before
+      into.height = H;
+      made = [into, into.getContext('2d')];
+    } else made = makeCanvas(W, H);
     c = made[0];
     const g = made[1];
     if (!c || !g) return c;
@@ -341,6 +347,14 @@ export function buildKitchen(opts = {}) {
   box('white', 0.02, dH + 0.06, 0.06, -2.19, (dH + 0.06) / 2, dz1 + 0.03);
   box('white', 0.02, 0.06, dz1 - dz0 + 0.12, -2.19, dH + 0.03, (dz0 + dz1) / 2);
 
+  // --- Bedroom door (right wall, z 0.55..1.4): a closed leaf in a white casing ---
+  // It does not open onto anything; the leaf sits against the wall (see below).
+  const bz0 = 0.55;
+  const bz1 = 1.4;
+  box('white', 0.05, dH + 0.06, 0.06, 2.175, (dH + 0.06) / 2, bz0 - 0.03);
+  box('white', 0.05, dH + 0.06, 0.06, 2.175, (dH + 0.06) / 2, bz1 + 0.03);
+  box('white', 0.05, 0.06, bz1 - bz0 + 0.12, 2.175, dH + 0.03, (bz0 + bz1) / 2);
+
   // --- Coat hooks (four, 1.5 m) and a small shelf with three charging cradles ---
   for (const hz of [-0.56, -0.32, -0.08, 0.16]) {
     box('dark', 0.01, 0.05, 0.025, -2.195, 1.5, hz);
@@ -474,41 +488,58 @@ export function buildKitchen(opts = {}) {
     }
   }
 
-  // --- The door itself: hinged at z 0.45, swings into the room toward +X ---
+  // --- Door leaves: a panel and a lever handle on both faces, in a pivot group whose origin
+  // is the hinge. The leaf runs along the pivot's +Z, and the handle sits near its far edge.
   const doorMat = lam('#8a8d90');
   const handleMat = lam('#b5b8bc');
-  const pivot = new THREE.Group();
-  pivot.name = 'kitchenDoor';
-  pivot.position.set(-2.22, 0, dz0);
-  const dW = dz1 - dz0;
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, dH - 0.01, dW - 0.01), doorMat);
-  panel.position.set(0, (dH - 0.01) / 2, dW / 2);
-  pivot.add(panel);
-  const hParts = [];
   const handleY = 1.0;
-  const handleZ = dW - 0.09;
-  for (const side of [1, -1]) {
-    const rose = new THREE.CylinderGeometry(0.025, 0.025, 0.012, 12).rotateZ(Math.PI / 2);
-    rose.translate(side * 0.026, handleY, handleZ);
-    const lever = new THREE.BoxGeometry(0.018, 0.018, 0.12);
-    lever.translate(side * 0.055, handleY, handleZ - 0.05);
-    const neck = new THREE.BoxGeometry(0.035, 0.016, 0.016);
-    neck.translate(side * 0.04, handleY, handleZ);
-    hParts.push(rose, lever, neck);
+  function doorLeaf(name, dW) {
+    const pivot = new THREE.Group();
+    pivot.name = name;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, dH - 0.01, dW - 0.01), doorMat);
+    panel.position.set(0, (dH - 0.01) / 2, dW / 2);
+    pivot.add(panel);
+    const hParts = [];
+    const handleZ = dW - 0.09;
+    for (const side of [1, -1]) {
+      const rose = new THREE.CylinderGeometry(0.025, 0.025, 0.012, 12).rotateZ(Math.PI / 2);
+      rose.translate(side * 0.026, handleY, handleZ);
+      const lever = new THREE.BoxGeometry(0.018, 0.018, 0.12);
+      lever.translate(side * 0.055, handleY, handleZ - 0.05);
+      const neck = new THREE.BoxGeometry(0.035, 0.016, 0.016);
+      neck.translate(side * 0.04, handleY, handleZ);
+      hParts.push(rose, lever, neck);
+    }
+    let handleGeo = null;
+    try {
+      handleGeo = mergeGeometries(hParts);
+    } catch (e) {
+      handleGeo = null;
+    }
+    if (handleGeo) {
+      hParts.forEach((g) => g.dispose());
+      pivot.add(new THREE.Mesh(handleGeo, handleMat));
+    } else {
+      hParts.forEach((g) => pivot.add(new THREE.Mesh(g, handleMat)));
+    }
+    group.add(pivot);
+    return { pivot, handleZ };
   }
-  let handleGeo = null;
-  try {
-    handleGeo = mergeGeometries(hParts);
-  } catch (e) {
-    handleGeo = null;
-  }
-  if (handleGeo) {
-    hParts.forEach((g) => g.dispose());
-    pivot.add(new THREE.Mesh(handleGeo, handleMat));
-  } else {
-    hParts.forEach((g) => pivot.add(new THREE.Mesh(g, handleMat)));
-  }
-  group.add(pivot);
+
+  // The front door: hinged at z 0.45, swings into the room toward +X.
+  const dW = dz1 - dz0;
+  const front = doorLeaf('kitchenDoor', dW);
+  const pivot = front.pivot;
+  pivot.position.set(-2.22, 0, dz0);
+  const handleZ = front.handleZ;
+
+  // The bedroom door: hinged at z 1.4, turned to face -X so the handle is near z 0.55.
+  // Its leaf stands just proud of the right wall (x 2.17..2.21, the wall's face is at 2.2),
+  // inside the casing. The walkable area stops at x 1.85, so it needs no collider.
+  const bW = bz1 - bz0;
+  const bed = doorLeaf('bedroomDoor', bW);
+  bed.pivot.position.set(2.19, 0, bz1);
+  bed.pivot.rotation.y = Math.PI;
 
   // --- Gameplay data ---
   const inset = 0.35;
@@ -529,7 +560,20 @@ export function buildKitchen(opts = {}) {
     notebook: nbPos.clone(),
     door: new THREE.Vector3(-2.22 + 0.055, handleY, dz0 + handleZ),
     doorStand: { x: -1.45, z: (dz0 + dz1) / 2 },
+    // Coming home: just inside the front door, facing into the room (+X).
+    homeSpawn: { x: -1.45, z: (dz0 + dz1) / 2, yaw: -Math.PI / 2 },
+    // The room-side handle of the bedroom door, and where to stand to use it.
+    bedroomDoor: new THREE.Vector3(2.19 - 0.055, handleY, bz1 - bed.handleZ),
+    bedroomDoorStand: { x: 1.6, z: (bz0 + bz1) / 2 },
   };
+
+  // Redraw the bill on the fridge with new words (the texture is uploaded again).
+  function setBillText(t = {}) {
+    const img = billTex && billTex.image;
+    if (!img) return;
+    drawTaxBill(t && typeof t === 'object' ? t : {}, img);
+    billTex.needsUpdate = true;
+  }
 
   function setDoorOpen(t) {
     const v = Number(t);
@@ -552,5 +596,5 @@ export function buildKitchen(opts = {}) {
     });
   }
 
-  return { group, walkable, colliders, anchors, setDoorOpen, dispose };
+  return { group, walkable, colliders, anchors, setDoorOpen, setBillText, dispose };
 }

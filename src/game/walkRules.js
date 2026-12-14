@@ -118,3 +118,17 @@ export function exitScreenLines({ percentile, ordinal, hesitations = 0, lateMinu
   if (trialLine) out.push(trialLine);
   return out;
 }
+
+// Which note is on the bill at home, given how the walk went.
+// `notes` is a list of { when, text }; the first that applies wins.
+export function familyNote({ percent = 0, hesitations = 0, lateMinutes = 0 } = {}, notes = [], rules = {}) {
+  const tests = {
+    late: lateMinutes > 0,
+    high: percent >= num(rules.highPercent, 12),
+    hesitation: hesitations > 0,
+    low: percent <= num(rules.lowPercent, 3),
+    otherwise: true,
+  };
+  const hit = notes.find((n) => n && tests[n.when]);
+  return hit ? hit.text : '';
+}

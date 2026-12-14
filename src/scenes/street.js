@@ -4,6 +4,7 @@ import { makePerson, PEOPLE } from './props/people.js';
 import { CANON, SCREEN_TEXT } from '../data/canon.js';
 import { OBJECTIVES, PROMPTS, HINTS, SIGNS, ASK } from '../data/uiText.js';
 import { STREET_BEATS, OUTSIDE_BEATS, REPORT_BEATS, STREET_RULES } from '../data/streetBeats.js';
+import { TILES_EXCHANGE, DAY_HINTS, dayData } from '../data/days.js';
 import {
   makeMover,
   createInteractables,
@@ -21,11 +22,50 @@ import {
 //   'morning'  the walk from home to the hallway entrance (street, square, entrance)
 //   'after'    outside again after the exit screen: the red crosswalks, Theo's question
 //   'report'   outside after reporting: the walk ends at the Wellness Centre doors
+//   'day'      a day of the redesign: out of the hallway, alone, free to roam, then home
 // Which line plays where is data (src/data/streetBeats.js); the words are in canon.js.
 
 const SKY = '#dfe6ea';
 const TALK_SPEED = 1.7; // walking while Daniel explains
 const WALK_SPEED = 2.8;
+
+// --- 'day' mode -----------------------------------------------------------------------------------
+const SPEAKERS = { theo: 'Theo', daniel: 'Daniel' };
+// The exchange as spoken captions, made once so the scene can recognise them as they appear.
+const EXCHANGE_LINES = TILES_EXCHANGE.map((e) => ({
+  kind: 'dialogue',
+  speaker: SPEAKERS[e.speaker] || e.speaker,
+  text: e.text,
+}));
+const EXCHANGE_NEAR = 9; // metres: the exchange starts the first time the player is this close
+// (from the hallway that is as the player steps onto the crossing, with the two of them in view across it)
+const EXCHANGE_GAP = 0.9; // seconds between one line ending and the next
+const EXCHANGE_LINGER = 1.6; // seconds they stay where they are after the last line
+const EXCHANGE_GIVE_UP = 15; // seconds: a line that never reaches the screen is skipped
+const HINT_AFTER = 25; // seconds: the hint comes anyway if the player never went near them
+const PAIR_Z = CITY.CROSS2.z0 + 2.2; // on the pavement, home side of the second crosswalk
+const PAIR_THEO_X = 1.35;
+const PAIR_DANIEL_X = 2.15;
+const PAIR_SPEED = 1.0; // a slow walk
+const PAIR_GONE_DIST = 45;
+const PAIR_GONE_Z = CITY.STREET_B.z0 + 1; // just into the square
+const PAIR_RADIUS = 0.55; // the player's centre is kept this far from the pair
+const HOME_FADE = 0.6;
+// The captions' own reading time (src/ui/captions.js), so the next line waits for it.
+const readSeconds = (text) => Math.max(2.0, 0.8 + text.length * 0.05);
+
+// The poster's words, one per line where it fits: a short word joins the next one.
+function posterLines(sentence) {
+  const words = String(sentence || '').toUpperCase().split(/\s+/).filter(Boolean);
+  const lines = [];
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].length <= 2 && i + 1 < words.length) {
+      lines.push(`${words[i]} ${words[i + 1]}`);
+      i += 1;
+    } else lines.push(words[i]);
+  }
+  return lines;
+}
 
 export function createStreet(ctx) {
   const { view, controls, hud, captions, overlays, closeLooks, talkBox, sound } = ctx;
@@ -46,6 +86,7 @@ export function createStreet(ctx) {
       entrance: SIGNS.entrance,
       studentsDoor: SIGNS.studentsDoor,
       adultsDoor: SIGNS.adultsDoor,
+      poster: posterLines(SCREEN_TEXT.neverTrust),
     },
   });
   scene.add(set.group);
@@ -84,6 +125,14 @@ export function createStreet(ctx) {
   const ADULT_FROM = CITY.CROSS2.z0 + 4; // where the line of adults comes into view
   const ADULT_GAP = 3.2;
 
+  // Day mode: Daniel and Theo by the red crosswalk (not the Theo who follows the player).
+  const pairTheo = makePerson(noShadow(PEOPLE.theo));
+  const pairDaniel = makePerson(noShadow(PEOPLE.daniel));
+  for (const p of [pairTheo, pairDaniel]) {
+    p.group.visible = false;
+    scene.add(p.group);
+  }
+
   const listeners = { done: new Set() };
   const emit = (name, arg) => listeners[name].forEach((fn) => fn(arg));
 
@@ -104,9 +153,20 @@ export function createStreet(ctx) {
   let finishing = null; // { t } the tile comparison / the final fade
   let shownIds = new Set();
   let chantLevel = 0;
+  let day = null; // the DAYS entry in 'day' mode
+  let hinted = false;
+  // The exchange: 'none' | 'waiting' | 'playing' | 'done'.
+  //   line: index of the line queued or on screen; shownAt: when it appeared (-1 = not yet)
+  let ex = { state: 'none', line: 0, queuedAt: 0, shownAt: -1 };
+  // The pair: 'hidden' | 'standing' | 'walking'.
+  let pair = { state: 'hidden', z: PAIR_Z, phase: 0 };
 
   captions.onLine?.((l) => {
     if (l.id) shownIds.add(l.id);
+    if (mode === 'day' && ex.state === 'playing' && l === EXCHANGE_LINES[ex.line]) {
+      ex.shownAt = t;
+      onExchangeLine(ex.line);
+    }
   });
 
   const seqr = createSequencer({
@@ -225,6 +285,10 @@ export function createStreet(ctx) {
   // --- Things to use -------------------------------------------------------------------------------
   function buildThings() {
     things.clear();
+    if (mode === 'day') {
+      buildDayThings();
+      return;
+    }
     if (mode !== 'morning') return;
     things.add({
       id: 'scanner',
@@ -286,9 +350,166 @@ export function createStreet(ctx) {
     }
   }
 
+  function buildDayThings() {
+    if (ctx.talkTo) {
+      things.add({
+        id: 'kid',
+        pos: kidsCentre,
+        radius: 3.2,
+        minDot: 0.75,
+        label: PROMPTS.talkKid,
+        use: () => ctx.talkTo('secondGrader', { place: 'square' }),
+      });
+      things.add({
+        id: 'kiosk',
+        pos: A.kioskScreen,
+        radius: 2.6,
+        minDot: 0.75,
+        label: PROMPTS.kiosk,
+        use: () => ctx.talkTo('kiosk', { place: 'square' }),
+      });
+    }
+    things.add({
+      id: 'home',
+      pos: A.homeDoor,
+      radius: 3.0,
+      minDot: 0.5,
+      label: DAY_HINTS.homeDoor,
+      use() {
+        things.clear();
+        controls.canMove = false;
+        finishing = { kind: 'home', t: 0 };
+      },
+    });
+  }
+
+  // --- Day mode: the exchange by the red crosswalk --------------------------------------------------
+  function placePair(z) {
+    pairTheo.group.position.set(PAIR_THEO_X, 0, z);
+    pairDaniel.group.position.set(PAIR_DANIEL_X, 0, z);
+  }
+
+  function resetPair(show) {
+    pair = { state: show ? 'standing' : 'hidden', z: PAIR_Z, phase: 0 };
+    for (const p of [pairTheo, pairDaniel]) {
+      p.group.visible = show;
+      p.group.rotation.y = 0; // facing the crosswalk (-Z)
+      p.setWalk(0, 0);
+      p.clearArm('L');
+      p.clearArm('R');
+      p.setHeadYaw(0);
+    }
+    placePair(PAIR_Z);
+    pairTheo.setHeadPitch(0.6); // looking down at the red crossing
+    pairDaniel.setHeadPitch(0.15);
+  }
+
+  function queueExchangeLine(i) {
+    ex.line = i;
+    ex.queuedAt = t;
+    ex.shownAt = -1;
+    captions.caption(EXCHANGE_LINES[i]);
+  }
+
+  // A line of the exchange has just reached the screen.
+  function onExchangeLine(i) {
+    const who = TILES_EXCHANGE[i] && TILES_EXCHANGE[i].speaker;
+    if (who === 'theo') {
+      pairTheo.setHeadPitch(-0.35); // up at his brother
+      pairTheo.setHeadYaw(-0.55); // Daniel is on his right (+X)
+      pairDaniel.setHeadPitch(0.35);
+      pairDaniel.setHeadYaw(0.5);
+    } else if (who === 'daniel') {
+      pairDaniel.setHeadPitch(0.4);
+      pairDaniel.setHeadYaw(0.55);
+    }
+  }
+
+  function startPairWalk() {
+    pair.state = 'walking';
+    for (const p of [pairTheo, pairDaniel]) {
+      p.group.rotation.y = Math.PI; // toward the square (+Z)
+      p.setHeadYaw(0);
+    }
+    pairTheo.setHeadPitch(0.25);
+    pairDaniel.setHeadPitch(0.1);
+  }
+
+  function hidePair() {
+    pair.state = 'hidden';
+    pairTheo.group.visible = false;
+    pairDaniel.group.visible = false;
+  }
+
+  function updateDay(dt) {
+    const pdx = controls.x - (PAIR_THEO_X + PAIR_DANIEL_X) / 2;
+    const pdz = controls.z - pair.z;
+    const pairDist = Math.hypot(pdx, pdz);
+
+    if (ex.state === 'waiting' && pair.state === 'standing' && pairDist < EXCHANGE_NEAR) {
+      ex.state = 'playing';
+      queueExchangeLine(0);
+    } else if (ex.state === 'playing') {
+      const text = EXCHANGE_LINES[ex.line].text;
+      const shown = ex.shownAt >= 0;
+      const last = ex.line + 1 >= EXCHANGE_LINES.length;
+      const read = shown && t - ex.shownAt >= readSeconds(text) + (last ? EXCHANGE_LINGER : EXCHANGE_GAP);
+      const lost = !shown && t - ex.queuedAt >= EXCHANGE_GIVE_UP;
+      if (read || lost) {
+        if (ex.line + 1 < EXCHANGE_LINES.length) queueExchangeLine(ex.line + 1);
+        else {
+          ex.state = 'done';
+          startPairWalk();
+        }
+      }
+    }
+
+    if (pair.state === 'walking') {
+      pair.z += PAIR_SPEED * dt;
+      pair.phase += PAIR_SPEED * dt * 3.4;
+      placePair(pair.z);
+      pairTheo.setWalk(pair.phase, 0.5);
+      pairDaniel.setWalk(pair.phase + 0.4, 0.45);
+      if (pair.z >= PAIR_GONE_Z || pairDist > PAIR_GONE_DIST) hidePair();
+    }
+
+    if (!hinted && (ex.state === 'done' || ex.state === 'none' || (ex.state === 'waiting' && t >= HINT_AFTER))) {
+      hinted = true;
+      hud.setObjective(DAY_HINTS.goHome);
+    }
+  }
+
+  // Keep the player out of the pair: one capsule from Theo to Daniel, pushed out of sideways.
+  function pushOutOfPair(x, z, px, pz) {
+    if (pair.state === 'hidden') return { x, z };
+    const ax = PAIR_THEO_X;
+    const bx = PAIR_DANIEL_X;
+    const cz = pair.z;
+    const nx = clamp(x, ax, bx);
+    let dx = x - nx;
+    let dz = z - cz;
+    let d = Math.hypot(dx, dz);
+    if (d >= PAIR_RADIUS) return { x, z };
+    if (d < 1e-4) {
+      // Right on the line between them: go back the way the player came.
+      dx = px - clamp(px, ax, bx);
+      dz = pz - cz;
+      d = Math.hypot(dx, dz);
+      if (d < 1e-4) {
+        dx = 0;
+        dz = 1;
+        d = 1;
+      }
+    }
+    return { x: nx + (dx / d) * PAIR_RADIUS, z: cz + (dz / d) * PAIR_RADIUS };
+  }
+
   // --- Start ------------------------------------------------------------------------------------------
-  function start({ mode: m = 'morning' } = {}) {
-    mode = m === 'after' || m === 'report' ? m : 'morning';
+  function start({ mode: m = 'morning', day: d } = {}) {
+    mode = m === 'after' || m === 'report' || m === 'day' ? m : 'morning';
+    day = mode === 'day' ? d || dayData(1) : null;
+    hinted = false;
+    ex = { state: 'none', line: 0, queuedAt: 0, shownAt: -1 };
     t = 0;
     fired = 0;
     talkDone = false;
@@ -318,12 +539,18 @@ export function createStreet(ctx) {
     sound.setAmbience('outside');
 
     const morning = mode === 'morning';
-    kids.forEach((k) => (k.group.visible = morning));
+    const dayMode = mode === 'day';
+    theo.group.visible = !dayMode;
+    kids.forEach((k) => (k.group.visible = morning || dayMode));
     adults.forEach((a, i) => {
       a.person.group.visible = morning;
       a.z = ADULT_FROM + i * ADULT_GAP;
     });
-    set.setCrosswalkColor(morning ? STREET_RULES.crosswalkMorning : STREET_RULES.crosswalkAfter);
+    if (dayMode) set.setCrosswalkColor(day.outside && day.outside.crosswalk);
+    else set.setCrosswalkColor(morning ? STREET_RULES.crosswalkMorning : STREET_RULES.crosswalkAfter);
+    const withPair = dayMode && !!(day.outside && day.outside.tilesExchange);
+    resetPair(withPair);
+    if (withPair) ex.state = 'waiting';
 
     const spawn = morning ? A.spawn : A.exitSpawn;
     controls.setPose({ x: spawn.x, z: spawn.z, yaw: spawn.yaw ?? 0, pitch: 0 });
@@ -331,7 +558,10 @@ export function createStreet(ctx) {
     steps.reset();
     buildThings();
 
-    if (morning) {
+    if (dayMode) {
+      // Alone, free to roam. No story, no beats; the hint comes in updateDay.
+      hud.setObjective('');
+    } else if (morning) {
       hud.setObjective(OBJECTIVES.street);
       seqr.play(STREET_BEATS.opening, { hold: false });
     } else if (mode === 'after') {
@@ -343,6 +573,7 @@ export function createStreet(ctx) {
 
   // Position beats, strictly in story order: a beat waits for the ones before it.
   function fireBeats() {
+    if (mode === 'day') return;
     const list = mode === 'morning' ? STREET_BEATS.walk : mode === 'after' ? OUTSIDE_BEATS.walk : [];
     while (fired < list.length) {
       const b = list[fired];
@@ -360,6 +591,10 @@ export function createStreet(ctx) {
   }
 
   function updatePeople(dt) {
+    if (mode === 'day') {
+      updateKids();
+      return;
+    }
     follow.update(dt);
     theo.head.getWorldPosition(theoHead);
     if (mode === 'morning' && !talkDone) {
@@ -375,6 +610,11 @@ export function createStreet(ctx) {
     }
 
     if (mode !== 'morning') return;
+    updateKids();
+    updateAdults(dt);
+  }
+
+  function updateKids() {
     // The chant: a small sway, all together.
     kids.forEach((k, i) => {
       k.group.position.y = Math.max(0, Math.sin(t * 3.1 + (i % 3) * 0.2)) * 0.012;
@@ -386,7 +626,9 @@ export function createStreet(ctx) {
       chantLevel = level;
       sound.setChant(level * 0.9);
     }
+  }
 
+  function updateAdults(dt) {
     // Adults, one after another, into the next door.
     const doorZ = A.adultDoor.z;
     let nearDoor = false;
@@ -407,7 +649,13 @@ export function createStreet(ctx) {
   function updateFinish(dt) {
     const f = finishing;
     f.t += dt;
-    if (f.kind === 'tiles') {
+    if (f.kind === 'home') {
+      hud.setFade('#000', smooth(clamp(f.t / HOME_FADE, 0, 1)));
+      if (f.t >= HOME_FADE) {
+        finishing = null;
+        emit('done', { mode: 'day', to: 'home' });
+      }
+    } else if (f.kind === 'tiles') {
       // Day 1 beside today, then out.
       if (!f.shown) {
         f.shown = true;
@@ -444,6 +692,7 @@ export function createStreet(ctx) {
     else cam.update(dt);
     steps.update();
     updatePeople(dt);
+    if (mode === 'day') updateDay(dt);
     if (!finishing) fireBeats();
     things.update(!seqr.holding && !autoWalk && !finishing && !captions.blocking && !ctx.talking?.());
 
@@ -464,6 +713,7 @@ export function createStreet(ctx) {
       // The pair waits at the kerb until Daniel has finished explaining the rules.
       const kerb = CITY.CROSS1.z0 + 0.5;
       if (mode === 'morning' && !talkDone && z < kerb) z = Math.max(z, Math.min(pz, kerb));
+      if (mode === 'day') ({ x, z } = pushOutOfPair(x, z, px, pz));
       return constrainMove(x, z, px, pz);
     },
     interact() {
@@ -475,6 +725,15 @@ export function createStreet(ctx) {
     },
     // Enter: whoever is in front, otherwise Theo, who is always beside you.
     talk() {
+      if (mode === 'day') {
+        if (finishing || captions.blocking || !ctx.talkTo) return false;
+        const front = things.current;
+        if (front && (front.id === 'kid' || front.id === 'kiosk')) {
+          front.use();
+          return true;
+        }
+        return false;
+      }
       if (mode !== 'morning' || seqr.holding || captions.blocking || autoWalk || finishing || !ctx.talkTo) return false;
       const front = things.current;
       if (front && (front.id === 'kid' || front.id === 'kiosk')) {
@@ -489,6 +748,9 @@ export function createStreet(ctx) {
     },
     get mode() {
       return mode;
+    },
+    get exchange() {
+      return ex.state;
     },
     get shown() {
       return [...shownIds];

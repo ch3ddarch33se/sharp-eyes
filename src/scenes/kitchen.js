@@ -3,11 +3,19 @@ import { buildKitchen, drawTaxBill } from './props/kitchenSet.js';
 import { makePerson, PEOPLE } from './props/people.js';
 import { CANON, SCREEN_TEXT } from '../data/canon.js';
 import { OBJECTIVES, PROMPTS, HINTS } from '../data/uiText.js';
+import { DAY_HINTS } from '../data/days.js';
 import { makeMover, createInteractables, createSequencer, createCamEase, createStepper, clamp } from './sceneKit.js';
 
 // The kitchen: the tax bill on the fridge, and Theo writing in the notebook he is not
 // supposed to have. The player has to read the bill before leaving (it is the reason for
 // everything that follows); talking to Theo is optional.
+//
+// start({ mode: 'evening', bill: { line, note } }): coming home at the end of the day. Nobody
+// is here. The bill on the fridge shows the day's line (and note, if any) and can be read as
+// often as the player likes; the bedroom door ends the day ('done' with { mode, slept }).
+// With no options, or mode 'morning', the scene plays the morning as before.
+
+const SLEEP_FADE = 1.2; // seconds to black before the day ends
 
 export function createKitchen(ctx) {
   const { view, controls, hud, captions, closeLooks, sound } = ctx;
@@ -15,7 +23,8 @@ export function createKitchen(ctx) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e9e6df');
-  scene.add(new THREE.HemisphereLight('#ffffff', '#f1ece2', 2.7));
+  const hemi = new THREE.HemisphereLight('#ffffff', '#f1ece2', 2.7);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff3df', 0.9); // morning, through the window
   sun.position.set(4, 3, 0.5);
   scene.add(sun);
@@ -48,6 +57,9 @@ export function createKitchen(ctx) {
   let billSeen = false;
   let leaving = -1;
   let t = 0;
+  let mode = 'morning';
+  let reading = false; // evening: the bill close-up is up
+  let sleeping = -1; // evening: seconds into the fade to black, or -1
 
   const seqr = createSequencer({
     captions,
@@ -69,6 +81,46 @@ export function createKitchen(ctx) {
       },
     },
   });
+
+  // Evening: the bill close-up, opened and closed by the same key.
+  function openBill() {
+    reading = true;
+    controls.canMove = false;
+    closeLooks.showPicture({ canvas: billCanvas });
+    things.update(false); // forget the shown prompt, so it is set again after closing
+    hud.setPrompt(PROMPTS.continue);
+  }
+  function closeBill() {
+    reading = false;
+    closeLooks.hide();
+    hud.setPrompt('');
+    controls.canMove = true;
+  }
+
+  function buildEveningThings() {
+    things.clear();
+    things.add({
+      id: 'bill',
+      pos: A.bill,
+      radius: 2.6,
+      minDot: 0.8,
+      label: DAY_HINTS.readBill,
+      use: openBill,
+    });
+    // The bedroom door: the day ends by sleeping. The front door is not offered.
+    things.add({
+      id: 'sleep',
+      pos: A.bedroomDoor,
+      radius: 1.9,
+      minDot: 0.7,
+      label: DAY_HINTS.sleep,
+      use() {
+        sleeping = 0;
+        controls.canMove = false;
+        hud.setPrompt('');
+      },
+    });
+  }
 
   function buildThings() {
     things.clear();
@@ -121,21 +173,57 @@ export function createKitchen(ctx) {
     });
   }
 
-  function start() {
+  function start(opts = {}) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    mode = o.mode === 'evening' ? 'evening' : 'morning';
     billSeen = false;
     leaving = -1;
+    reading = false;
+    sleeping = -1;
     t = 0;
     seqr.clear();
     captions.clear();
     closeLooks.hide();
-    hud.resetWalkUi();
-    hud.setBandVisible(false); // the wristbands are still on their chargers
-    hud.setObjective(OBJECTIVES.kitchenBill);
+    cam.cancel();
+    hud.resetWalkUi(); // also clears the fade
     set.setDoorOpen(0);
-    controls.canMove = true;
     controls.frozen = false;
     controls.minPitch = -1.25;
     controls.speed = 2.4; // indoors
+    if (mode === 'evening') startEvening(o.bill);
+    else startMorning();
+  }
+
+  function startEvening(bill) {
+    const b = bill && typeof bill === 'object' ? bill : {};
+    const evening = {
+      taxLine: typeof b.line === 'string' ? b.line : '',
+      momNote: typeof b.note === 'string' ? b.note : '',
+    };
+    set.setBillText(evening);
+    drawTaxBill(evening, billCanvas);
+    theo.group.visible = false;
+    hemi.intensity = 2.1;
+    sun.intensity = 0.3; // late in the day
+    hud.setBandVisible(true);
+    hud.setObjective('');
+    controls.canMove = true;
+    const s = A.homeSpawn;
+    controls.setPose({ x: s.x, z: s.z, yaw: s.yaw ?? -Math.PI / 2, pitch: 0 });
+    steps.reset();
+    sound.setAmbience('kitchen');
+    buildEveningThings();
+  }
+
+  function startMorning() {
+    set.setBillText(text);
+    drawTaxBill(text, billCanvas);
+    theo.group.visible = true;
+    hemi.intensity = 2.7;
+    sun.intensity = 0.9;
+    hud.setBandVisible(false); // the wristbands are still on their chargers
+    hud.setObjective(OBJECTIVES.kitchenBill);
+    controls.canMove = true;
     controls.setPose({ x: A.spawn.x, z: A.spawn.z, yaw: A.spawn.yaw ?? 0, pitch: 0 });
     // Start by looking toward the fridge, so the bill is the first thing seen.
     const dx = A.bill.x - A.spawn.x;
@@ -146,7 +234,26 @@ export function createKitchen(ctx) {
     buildThings();
   }
 
+  function updateEvening(dt) {
+    captions.update(dt);
+    cam.update(dt);
+    steps.update();
+    if (!reading) things.update(sleeping < 0 && !captions.blocking && !ctx.talking?.());
+    if (sleeping >= 0) {
+      sleeping += dt;
+      hud.setFade('#000', clamp(sleeping / SLEEP_FADE, 0, 1));
+      if (sleeping >= SLEEP_FADE) {
+        sleeping = -1;
+        emit('done', { mode: 'evening', slept: true });
+      }
+    }
+  }
+
   function update(dt) {
+    if (mode === 'evening') {
+      updateEvening(dt);
+      return;
+    }
     t += dt;
     captions.update(dt);
     seqr.update(dt);
@@ -175,9 +282,19 @@ export function createKitchen(ctx) {
     start,
     update,
     constrain: (x, z, px, pz) => constrainMove(x, z, px, pz),
-    interact: () => things.interact(),
-    // Enter: Theo is the only one here to talk to.
+    interact() {
+      if (mode === 'evening') {
+        if (reading) {
+          closeBill();
+          return true;
+        }
+        if (sleeping >= 0) return false;
+      }
+      return things.interact();
+    },
+    // Enter: Theo is the only one here to talk to (in the morning; nobody in the evening).
     talk() {
+      if (mode === 'evening') return false;
       if (seqr.holding || captions.blocking || leaving >= 0 || !ctx.talkTo) return false;
       return ctx.talkTo('theo', { place: 'kitchen' });
     },
@@ -187,6 +304,12 @@ export function createKitchen(ctx) {
     },
     get billSeen() {
       return billSeen;
+    },
+    get mode() {
+      return mode;
+    },
+    get reading() {
+      return reading;
     },
   };
 }

@@ -19,9 +19,13 @@ export function createHud(root) {
   const band = el(
     'div',
     'band',
-    '<div class="band-title"><span>CIVIC BAND</span><span class="band-led"></span></div><div class="band-line"></div>',
+    '<div class="band-title"><span>CIVIC BAND</span><span class="band-clock"></span><span class="band-led"></span></div><div class="band-line"></div><div class="band-meter"><div class="band-meter-fill"></div></div>',
   );
   const bandLine = band.querySelector('.band-line');
+  const bandClock = band.querySelector('.band-clock');
+  const bandMeter = band.querySelector('.band-meter');
+  const bandMeterFill = band.querySelector('.band-meter-fill');
+  const dim = el('div', 'dim'); // the hallway's lights going low
   const theoBand = el('div', 'band-theo');
   band.append(theoBand);
   const objective = el('div', 'objective');
@@ -32,7 +36,7 @@ export function createHud(root) {
   const centerText = el('div', 'center-text');
   const debug = el('div', 'debug');
   debug.style.display = 'none';
-  root.append(blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, clickToPlay, debug);
+  root.append(dim, blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, clickToPlay, debug);
 
   const panels = new Map();
   let toastTimer = 0;
@@ -87,6 +91,23 @@ export function createHud(root) {
       clearTimeout(theoTimer);
       if (text && ms) theoTimer = setTimeout(() => theoBand.classList.remove('show'), ms);
     },
+    // The time outside, on the band. Red once you are late.
+    setClock(text, late = false) {
+      bandClock.textContent = text || '';
+      bandClock.classList.toggle('late', !!late);
+    },
+    // The hesitation meter on the band, 0 to 1. Pass null to put it away.
+    setMeter(level) {
+      const on = level !== null && level !== undefined;
+      bandMeter.classList.toggle('show', on);
+      const v = on ? Math.max(0, Math.min(1, Number(level) || 0)) : 0;
+      bandMeterFill.style.width = `${(v * 100).toFixed(1)}%`;
+      bandMeter.classList.toggle('high', v > 0.7);
+    },
+    // Dim the whole view (0 to 1) without hiding the HUD.
+    setDim(alpha) {
+      dim.style.opacity = String(Math.max(0, Math.min(1, Number(alpha) || 0)));
+    },
     setObjective(text) {
       objective.textContent = text || '';
       objective.classList.toggle('show', !!text);
@@ -130,9 +151,11 @@ export function createHud(root) {
       fade.style.background = color;
       fade.style.opacity = String(Math.max(0, Math.min(1, alpha)));
     },
-    setCenterText(text, alpha = 1) {
+    // `card` is for a title on a black screen (pale capitals); otherwise dark text for a pale one.
+    setCenterText(text, alpha = 1, { card = false } = {}) {
       centerText.textContent = text || '';
       centerText.style.opacity = text ? String(alpha) : '0';
+      centerText.classList.toggle('card', !!card && !!text);
     },
     setBandVisible(on) {
       band.style.visibility = on ? '' : 'hidden';
@@ -161,6 +184,9 @@ export function createHud(root) {
       hud.setFade('#000', 0);
       hud.setCenterText('');
       hud.setBlink(0);
+      hud.setDim(0);
+      hud.setClock('');
+      hud.setMeter(null);
       hud.setBandVisible(true);
     },
     // Panels: named full-screen overlays with a title, body text and buttons.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { sloganTexture } from '../../engine/textures.js';
 
 // The outdoor set: a spotless, uniform street from the player's home to the hallway
 // entrance. Everything static is collected per material and merged into one mesh per
@@ -585,6 +586,20 @@ export function buildCity(opts = {}) {
   wallSign(textOf(texts, 'studentsDoor'), 1.3, 0.28, sx, 2.52, 512, 110).name = 'studentsSign';
   wallSign(textOf(texts, 'adultsDoor'), 1.3, 0.28, ax, 2.52, 512, 110).name = 'adultsSign';
 
+  // A poster on the wall beside the students' door, at eye height. `text.poster` is a list
+  // of lines (a single string is one line); no lines, no poster.
+  const posterLines = (Array.isArray(texts.poster) ? texts.poster : [texts.poster])
+    .filter((l) => typeof l === 'string' && l.trim() !== '')
+    .map((l) => l.trim());
+  const posterPos = new THREE.Vector3(sx - DW / 2 - 1.2, 1.6, EZ + 0.06);
+  if (posterLines.length) {
+    const t = keepTex(sloganTexture(posterLines));
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.25), lambert('#ffffff', { map: t }));
+    poster.position.copy(posterPos);
+    poster.name = 'neverTrustPoster';
+    group.add(poster);
+  }
+
   // Wristband scanner post.
   const SC = C.SCANNER;
   box('metal', 0.14, 0.95, 0.14, SC.x, 0.475, SC.z);
@@ -731,6 +746,9 @@ export function buildCity(opts = {}) {
     scanner: new THREE.Vector3(SC.x, 1.0, SC.z),
     lockers: new THREE.Vector3(lx, 0.95, EZ + 0.55),
     entranceWallBase: new THREE.Vector3(8, 0.5, EZ + 0.04),
+    poster: posterPos.clone(),
+    // The front door of the player's home (the house closing the home street, door at x = 0).
+    homeDoor: new THREE.Vector3(0, 1.17, C.HOME_Z - 0.09),
   };
 
   // --- Controls ---

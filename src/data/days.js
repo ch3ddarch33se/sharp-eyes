@@ -50,17 +50,32 @@ export const BILL = {
   line: 'CITIZEN {number} — HOUSEHOLD CONTRIBUTION: {percent}%', // Draft 3's line, with a number for the name
 };
 
+// The note someone at home leaves on the bill. Draft 3's note is "talk to him"; these are
+// in the same hand. All NEW. The first one whose test passes is used.
+export const FAMILY_NOTES = [
+  { when: 'late', text: 'they said you were late' }, // NEW
+  { when: 'high', text: "we can't pay this" }, // NEW (contribution of 12% or more)
+  { when: 'hesitation', text: 'they noted you again' }, // NEW
+  { when: 'low', text: 'thank you' }, // NEW (contribution of 3% or less)
+  { when: 'otherwise', text: 'be careful tomorrow' }, // NEW
+];
+export const NOTE_RULES = { highPercent: 12, lowPercent: 3 };
+
 export const DAYS = [
   {
     day: 1,
     card: 'DAY 1', // shown as the day begins
     walk: {
-      target: 8,
+      // The showcase day is a short walk: four right answers in a row, and the EXIT sign
+      // counts in twos so the way out is still EXIT 8. (Every other day: target 8, signStep 1.)
+      target: 4,
+      signStep: 2,
       tile: '#f5dfda', // already faintly pink: the trial has been running for a while
       // The loops straight after loop zero, in order, before the draw becomes random.
       first: ['lightOut4'],
       // Which anomalies can be drawn (ids from src/data/anomalies.js).
-      pool: ['frameTilt4', 'frameTilt5', 'handle4', 'handle6', 'cameraDroop4', 'cameraDroop5', 'hairFar', 'lightOut4'],
+      // Only the plainer ones on the first day; the loose handles come later.
+      pool: ['frameTilt4', 'frameTilt5', 'cameraDroop4', 'cameraDroop5', 'hairFar', 'lightOut4'],
       anomalyChance: 0.55,
       // Standing still fills the meter in this many seconds; walking empties it in this many.
       hesitation: { fillSeconds: 5, drainSeconds: 7, stareSpike: 0.6 },

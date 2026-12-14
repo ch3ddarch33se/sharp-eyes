@@ -18,13 +18,14 @@ import { createKitchen } from './scenes/kitchen.js';
 import { createStreet } from './scenes/street.js';
 import { createStepper } from './scenes/sceneKit.js';
 import { FORWARD, BACK } from './game/loopLogic.js';
-import { computeScore, ordinal } from './game/scoring.js';
-import { ENDINGS, fillScreen } from './data/endings.js';
+import { ordinal } from './game/scoring.js';
+import { walkPercentile, contributionPercent, exitScreenLines, familyNote, signed, fill } from './game/walkRules.js';
+import { dayData, DAYS, CITIZEN, SCORING, EXIT_LINES, BILL, CARDS, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
 import { RULES, MENU, TALK } from './data/uiText.js';
 import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 
-// Boot and flow: title screen, then the morning of Draft 3 in order:
-// kitchen -> street and entrance -> hallway -> exit screen -> outside.
+// Boot and flow: title screen, then a day:
+// the morning walk -> the exit screen -> the rest of the day outside -> home -> sleep.
 
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -196,7 +197,7 @@ const title = createTitleScreen(uiRoot, {
   onStart: () => {
     sound.unlock();
     ai.probe();
-    startDay('kitchen');
+    startDay();
   },
   onResetSave: resetSave,
 });
@@ -327,11 +328,15 @@ function go(name, opts, { out = 0.5, hold = 0.25, back = 0.8, onDark = null } = 
 }
 
 // Change scene at once behind a black screen, then fade in.
-function cutTo(name, opts, back = 0.9) {
+// `card` is a line of text held on the black for a moment first (the day's title).
+function cutTo(name, opts, back = 0.9, card = '') {
   hud.setFade('#000', 1);
   switchTo(name, opts);
   hud.setFade('#000', 1);
-  trans = { name, opts, out: 0, hold: 0.1, back, onDark: null, t: 0, phase: 'hold' };
+  if (card) hud.setCenterText(card, 1, { card: true });
+  trans = { name, opts, out: 0, hold: card ? 1.7 : 0.1, back, onDark: null, card, t: 0, phase: 'hold' };
+  controls.enabled = false; // nothing moves until the picture comes back
+  controls.clearKeys();
 }
 
 function updateTransition(dt) {
@@ -351,6 +356,7 @@ function updateTransition(dt) {
     if (tr.t >= tr.hold) {
       tr.phase = 'back';
       tr.t = 0;
+      if (tr.card) hud.setCenterText('');
       controls.enabled = !paused;
     }
   } else {
@@ -361,33 +367,36 @@ function updateTransition(dt) {
 
 // --- The day ---------------------------------------------------------------------------------------------
 
-function startDay(from = 'kitchen') {
+// Which day it is, and how this morning's walk went (null until the exit screen).
+const game = { day: 1, result: null };
+
+function startDay() {
   title.hide();
   exitScreen.hide();
+  hud.hidePanel('day');
   talk.close();
   talkBox.close();
   mouseLent = false;
   controls.lent = false;
   inDay = true;
-  cutTo(from, from === 'street' ? { mode: 'morning' } : undefined);
+  game.result = null;
+  const day = dayData(game.day);
+  // Every day begins in the hallway: the morning walk is not optional.
+  cutTo('hallway', { day }, 1.3, day.card);
+  sound.doorSeal();
   hud.setHint(CONTROL_HINT);
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => hud.setHint(''), 12000);
+  hintTimer = setTimeout(() => hud.setHint(''), 14000);
   play();
 }
 
-scenes.kitchen.on('done', () => go('street', { mode: 'morning' }));
+// What is different in the city by the end of `upTo` (a day number), for the ending cards.
+function changesSoFar(upTo) {
+  return DAYS.filter((d) => d.day <= upTo).flatMap((d) => d.changes || []);
+}
 
-scenes.street.on('done', ({ mode }) => {
-  if (mode === 'morning') {
-    // Their own door sealed behind them.
-    go('hallway', undefined, { out: 0.01, hold: 1.5, back: 1.1, onDark: () => sound.doorSeal() });
-  } else {
-    showDayComplete();
-  }
-});
-
-function showDayComplete() {
+// A card that ends the day or the game: a title, some lines, and what has changed.
+function showCard({ title: heading, lines, changes, again, footer = [] }) {
   stopForMenu();
   inDay = false;
   trans = null;
@@ -398,28 +407,40 @@ function showDayComplete() {
   closeLooks.hide();
   overlays.hide();
   hud.panel('day', {
-    body: [ENDINGS.dayComplete],
+    title: heading,
+    body: [...lines, CARDS.changesTitle, ...(changes.length ? changes : [CARDS.noChanges]), ...footer],
     buttons: [
-      { label: MENU.playAgain, onClick: () => startDay('kitchen') },
-      { label: MENU.hallwayAgain, onClick: () => startDay('hallway'), ghost: true },
+      { label: again, onClick: () => startDay() },
       { label: MENU.title, onClick: () => showTitle(), ghost: true },
     ],
   });
   hud.showPanel('day', { focus: false });
 }
 
+// The morning walk is over, one way or the other.
 scenes.hallway.on('end', (result) => {
+  const day = dayData(game.day);
   if (result.ended === 'walker') {
-    // No Game Over screen: the walk just goes on without you.
-    showDayComplete();
+    // Took the false exit (the walk has just said the first line of the card itself).
+    // Nothing that happened today has reached the city yet.
+    showCard({ title: CARDS.walker.title, lines: CARDS.walker.lines.slice(1), changes: changesSoFar(game.day - 1), again: MENU.tryAgain });
     return;
   }
-  const reported = result.ended === 'report';
-  const score = computeScore({ ...result, reported });
-  const lines = fillScreen(reported ? ENDINGS.report.screen : ENDINGS.exit.screen, {
-    daniel: ordinal(score.daniel),
-    theo: ordinal(score.theo),
-  });
+  const percentile = walkPercentile(result, SCORING);
+  const percent = contributionPercent(percentile, SCORING);
+  game.result = { ...result, percentile, percent };
+  const lines = exitScreenLines(
+    {
+      percentile,
+      ordinal: ordinal(percentile),
+      hesitations: result.hesitations,
+      lateMinutes: result.lateMinutes,
+      carryingNotes: false, // the notebook comes with the later days
+      number: CITIZEN.number,
+      trialLine: day.trial.line,
+    },
+    EXIT_LINES,
+  );
   stopForMenu();
   sound.hush(0.8);
   sound.doorSlide();
@@ -428,9 +449,34 @@ scenes.hallway.on('end', (result) => {
     onContinue: () => {
       exitScreen.hide();
       inDay = true;
-      cutTo('street', { mode: reported ? 'report' : 'after' }, 1.2);
+      cutTo('street', { mode: 'day', day }, 1.2);
       play();
     },
+  });
+});
+
+// The rest of the day ends at the front door...
+scenes.street.on('done', ({ mode, to } = {}) => {
+  if (mode === 'day' && to === 'home') {
+    const r = game.result || { percent: 0, hesitations: 0, lateMinutes: 0 };
+    const bill = {
+      line: fill(BILL.line, { number: CITIZEN.number, percent: signed(r.percent) }),
+      note: familyNote(r, FAMILY_NOTES, NOTE_RULES),
+    };
+    cutTo('kitchen', { mode: 'evening', bill }, 1.0);
+  }
+});
+
+// ...and the day ends in bed.
+scenes.kitchen.on('done', (arg) => {
+  if (!arg || arg.mode !== 'evening') return;
+  const r = game.result || { percent: 0 };
+  showCard({
+    title: fill(CARDS.dayComplete.title, { day: game.day }),
+    lines: [...CARDS.dayComplete.lines, fill(CARDS.dayComplete.bill, { percent: signed(r.percent) })],
+    changes: changesSoFar(game.day),
+    footer: [CARDS.moreDays],
+    again: MENU.playAgain,
   });
 });
 
@@ -449,7 +495,7 @@ function showTitle() {
   overlays.hide();
   sound.resume();
   sound.setChant(0);
-  switchTo('hallway');
+  switchTo('hallway', { backdrop: true });
   sound.setAmbience('none'); // the title screen is quiet
   hud.resetWalkUi();
   clearTimeout(hintTimer);
@@ -528,7 +574,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     pause,
     startDay,
     showTitle,
-    startWalk: () => startDay('hallway'),
+    game,
     // Jump straight to a scene, e.g. cut('street', { mode: 'after' }).
     cut(name, opts) {
       title.hide();
