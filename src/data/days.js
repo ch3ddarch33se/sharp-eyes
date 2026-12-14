@@ -68,10 +68,9 @@ export const DAYS = [
     day: 1,
     card: 'DAY 1', // shown as the day begins
     walk: {
-      // The showcase day is a short walk: four right answers in a row, and the EXIT sign
-      // counts in twos so the way out is still EXIT 8. (Every other day: target 8, signStep 1.)
-      target: 4,
-      signStep: 2,
+      // Right answers in a row to reach the way out. The EXIT sign shows this count, one
+      // per right answer, so this is also the number on the last sign.
+      target: 8,
       tile: '#f5dfda', // already faintly pink: the trial has been running for a while
       // The loops straight after loop zero, in order, before the draw becomes random.
       first: ['lightOut4'],

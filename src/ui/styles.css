@@ -258,11 +258,11 @@ body {
 .debug {
   position: absolute;
   left: 0.6em;
-  top: 0.6em;
-  font: 12px ui-monospace, Menlo, monospace;
-  color: #0b0;
-  background: rgba(0, 0, 0, 0.55);
-  padding: 2px 6px;
+  top: 5.2em; /* under the objective */
+  font: 12px/1.45 ui-monospace, Menlo, monospace;
+  color: #8dff9a;
+  background: rgba(0, 0, 0, 0.82);
+  padding: 6px 10px;
   white-space: pre;
 }
 

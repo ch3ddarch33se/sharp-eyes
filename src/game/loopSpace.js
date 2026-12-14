@@ -17,11 +17,16 @@
 export const FORWARD = 'forward';
 export const BACK = 'back';
 
+const ARM_CLEAR = 0.5; // metres inside the loop, from either line, before the next decision is armed
 const SLACK = 0.05; // metres past the back line, so rounding can never leave someone just short of it
 
 export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05 } = {}) {
   if (!(L > 0)) throw new Error('loopSpace needs a loop length');
   let dir = 1;
+  // One decision per lap. A line can only count while this is true; it goes false the
+  // moment one does, and true again only once the player is standing inside the next
+  // loop, clear of both lines. So nothing can ever be counted twice for one crossing.
+  let armed = true;
 
   const origin = () => (dir > 0 ? 0 : L);
   const frame = (d = dir) => ({ dir: d, origin: d > 0 ? 0 : L });
@@ -35,8 +40,12 @@ export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05
     get origin() {
       return origin();
     },
+    get armed() {
+      return armed;
+    },
     reset(d = 1) {
       dir = d < 0 ? -1 : 1;
+      armed = true;
     },
     // The loop being walked, the one that follows it if the player keeps going, and the
     // one that follows if they turn back. Each is { dir, origin } in world space.
@@ -72,12 +81,18 @@ export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05
     step(w, yaw) {
       const s = dir * (w - origin());
       const face = yaw === undefined ? null : Math.cos(yaw) * dir;
+      if (!armed) {
+        if (s > -backLine + ARM_CLEAR && s < L - ARM_CLEAR) armed = true;
+        return null;
+      }
       if (s >= L && (face === null || face > -lookBack)) {
+        armed = false;
         return { move: FORWARD, shift: -dir * L };
       }
       if (s <= -backLine && (face === null || face < lookBack)) {
         const shift = dir * L;
         dir = -dir;
+        armed = false;
         return { move: BACK, shift };
       }
       return null;

@@ -181,6 +181,37 @@ wrap('theoBand', (text) => text && sound.blip());
 
 // The band dings on every turn back, right or wrong.
 scenes.hallway.on('decision', (result) => result.ding && hud.ding());
+
+// --- The decision log: a test overlay, toggled with L ------------------------------------------------
+// One line for every decision the hallway evaluates: which lap, whether it had an anomaly,
+// what the player did, and the counter before and after. It only ever shows laps that are
+// over, so it gives nothing away about the one being walked.
+const decisions = [];
+let decisionLogOn = false;
+const pad = (v, n) => String(v).padEnd(n);
+function decisionLine(d) {
+  const lap = d.lap === 0 ? 'lap 0 (loop zero)' : `lap ${d.lap}`;
+  const anomaly = d.loop && d.loop.anomaly ? `anomaly: ${d.loop.anomaly}` : 'anomaly: none';
+  const choice = d.move === BACK ? 'TURNED BACK' : 'WALKED ON';
+  const verdict = d.loop && d.loop.kind === 'baseline' ? (d.correct ? 'free pass' : 'walk it again') : d.correct ? 'right' : 'WRONG, reset';
+  return `${pad(lap, 18)} ${pad(anomaly, 22)} ${pad(choice, 12)} counter ${d.counterBefore} -> ${d.counter}   ${verdict}`;
+}
+function showDecisionLog() {
+  if (!decisionLogOn) return hud.setDebug('');
+  const head = `DECISION LOG (L hides it) — ${decisions.length} decision${decisions.length === 1 ? '' : 's'} this walk`;
+  hud.setDebug([head, ...decisions.slice(-12).map(decisionLine)].join('\n'));
+}
+scenes.hallway.on('decision', (result) => {
+  decisions.push(result);
+  showDecisionLog();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; // typing to someone
+  decisionLogOn = !decisionLogOn;
+  showDecisionLog();
+});
 scenes.hallway.on('flicker', () => sound.flicker());
 // In the hallway the footsteps come back half a second late.
 const hallSteps = createStepper(controls, () => sound.footstep({ echo: true }));
@@ -381,6 +412,8 @@ function startDay() {
   controls.lent = false;
   inDay = true;
   game.result = null;
+  decisions.length = 0;
+  showDecisionLog();
   const day = dayData(game.day);
   // Every day begins in the hallway: the morning walk is not optional.
   cutTo('hallway', { day }, 1.3, day.card);
@@ -578,6 +611,8 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     startDay,
     showTitle,
     game,
+    decisions,
+    decisionLine,
     // Jump straight to a scene, e.g. cut('street', { mode: 'after' }).
     cut(name, opts) {
       title.hide();

@@ -115,6 +115,8 @@ test('a line does not count while the player is looking back at what would be cl
   const space = createLoopSpace({ L, backLine: 3, patience: 3 });
   const AHEAD = 0; // yaw 0 looks up the corridor
   const BEHIND = Math.PI;
+  // Stand inside the loop being walked, so the next decision is armed.
+  const inside = () => space.step(space.dir > 0 ? 5 : L - 5, space.dir > 0 ? AHEAD : BEHIND);
   // Backing over the end line, still looking at the loop: nothing happens,
   assert.equal(space.step(L + 0.5, BEHIND), null);
   assert.equal(space.step(L + 2.9, BEHIND), null);
@@ -123,10 +125,13 @@ test('a line does not count while the player is looking back at what would be cl
   assert.equal(space.step(L + 30, BEHIND), null);
   // until they turn, and side-on is enough (someone reading the wall as they strafe along).
   assert.deepEqual(space.step(L + 1, Math.PI / 2), { move: FORWARD, shift: -L });
+  inside();
   assert.deepEqual(space.step(L + 1, 0.4), { move: FORWARD, shift: -L });
+  inside();
   // Walking forward normally counts on the line itself.
-  assert.deepEqual(space.step(L, AHEAD), { move: FORWARD, shift: -L });
   assert.equal(space.step(L - 0.01, AHEAD), null);
+  assert.deepEqual(space.step(L, AHEAD), { move: FORWARD, shift: -L });
+  inside();
 
   // The back line: backing over it while facing the loop waits; turning counts.
   assert.equal(space.step(-3.5, AHEAD), null);
@@ -134,6 +139,7 @@ test('a line does not count while the player is looking back at what would be cl
   const back = space.step(-3.5, BEHIND);
   assert.equal(back.move, BACK);
   assert.equal(space.dir, -1);
+  inside();
   // Now travelling the other way: "ahead" is yaw pi.
   assert.equal(space.step(L - (L + 0.5), AHEAD), null, 'facing back along the new loop: wait');
   assert.deepEqual(space.step(L - (L + 0.5), BEHIND), { move: FORWARD, shift: L });
@@ -150,4 +156,57 @@ test('a line does not count while the player is looking back at what would be cl
   const flipped = space.limits();
   assert.equal(flipped.min, -3);
   assert.ok(flipped.max >= L + 3 && flipped.max < L + 3.2);
+});
+
+test('one decision per lap: a line is disarmed the moment it counts', () => {
+  const space = createLoopSpace({ L, backLine: 3 });
+  assert.equal(space.armed, true);
+  // The end line counts once...
+  assert.equal(space.step(L + 0.01).move, FORWARD);
+  assert.equal(space.armed, false);
+  // ...and never again for the same crossing, even if the player were somehow still on
+  // it (not slid back, or slid back late), for as many frames as you like.
+  for (let i = 0; i < 100; i++) assert.equal(space.step(L + 0.01 + i * 0.01), null);
+  assert.equal(space.step(-3.5), null, 'nor does the other line count while disarmed');
+  assert.equal(space.dir, 1);
+  // Just short of a line is not yet clear of it.
+  assert.equal(space.step(L - 0.2), null);
+  assert.equal(space.step(-2.8), null);
+  assert.equal(space.armed, false);
+  // Inside the next loop, clear of both lines: armed again, and the frame that arms
+  // decides nothing.
+  assert.equal(space.step(0.05), null);
+  assert.equal(space.armed, true);
+  assert.equal(space.step(L).move, FORWARD);
+
+  // The same after turning back: where the player lands is inside the new loop.
+  space.reset(1);
+  const back = space.step(-3);
+  assert.equal(back.move, BACK);
+  assert.equal(space.armed, false);
+  const landed = -3 + back.shift; // world w after the slide
+  assert.equal(space.toLocal(landed).s, 3);
+  assert.equal(space.step(landed), null); // arms
+  assert.equal(space.armed, true);
+  assert.equal(space.step(landed), null, 'and standing there decides nothing');
+
+  // A whole walk, frame by frame, with the slide applied a frame late every time:
+  // still exactly one decision per line crossed.
+  space.reset(1);
+  let w = 0.6;
+  let count = 0;
+  let pending = 0;
+  for (let i = 0; i < 20000; i++) {
+    w += 0.045; // 2.7 m/s at 60 frames a second
+    if (pending) {
+      w += pending;
+      pending = 0;
+    }
+    const ev = space.step(w);
+    if (ev) {
+      count += 1;
+      pending = ev.shift; // applied on the next frame, not this one
+    }
+  }
+  assert.equal(count, Math.floor((0.6 + 20000 * 0.045) / L));
 });

@@ -174,7 +174,6 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   // --- State ---
   const space = createLoopSpace({ L, backLine: BACK_LINE });
   let cfg = dayData(1).walk;
-  let signStep = 1; // what one right answer adds to the number on the EXIT signs
   let pool = usablePool;
   let logic = null;
   let walk = null; // whole-walk tallies
@@ -381,7 +380,6 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   function start({ day, backdrop: asBackdrop = false } = {}) {
     cfg = (day || dayData(1)).walk;
     backdrop = !!asBackdrop;
-    signStep = cfg.signStep || 1;
     const allowed = new Set(cfg.pool || []);
     pool = cfg.pool ? usablePool.filter((a) => allowed.has(a.id)) : usablePool;
     logic = createLoopLogic({ pool, rng, target: cfg.target || 8, anomalyChance: cfg.anomalyChance ?? 0.6 });
@@ -443,14 +441,14 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const result = logic.decide(ev.move);
     walk.lastOffer = !!(result.next && result.next.anomaly === 'falseExit');
     if (walk.lastOffer) walk.offered += 1;
-    corridor.setExitCount(result.counter * signStep);
+    corridor.setExitCount(result.counter);
     if (result.ended === 'exit') {
       exitOpen = true;
       clearBeyondExit();
     }
     showClock();
     showLoop(result.next);
-    emit('decision', result);
+    emit('decision', { ...result, lap: logic.state.loopsWalked - 1 });
   }
 
   function update(dt) {

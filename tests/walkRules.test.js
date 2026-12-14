@@ -122,7 +122,8 @@ test('day data: every anomaly named exists, Day 1 has the showcase beats, key li
   for (const d of DAYS) {
     for (const id of [...d.walk.first, ...d.walk.pool]) assert.ok(ANOMALY_BY_ID[id], `day ${d.day}: no anomaly "${id}"`);
     assert.ok(d.walk.pool.every((id) => !ANOMALY_BY_ID[id].story));
-    assert.equal(d.walk.target * (d.walk.signStep || 1), 8, 'the way out is always EXIT 8');
+    assert.equal(d.walk.target, 8, 'the way out is always EXIT 8');
+    assert.equal(d.walk.signStep, undefined, 'the sign counts one per right answer, nothing else');
   }
   const one = dayData(1);
   assert.equal(one.trial.line, 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.');
