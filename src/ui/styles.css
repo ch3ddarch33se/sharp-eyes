@@ -211,6 +211,11 @@ body {
   display: flex;
 }
 
+/* "Something went wrong": over everything, the title and exit screens included. */
+.panel[data-panel='fault'] {
+  z-index: 60;
+}
+
 .panel-box {
   max-width: 34em;
   padding: 1.6em 2em;

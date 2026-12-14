@@ -468,7 +468,11 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const me = playerAt();
     const coming = walker.go !== space.dir && (chain.along(me.x, me.w) - walker.u) * walker.go > 0;
     walker.leaving = !coming;
-    walk.lapWalker = coming; // one already on its way to meet them is this lap's walker
+    // One already on its way to meet them is this lap's walker. One going their way (they
+    // turned back and it is walking out with them) is not: if they leave it behind out of
+    // sight, the lap's own sets off at once; while it stays in view no other can, as there
+    // is only one of it.
+    walk.lapWalker = coming;
   }
 
   function start({ day, backdrop: asBackdrop = false } = {}) {

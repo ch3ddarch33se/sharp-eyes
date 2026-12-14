@@ -207,6 +207,25 @@ test('seesBody never misses a strip of a body seen between two corners', () => {
   }
   assert.ok(partly > 500, `only ${partly} bodies were in view at all`);
   assert.ok(strips > 15, `only ${strips} cases were strips that the points round the edge miss`);
+
+  // The same from a doorway in the side wall (where the false exit opens): out between
+  // the doorway's own corner and the corner of the turn behind, into the passage beyond.
+  const withDoorways = [
+    ...chain.floor(-2, 2),
+    { x0: -W / 2 - 0.6, x1: -W / 2, w0: 17.45, w1: 18.55 },
+    { x0: W / 2, x1: W / 2 + 0.6, w0: L - 18.55, w1: L - 17.45 },
+  ];
+  const inDoorway = { x: 1.74, w: 7.2 };
+  const beyond = { x: -1.78, w: -1.32 };
+  assert.equal(chain.seesBody(inDoorway, beyond, SEEN, withDoorways, 16, []), false, 'the points round the edge do not catch this one');
+  assert.equal(chain.seesBody(inDoorway, beyond, SEEN, withDoorways), true, 'missed a strip seen from the doorway');
+  const ownCorners = chain.corners(withDoorways).filter((c) => near(c.x, W / 2) && (near(c.w, L - 18.55) || near(c.w, L - 17.45)));
+  assert.equal(ownCorners.length, 2, 'the doorway has two corners of its own');
+  assert.equal(chain.seesBody(inDoorway, beyond, SEEN, withDoorways, 16, ownCorners), true, 'a line grazing the doorway is enough to find it');
+
+  // A line that runs exactly through both corners of a turn is not a view: it has no width.
+  // (The grazing lines are tried a hair to either side of each corner, never through it.)
+  assert.equal(chain.seesBody({ x: -1.14, w: 23.88 }, { x: 9.5, w: 29.3 }, SEEN), false);
 });
 
 test('keepIn holds a body on the floor and slides it along walls and round corners', () => {

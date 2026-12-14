@@ -95,4 +95,6 @@ export const MENU = {
   clickToPlay: 'Click to play',
   paused: 'PAUSED',
   lowGraphics: 'Low graphics mode switched on to keep things smooth.',
+  fault: 'Something went wrong and the game had to stop.',
+  reload: 'START AGAIN',
 };

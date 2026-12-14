@@ -235,10 +235,12 @@ const title = createTitleScreen(uiRoot, {
 
 // --- Play, pause -----------------------------------------------------------------------------------
 
+let faulted = false; // the game stopped itself after a run of failed frames: only a reload starts it again
 const menuOpen = () =>
-  title.isOpen || hud.isPanelOpen('day') || hud.isPanelOpen('nogl') || exitScreen.isOpen || !inDay;
+  faulted || title.isOpen || hud.isPanelOpen('day') || hud.isPanelOpen('nogl') || exitScreen.isOpen || !inDay;
 
 function play() {
+  if (faulted) return;
   paused = false;
   controls.enabled = !trans || trans.phase === 'back'; // not while a fade is still going dark
   controls.clearKeys();
@@ -557,35 +559,82 @@ window.addEventListener(
 // --- Frame loop ----------------------------------------------------------------------------------------------
 
 let last = performance.now();
-let frameFaults = 0;
+let faultRun = 0; // frames in a row that failed
+let faultsLogged = 0;
+const FAULT_RUN = 90; // about a second and a half of nothing but failures
 function frame(now) {
   requestAnimationFrame(frame); // asked for first: whatever goes wrong below, the next frame still comes
+  runFrame(now);
+}
+
+function runFrame(now = performance.now()) {
   const rawDt = (now - last) / 1000;
   last = now;
   try {
     tick(Math.min(rawDt, 0.05));
     if (!paused && !trans) view.watchFrameRate(rawDt);
+    faultRun = 0;
   } catch (err) {
     // One bad frame must not freeze the game for good in front of a class.
-    frameFaults += 1;
-    if (frameFaults <= 5) console.error(err);
+    faultRun += 1;
+    if (faultsLogged < 5) {
+      faultsLogged += 1;
+      console.error(err);
+    }
+    // Nothing but bad frames: stop the world (which stops the failing) and say so, with a
+    // way to start again, rather than leave someone walking about in a stuck game.
+    if (faultRun % FAULT_RUN === 0) {
+      try {
+        showFault();
+      } catch {
+        // tried; it is asked again after the next run of bad frames
+      }
+    }
   }
+}
+
+let faultPanel = false;
+function showFault() {
+  faulted = true;
+  paused = true;
+  if (!faultPanel) {
+    hud.panel('fault', {
+      title: TITLE,
+      body: [MENU.fault],
+      buttons: [{ label: MENU.reload, onClick: () => location.reload() }],
+    });
+    faultPanel = true;
+  }
+  hud.showPanel('fault', { focus: false }); // not focused: a key still held from the game must not press it
+  stopForMenu(); // last: the message is up even if giving the mouse back fails
 }
 
 let stepping = false; // the test hook is driving the game by hand, with no mouse to wait for
 function tick(dt) {
-  if (!paused) {
-    if (trans) updateTransition(dt);
-    // The world waits while you type to someone, and while it is waiting for the click
-    // that gives it the mouse (or the band would note a hesitation nobody made).
-    if (!talk.current && !(clickToPlayOn && !stepping)) {
-      controls.update(dt, active.constrain);
-      active.update(dt);
-      if (active === scenes.hallway) hallSteps.update();
+  let failed = null;
+  try {
+    if (!paused) {
+      if (trans) updateTransition(dt);
+      // The world waits while you type to someone, and while it is waiting for the click
+      // that gives it the mouse (or the band would note a hesitation nobody made).
+      if (!talk.current && !(clickToPlayOn && !stepping)) {
+        controls.update(dt, active.constrain);
+        active.update(dt);
+        if (active === scenes.hallway) hallSteps.update();
+      }
     }
+    updateClickToPlay(dt);
+  } catch (err) {
+    failed = err;
   }
-  updateClickToPlay(dt);
-  view.render(active.scene);
+  // Whatever happened above, the picture is drawn: it never sticks. The first thing that
+  // went wrong is the one reported.
+  try {
+    view.render(active.scene);
+  } catch (err) {
+    if (!failed) failed = err;
+  }
+  if (failed) throw failed;
 }
 
 showTitle();
@@ -595,6 +644,7 @@ requestAnimationFrame(frame);
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
   const hallway = scenes.hallway;
   window.__se = {
+    frame: runFrame, // one pass of the real frame loop, for when the page is hidden and the browser sends none
     view,
     controls,
     hud,
