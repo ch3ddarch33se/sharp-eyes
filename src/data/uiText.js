@@ -24,6 +24,7 @@ export const OBJECTIVES = {
   helpAnomaly: 'Theo sees something different. Turn back.',
   helpClean: 'Theo sees nothing different. Keep walking.',
   choice: 'Keep walking, or turn back.',
+  exit: 'EXIT 8. Walk out.',
 };
 
 export const PROMPTS = {

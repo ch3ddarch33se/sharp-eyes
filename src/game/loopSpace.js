@@ -1,0 +1,93 @@
+// Where the player is in the looping hallway. Pure maths, tested with `npm test`.
+//
+// The corridor is one pattern, L metres long, repeated without end and built so that it
+// looks the same walked in either direction. That makes the loop invisible:
+//
+//   - Walking on past the end of a loop, the player is slid back by exactly L. Every wall,
+//     door and light is in the same place afterwards, so nothing can be seen to happen.
+//   - Turning back, the player really does turn round and walk the other way. Once they
+//     have gone `backLine` metres back past where the loop began, the next loop begins,
+//     facing the way they are now walking. Nothing is rotated or snapped.
+//
+// "w" is the distance along the corridor in world space (the scene uses z = -w).
+// The loop being walked always occupies world 0..L: from 0 upward when `dir` is +1, from L
+// downward when `dir` is -1. Loop-local coordinates measure from the start of the loop in
+// the direction of travel, with x positive to the walker's right.
+
+export const FORWARD = 'forward';
+export const BACK = 'back';
+
+export function createLoopSpace({ L, backLine = 3 } = {}) {
+  if (!(L > 0)) throw new Error('loopSpace needs a loop length');
+  let dir = 1;
+
+  const origin = () => (dir > 0 ? 0 : L);
+  const frame = (d = dir) => ({ dir: d, origin: d > 0 ? 0 : L });
+
+  return {
+    L,
+    backLine,
+    get dir() {
+      return dir;
+    },
+    get origin() {
+      return origin();
+    },
+    reset(d = 1) {
+      dir = d < 0 ? -1 : 1;
+    },
+    // The loop being walked, the one that follows it if the player keeps going, and the
+    // one that follows if they turn back. Each is { dir, origin } in world space.
+    frames() {
+      return {
+        current: frame(),
+        ahead: { dir, origin: origin() + dir * L },
+        behind: { dir: -dir, origin: origin() },
+      };
+    },
+    // World to loop-local, and back.
+    toLocal(w, x = 0) {
+      return { s: dir * (w - origin()), x: dir * x };
+    },
+    toWorld(s, x = 0, f = frame()) {
+      return { w: f.origin + f.dir * s, x: f.dir * x };
+    },
+    // Which way the player faces along the loop: +1 looking down it, -1 looking back.
+    // (yaw 0 faces world -z, which is world +w.)
+    facing(yaw) {
+      return Math.cos(yaw) * dir;
+    },
+    // Call every frame with the player's world w. When a line is crossed it returns the
+    // move made and how far to slide the player (and anything travelling with them)
+    // along w; the direction of travel is already updated. Otherwise null.
+    step(w) {
+      const s = dir * (w - origin());
+      if (s >= L) return { move: FORWARD, shift: -dir * L };
+      if (s <= -backLine) {
+        const shift = dir * L;
+        dir = -dir;
+        return { move: BACK, shift };
+      }
+      return null;
+    },
+    // How far the player may go either side of the loop before a line must have been
+    // crossed (for the scene's own clamp).
+    limits() {
+      const a = origin() - dir * (backLine + 1);
+      const b = origin() + dir * (L + 1);
+      return { min: Math.min(a, b), max: Math.max(a, b) };
+    },
+  };
+}
+
+// Can something at loop-local `s` be put in place when a loop begins, and taken away when
+// it ends, without the player seeing it happen? `sight` is how close you have to be to
+// make the thing out.
+//   - Put in place: it is ahead of the player, who has just crossed the start line (or,
+//     after turning back, is `backLine` metres into the new loop). It must be further
+//     than `sight` from there.
+//   - Taken away: it is behind the player, who is walking away from it, so it only has to
+//     be `behind` times as far (0.6 by default).
+export function hiddenAtSeams(s, sight, { L, backLine = 2, behind = 0.6 }) {
+  return s - backLine >= sight && L - s >= sight * behind;
+}

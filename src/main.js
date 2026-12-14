@@ -13,7 +13,7 @@ import { createDialogue } from './game/dialogue.js';
 import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
 import { CHARACTERS } from './data/dialogue/index.js';
-import { createHallway } from './scenes/hallway.js';
+import { createWalk } from './scenes/walk.js';
 import { createKitchen } from './scenes/kitchen.js';
 import { createStreet } from './scenes/street.js';
 import { createStepper } from './scenes/sceneKit.js';
@@ -110,7 +110,7 @@ const talk = createTalk({
 });
 
 const scenes = {
-  hallway: createHallway(ctx),
+  hallway: createWalk(ctx),
   kitchen: createKitchen(ctx),
   street: createStreet(ctx),
 };
@@ -176,7 +176,8 @@ wrap('ding', () => sound.ding());
 wrap('bandWarn', () => sound.blip());
 wrap('theoBand', (text) => text && sound.blip());
 
-scenes.hallway.on('decision', () => sound.lightsOut());
+// The band dings on every turn back, right or wrong.
+scenes.hallway.on('decision', (result) => result.ding && hud.ding());
 scenes.hallway.on('flicker', () => sound.flicker());
 // In the hallway the footsteps come back half a second late.
 const hallSteps = createStepper(controls, () => sound.footstep({ echo: true }));
@@ -539,23 +540,26 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     },
     info() {
       const l = hallway.logic;
+      const at = hallway.local;
       return {
         scene: active.name,
-        s: +(-controls.z).toFixed(2),
+        s: +at.s.toFixed(2),
+        side: +at.x.toFixed(2),
+        dir: hallway.space.dir,
         x: +controls.x.toFixed(2),
         z: +controls.z.toFixed(2),
         yaw: +controls.yaw.toFixed(2),
-        counter: l.state.counter,
-        resets: l.state.resets,
-        ended: l.state.ended,
-        loop: l.state.current && { ...l.state.current, beat: undefined },
+        counter: l ? l.state.counter : null,
+        resets: l ? l.state.resets : null,
+        ended: l ? l.state.ended : null,
+        loop: l && l.state.current ? { ...l.state.current, beat: undefined } : null,
         anomalyShown: hallway.anomalyFx.current,
-        inScene: hallway.inScene,
+        armed: hallway.armed,
+        exitOpen: hallway.exitOpen,
         canMove: controls.canMove,
         caption: document.querySelector('.cap.show .cap-text')?.textContent || '',
         prompt: document.querySelector('.prompt.show')?.textContent || '',
         objective: document.querySelector('.objective.show')?.textContent || '',
-        shown: [...hallway.walkState.shown],
         stats: hallway.stats(),
         quality: view.quality,
         paused,
