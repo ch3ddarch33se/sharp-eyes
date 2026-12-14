@@ -9,28 +9,56 @@ import {
   drawExitSign,
 } from '../../engine/textures.js';
 import { POSTER_PARTS } from '../../data/canon.js';
+import { createChain } from '../../game/chain.js';
 
-// The corridor: one pattern of 7 modules (3.6 m each) repeated without end, running off
-// into the dark both ways. "s" is the distance along it; in world space it runs along -Z,
-// so z = -s. The loop the player walks is always the repeat at s = 0..L.
+// The corridor: a chain of identical cells laid out like a staircase seen from above.
+// Each cell is a straight corridor of 7 modules (3.6 m each) running north, then a short
+// cross passage (the "bar") at its far end that turns right, runs east, and turns left
+// again into the start of the next cell's straight corridor. So walking it you meet real
+// corners: go up the corridor, turn right, a few steps, turn left, and you are at the
+// start of a corridor exactly like the one you just left. There is no fog: the corners
+// and the walls hide everything beyond them.
 //
-// The pattern is the same walked in either direction (turn it half a turn about the start
-// of a repeat and it lands on itself). That is what lets a loop begin facing either way
-// and still be "the same hallway": see src/game/loopSpace.js.
+// "s" is the distance north; in world space z = -s, and x is east. Cell k sits at
+// (k * TX, 0, -k * TW). Within a cell (cell-local x and s):
+//
+//   main     x in [-W/2, W/2], s in [0, L]: the loop the player walks
+//   bar      x in [-W/2, W/2 + D + W], s in [L, L + W]: its west square is the corner at
+//            the end of this main corridor, its east square the corner at the start of
+//            the next one (which carries on north from s = L + W at x = D + W)
+//
+// The pattern of the main corridor is the same walked in either direction (turn it half a
+// turn about the middle of the main corridor, s = L/2, and it lands on itself, as
+// src/game/chain.js says of the whole chain). That is what lets a loop begin facing either
+// way and still be "the same hallway": see src/game/loopSpace.js.
+//
+// The shape itself (TX, TW, and where the floor is) comes from src/game/chain.js, which the
+// game uses for collision and line of sight; shellWalls() below lists the walls drawn here
+// so a test can check the two agree.
 //
 //   walls    each module has a door or a poster on each wall (PATTERN below)
-//   lights   ceiling, one per module
-//   cameras  ceiling corners at the module boundaries, never at the seam
-//   signs    the yellow EXIT sign, a few metres either side of every seam, so there is
-//            always one just ahead when a loop begins, whichever way it is walked
+//   lights   ceiling, one per module, and three along each bar
+//   cameras  ceiling corners at the module boundaries, never at the ends
+//   signs    the yellow EXIT sign, one module in from either end of every main corridor,
+//            so there is always one just ahead when a loop begins, whichever way it is walked
+//
+// Three cells are built: cell 0, where the game is played, in full; and enough of the
+// cells either side (their shells, and the two modules nearest cell 0) to fill every view.
 
 export const CORRIDOR = {
   W: 3.0,
   H: 2.8,
   M: 3.6,
   N: 7,
-  EXT: 8,
-  SIGN_S: 6,
+  D: 6, // length of the bar between its two corner squares
+  SIGN_S: 3.6,
+  SIGN_HALF: 0.65, // half the width of the EXIT sign's board
+  WALL_MARGIN: 0.36, // how close to a wall the middle of a person can come
+  ARM: 1, // metres into the main corridor before a lap can be decided (src/game/loopSpace.js)
+  // The way out, on the loop that has it: a wall across the main corridor with an open
+  // doorway, `s` metres along the loop. Its light reaches `spill` metres back toward the
+  // walker, and the daylight behind it is `deep` metres beyond the wall.
+  EXIT_DOOR: { s: 22, half: 0.62, spill: 1.6, deep: 1.2 },
   // What hangs on the left wall of each module, start to end: D door, P poster.
   // The right wall is the same list read backwards, which is what makes the corridor
   // look the same in both directions.
@@ -39,11 +67,37 @@ export const CORRIDOR = {
   // Boundary k and boundary N - k are always on opposite walls, for the same reason.
   CAMERA_SIDES: [0, 1, -1, 1, -1, 1, -1],
   // The false exit, when the hallway offers it: an opening in the wall on the walker's
-  // left, this far along the loop.
-  FALSE_EXIT: { s0: 17.45, s1: 18.55, h: 2.15, side: -1 },
+  // left, this far along the loop. Its light reaches `spill` metres along the corridor
+  // either side of the opening; `deep` is how far into it someone can step.
+  FALSE_EXIT: { s0: 17.45, s1: 18.55, h: 2.15, side: -1, spill: 0.8, deep: 0.6 },
   TILE_BASELINE: '#f5dfda', // faint pinkish warmth, the colour of a healing scrape
 };
 CORRIDOR.L = CORRIDOR.M * CORRIDOR.N;
+{
+  const chain = createChain({ L: CORRIDOR.L, W: CORRIDOR.W, D: CORRIDOR.D });
+  CORRIDOR.TX = chain.TX; // how far east each cell is from the one before
+  CORRIDOR.TW = chain.TW; // and how far north
+}
+
+// The four full-height wall runs of one cell, in cell-local [x, s] (s is metres north).
+// `from` and `to` are the wall's left and right ends as seen from inside the corridor, so
+// each wall faces the side on your right as you go from `from` to `to`. buildCorridor()
+// builds its walls from this list; tests/corridorShell.test.js checks it against the floor
+// of src/game/chain.js.
+export function shellWalls() {
+  const { W, D, L } = CORRIDOR;
+  return [
+    // The main corridor's left wall, facing east; it runs on past the end of the main
+    // corridor as the bar's west end.
+    { name: 'left', from: [-W / 2, 0], to: [-W / 2, L + W] },
+    // Its right wall, facing west; it starts back at s = -W, as the east end of the
+    // previous cell's bar.
+    { name: 'right', from: [W / 2, L], to: [W / 2, -W] },
+    // The bar's north wall, facing south, and its south wall, facing north.
+    { name: 'barNorth', from: [-W / 2, L + W], to: [W / 2 + D, L + W] },
+    { name: 'barSouth', from: [W / 2 + D + W, L], to: [W / 2, L] },
+  ];
+}
 
 // Where everything in one loop is, as someone walking it meets it: no 3D, just numbers.
 // `dir` is 1 walking up the corridor, -1 walking down it. Each item has its distance `s`
@@ -70,60 +124,101 @@ export function corridorLayout(dir = 1) {
 
 const basic = (opts) => new THREE.MeshBasicMaterial(opts);
 
+// A flat four-cornered piece. `corners` are [x, y, s] in cell-local terms, given
+// anticlockwise as seen from the side that shows (bottom left, bottom right, top right,
+// top left); `uvs` are the texture coordinates at each.
+function quad(corners, uvs) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(([x, y, s]) => [x, y, -s]), 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flat(), 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export function buildCorridor() {
-  const { W, H, M, N, EXT, L, SIGN_S } = CORRIDOR;
+  const { W, H, M, N, D, L, TX, TW, SIGN_S } = CORRIDOR;
   const group = new THREE.Group();
   group.name = 'corridor';
-  const modules = N + EXT * 2;
-  const total = modules * M;
-  const midS = (N * M) / 2; // the long planes are centred on the looping segment
 
-  // --- Shell: four long planes with repeating one-module textures ---
-  const floorMat = basic({ map: floorTexture({ repeatY: modules }), color: CORRIDOR.TILE_BASELINE });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, total).rotateX(-Math.PI / 2), floorMat);
-  floor.position.set(0, 0, -midS);
-  group.add(floor);
-
-  const ceiling = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, total).rotateX(Math.PI / 2),
-    basic({ map: ceilingTexture({ repeatY: modules }) }),
-  );
-  ceiling.position.set(0, H, -midS);
-  group.add(ceiling);
-
-  // Walls are built from pieces whose texture coordinates come from their place in the
-  // corridor, so pieces line up invisibly and one piece can be swapped for an opening.
+  // --- Shared shell materials. Every texture repeats, and every piece takes its texture
+  // coordinates from where it is (in modules), so the pieces line up invisibly.
+  const floorTex = floorTexture();
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  const floorMat = basic({ map: floorTex, color: CORRIDOR.TILE_BASELINE });
+  const ceilTex = ceilingTexture();
+  ceilTex.wrapS = ceilTex.wrapT = THREE.RepeatWrapping;
+  const ceilMat = basic({ map: ceilTex });
   const wallTex = wallTexture();
   wallTex.wrapS = THREE.RepeatWrapping;
   const wallMat = basic({ map: wallTex });
-  const sMin = -EXT * M;
-  const sMax = (N + EXT) * M;
-  function wallPiece(side, s0, s1, y0 = 0, y1 = H) {
-    const geo = new THREE.PlaneGeometry(s1 - s0, y1 - y0);
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      const along = side < 0 ? s0 + uv.getX(i) * (s1 - s0) : s1 - uv.getX(i) * (s1 - s0);
-      uv.setXY(i, along / M, (y0 + uv.getY(i) * (y1 - y0)) / H);
-    }
-    geo.rotateY(side < 0 ? Math.PI / 2 : -Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, wallMat);
-    mesh.position.set((side * W) / 2, (y0 + y1) / 2, -(s0 + s1) / 2);
-    group.add(mesh);
-    return mesh;
+
+  // Floors and ceilings. In the main corridor u runs across it and v along it, one module
+  // per unit. In the bar it is turned a quarter: u runs across the bar (north) and v along
+  // it (east), offset so the bar's three lights sit over the middle of a light pool.
+  const barX0 = -W / 2;
+  const barX1 = W / 2 + D + W;
+  const barV = (x) => (x + W / 2 - 0.6) / M;
+  function flat(x0, s0, x1, s1, y, uv, up) {
+    const c = [
+      [x0, y, s0],
+      [x1, y, s0],
+      [x1, y, s1],
+      [x0, y, s1],
+    ];
+    const order = up ? [0, 1, 2, 3] : [0, 3, 2, 1]; // seen from below, the winding flips
+    return quad(
+      order.map((i) => c[i]),
+      order.map((i) => uv(c[i][0], c[i][2])),
+    );
   }
-  // The false exit opens in the wall on the walker's left. Walking up the corridor that
-  // is the left wall; walking down it, the right wall at the mirrored place.
-  const FX = CORRIDOR.FALSE_EXIT;
-  const fxUp = { s0: FX.s0, s1: FX.s1 }; // on the left wall
-  const fxDown = { s0: L - FX.s1, s1: L - FX.s0 }; // on the right wall
-  wallPiece(-1, sMin, fxUp.s0);
-  wallPiece(-1, fxUp.s1, sMax);
-  wallPiece(-1, fxUp.s0, fxUp.s1, FX.h, H);
-  const plugUp = wallPiece(-1, fxUp.s0, fxUp.s1, 0, FX.h);
-  wallPiece(1, sMin, fxDown.s0);
-  wallPiece(1, fxDown.s1, sMax);
-  wallPiece(1, fxDown.s0, fxDown.s1, FX.h, H);
-  const plugDown = wallPiece(1, fxDown.s0, fxDown.s1, 0, FX.h);
+  const mainUV = (x, s) => [(x + W / 2) / W, s / M];
+  const barUV = (x, s) => [(s - L) / W, barV(x)];
+  // The ceiling's panels are not square (0.75 m across the corridor, 0.9 m along it), so
+  // over the bar they are not turned: the lines that run north carry on at the same 0.75 m
+  // spacing as in both main corridors, and four rows of panels span the bar exactly.
+  const barCeilUV = (x, s) => [(x + W / 2) / W, (s - L) / W];
+  const shellGeo = {
+    mainFloor: flat(-W / 2, 0, W / 2, L, 0, mainUV, true),
+    mainCeil: flat(-W / 2, 0, W / 2, L, H, mainUV, false),
+    barFloor: flat(barX0, L, barX1, L + W, 0, barUV, true),
+    barCeil: flat(barX0, L, barX1, L + W, H, barCeilUV, false),
+  };
+
+  // Walls. A wall is given by its two ends at floor level as seen from inside the corridor
+  // (left end, right end) and the height it spans; `along` gives the texture's u at each
+  // end, in metres.
+  function wall([xa, sa], [xb, sb], alongA, alongB, y0 = 0, y1 = H) {
+    return quad(
+      [
+        [xa, y0, sa],
+        [xb, y0, sb],
+        [xb, y1, sb],
+        [xa, y1, sa],
+      ],
+      [
+        [alongA / M, y0 / H],
+        [alongB / M, y0 / H],
+        [alongB / M, y1 / H],
+        [alongA / M, y1 / H],
+      ],
+    );
+  }
+  // The walls of one cell, from shellWalls(). "Along" is s on the main corridor's left and
+  // right walls, and x + W/2 - 0.6 on the bar's walls (so the texture lines up with the
+  // bar's lights). `runWall` builds the part of a run between two of its points, given in
+  // the run's own order (from its `from` end toward its `to` end).
+  const runs = Object.fromEntries(shellWalls().map((r) => [r.name, r]));
+  const runAlong = (run, [x, s]) => (run.name === 'left' || run.name === 'right' ? s : x + W / 2 - 0.6);
+  const runWall = (run, a, b, y0, y1) => wall(a, b, runAlong(run, a), runAlong(run, b), y0, y1);
+  // A point on one of the main corridor's side walls, `s` metres north.
+  const onSide = (run, s) => [run.from[0], s];
+  shellGeo.barNorth = runWall(runs.barNorth, runs.barNorth.from, runs.barNorth.to);
+  shellGeo.barSouth = runWall(runs.barSouth, runs.barSouth.from, runs.barSouth.to);
+  shellGeo.leftFull = runWall(runs.left, runs.left.from, runs.left.to);
+  shellGeo.rightFull = runWall(runs.right, runs.right.from, runs.right.to);
+
+  const ceilingLightY = H - 0.025;
 
   // --- Shared materials and geometry for the repeated props ---
   const doorTex = doorTexture();
@@ -152,9 +247,24 @@ export function buildCorridor() {
   const camBodyGeo = new THREE.BoxGeometry(0.1, 0.1, 0.24);
   const camLensGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 12).rotateX(Math.PI / 2);
 
-  // Deadbolt on the outside and a narrow slot at eye level: on every door.
+  // EXIT signs: one display (one canvas), so they always agree, and the count changes on
+  // all of them at once.
+  const signCanvas = exitSignCanvas(0);
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  signTex.anisotropy = 4;
+  const signYellow = basic({ color: '#f2c318' });
+  const signFace = basic({ map: signTex });
+  const signMats = [signYellow, signYellow, signYellow, signYellow, signFace, signFace];
+  const signGeo = new THREE.BoxGeometry(CORRIDOR.SIGN_HALF * 2, 0.4, 0.05);
+  const rodGeo = new THREE.BoxGeometry(0.02, 0.26, 0.02);
+  const rodMat = basic({ color: '#3a3d40' });
+
+  // Deadbolt on the outside and a narrow slot at eye level: on every door, in every cell.
+  // One set of instanced meshes in the corridor's own frame, so each is placed with its
+  // cell's offset.
   const doorsPerRepeat = CORRIDOR.PATTERN.filter((t) => t === 'D').length * 2;
-  const doorCount = Math.ceil((N + EXT * 2) / N + 1) * doorsPerRepeat;
+  const doorCount = doorsPerRepeat * 3;
   const boltGeo = new THREE.BoxGeometry(0.035, 0.07, 0.13);
   const boltBarGeo = new THREE.BoxGeometry(0.02, 0.025, 0.09);
   const slotFrameGeo = new THREE.BoxGeometry(0.012, 0.085, 0.36);
@@ -170,9 +280,10 @@ export function buildCorridor() {
   const place = new THREE.Matrix4();
   // `side` is the wall (-1 left, 1 right). A door on the right wall is the left-wall door
   // turned half a turn, so everything on it is mirrored in both x and z.
-  function addHardware(s, side) {
-    const x = (side * W) / 2;
-    const at = (dx, y, dz) => place.makeTranslation(x - side * dx, y, -s - side * dz);
+  function addHardware(cell, s, side) {
+    const x = cell.k * TX + (side * W) / 2;
+    const z = -cell.k * TW - s;
+    const at = (dx, y, dz) => place.makeTranslation(x - side * dx, y, z - side * dz);
     hardware.bolt.setMatrixAt(doorIndex, at(0.082, 1.2, 0.34));
     hardware.bar.setMatrixAt(doorIndex, at(0.075, 1.2, 0.45)); // reaches onto the frame
     hardware.slotFrame.setMatrixAt(doorIndex, at(0.068, 1.56, 0));
@@ -186,7 +297,7 @@ export function buildCorridor() {
   const lights = [];
   const cameras = [];
 
-  function makeDoor(s, side) {
+  function makeDoor(cell, s, side) {
     const g = new THREE.Group();
     g.position.set((side * W) / 2, 0, -s);
     g.rotation.y = side > 0 ? Math.PI : 0;
@@ -205,19 +316,19 @@ export function buildCorridor() {
     leverPivot.add(lever);
     handle.add(rose, leverPivot);
     g.add(frame, leaf, handle);
-    group.add(g);
-    addHardware(s, side);
+    cell.group.add(g);
+    addHardware(cell, s, side);
     return { group: g, leaf, handle, leverPivot, s, side };
   }
 
-  function makeLight(s) {
+  function makeLight(cell, s) {
     const mesh = new THREE.Mesh(lightGeo, lightMat);
-    mesh.position.set(0, H - 0.025, -s);
-    group.add(mesh);
+    mesh.position.set(0, ceilingLightY, -s);
+    cell.group.add(mesh);
     return { mesh, s };
   }
 
-  function makePoster(s, side) {
+  function makePoster(cell, s, side) {
     // The group origin is the hook, so tilting it swings the frame like a real one.
     // Built for the right wall; a half turn puts the same thing on the left.
     const hook = new THREE.Group();
@@ -229,11 +340,11 @@ export function buildCorridor() {
     const picture = new THREE.Mesh(posterGeo, posterMat);
     picture.position.set(-0.031, -0.42, 0);
     hook.add(frame, picture);
-    group.add(hook);
+    cell.group.add(hook);
     return { group: hook, picture, s, side };
   }
 
-  function makeCamera(s, side) {
+  function makeCamera(cell, s, side) {
     const g = new THREE.Group();
     g.position.set(side * (W / 2 - 0.1), H - 0.06, -s);
     const mount = new THREE.Mesh(camMountGeo, camDark);
@@ -250,57 +361,11 @@ export function buildCorridor() {
     head.rotation.order = 'YXZ';
     head.rotation.set(0.38, -0.42, 0);
     g.add(mount, head);
-    group.add(g);
+    cell.group.add(g);
     return { group: g, head, restPitch: 0.38, s, side };
   }
 
-  for (let i = -EXT; i < N + EXT; i++) {
-    const inLoop = i >= 0 && i < N;
-    const centre = i * M + M / 2;
-    // Everything must repeat exactly every N modules, or the loop seam would show.
-    const k = ((i % N) + N) % N;
-    for (const side of [-1, 1]) {
-      const type = side < 0 ? CORRIDOR.PATTERN[k] : CORRIDOR.PATTERN[N - 1 - k];
-      if (type === 'D') {
-        const door = makeDoor(centre, side);
-        if (inLoop) doors.push(door);
-      } else {
-        const poster = makePoster(centre, side);
-        if (inLoop) posters.push(poster);
-      }
-    }
-    const camSide = CORRIDOR.CAMERA_SIDES[k];
-    if (camSide) {
-      const cam = makeCamera(i * M, camSide);
-      if (inLoop) cameras.push(cam);
-    }
-    if (inLoop) {
-      // Lights in the looping segment get their own material so one can go dark.
-      const light = makeLight(centre);
-      light.mesh.material = lightMat.clone();
-      lights.push(light);
-    } else {
-      makeLight(centre);
-    }
-  }
-  hardware.bolt.count = hardware.bar.count = hardware.slotFrame.count = hardware.slot.count = doorIndex;
-
-  // --- EXIT signs: either side of every seam, readable from both sides. They are one
-  // display (one canvas), so they always agree, and the count changes as you cross the line.
-  const signCanvas = exitSignCanvas(0);
-  const signTex = new THREE.CanvasTexture(signCanvas);
-  signTex.colorSpace = THREE.SRGBColorSpace;
-  signTex.anisotropy = 4;
-  const signYellow = basic({ color: '#f2c318' });
-  const signFace = basic({ map: signTex });
-  const signMats = [signYellow, signYellow, signYellow, signYellow, signFace, signFace];
-  const signGeo = new THREE.BoxGeometry(1.3, 0.4, 0.05);
-  const rodGeo = new THREE.BoxGeometry(0.02, 0.26, 0.02);
-  const rodMat = basic({ color: '#3a3d40' });
-  const signAt = [];
-  for (let n = -1; n <= 2; n++) signAt.push(n * L - SIGN_S, n * L + SIGN_S);
-  for (const s of signAt) {
-    if (s < sMin + 2 || s > sMax - 2) continue;
+  function makeSign(cell, s) {
     const g = new THREE.Group();
     g.position.set(0, H, -s);
     const board = new THREE.Mesh(signGeo, signMats);
@@ -310,8 +375,108 @@ export function buildCorridor() {
     const rodB = rodA.clone();
     rodB.position.x = 0.5;
     g.add(board, rodA, rodB);
-    group.add(g);
+    cell.group.add(g);
   }
+
+  // The false exit opens in the wall on the walker's left. Walking up the corridor that
+  // is the left wall; walking down it, the right wall at the mirrored place. Only cell 0
+  // has the opening; the walls of the other cells are plain.
+  const FX = CORRIDOR.FALSE_EXIT;
+  const fxUp = { s0: FX.s0, s1: FX.s1 }; // on the left wall
+  const fxDown = { s0: L - FX.s1, s1: L - FX.s0 }; // on the right wall
+  let plugUp = null;
+  let plugDown = null;
+
+  function buildShell(cell) {
+    const add = (geo, mat) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      cell.group.add(mesh);
+      return mesh;
+    };
+    add(shellGeo.mainFloor, floorMat);
+    add(shellGeo.barFloor, floorMat);
+    add(shellGeo.mainCeil, ceilMat);
+    add(shellGeo.barCeil, ceilMat);
+    add(shellGeo.barNorth, wallMat);
+    add(shellGeo.barSouth, wallMat);
+    if (cell.k === 0) {
+      // Each side wall split round the false exit: the run up to the opening, the run on
+      // from it, the lintel over it and the plug that fills it while it is shut. `a` and
+      // `b` are the opening's ends in the run's own order.
+      const split = (run, a, b) => {
+        const pa = onSide(run, a);
+        const pb = onSide(run, b);
+        add(runWall(run, run.from, pa), wallMat);
+        add(runWall(run, pb, run.to), wallMat);
+        add(runWall(run, pa, pb, FX.h, H), wallMat);
+        return add(runWall(run, pa, pb, 0, FX.h), wallMat);
+      };
+      plugUp = split(runs.left, fxUp.s0, fxUp.s1); // the left run goes north
+      plugDown = split(runs.right, fxDown.s1, fxDown.s0); // the right run goes south
+    } else {
+      add(shellGeo.leftFull, wallMat);
+      add(shellGeo.rightFull, wallMat);
+    }
+    // Three lights along the bar, turned to lie along it.
+    for (const x of [0.9, 4.5, 8.1]) {
+      const mesh = new THREE.Mesh(lightGeo, lightMat);
+      mesh.position.set(x, ceilingLightY, -(L + W / 2));
+      mesh.rotation.y = Math.PI / 2;
+      cell.group.add(mesh);
+    }
+    makeSign(cell, SIGN_S);
+    makeSign(cell, L - SIGN_S);
+  }
+
+  // The props of a cell's main corridor: modules m0..m1 (inclusive) and the cameras at
+  // boundaries b0..b1. Only cell 0's go into the lists the game uses.
+  function buildProps(cell, m0, m1, b0, b1) {
+    const mine = cell.k === 0;
+    for (let k = m0; k <= m1; k++) {
+      const centre = k * M + M / 2;
+      for (const side of [-1, 1]) {
+        const type = side < 0 ? CORRIDOR.PATTERN[k] : CORRIDOR.PATTERN[N - 1 - k];
+        if (type === 'D') {
+          const door = makeDoor(cell, centre, side);
+          if (mine) doors.push(door);
+        } else {
+          const poster = makePoster(cell, centre, side);
+          if (mine) posters.push(poster);
+        }
+      }
+      const light = makeLight(cell, centre);
+      if (mine) {
+        // Lights in the loop being walked get their own material so one can go dark.
+        light.mesh.material = lightMat.clone();
+        lights.push(light);
+      }
+    }
+    for (let b = b0; b <= b1; b++) {
+      const camSide = CORRIDOR.CAMERA_SIDES[b];
+      if (!camSide) continue;
+      const cam = makeCamera(cell, b * M, camSide);
+      if (mine) cameras.push(cam);
+    }
+  }
+
+  const cells = {};
+  for (const k of [-1, 0, 1]) {
+    const cg = new THREE.Group();
+    cg.name = `corridor-cell-${k}`;
+    cg.position.set(k * TX, 0, -k * TW);
+    group.add(cg);
+    const cell = { k, group: cg };
+    cells[k] = cell;
+    buildShell(cell);
+  }
+  buildProps(cells[0], 0, N - 1, 0, N - 1);
+  buildProps(cells[1], 0, 1, 0, 2);
+  buildProps(cells[-1], N - 2, N - 1, N - 2, N - 1);
+  hardware.bolt.count = hardware.bar.count = hardware.slotFrame.count = hardware.slot.count = doorIndex;
+  Object.values(hardware).forEach((m) => {
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  });
 
   // --- The false exit: a staircase up into daylight, behind the wall. Hidden until the
   // hallway offers it. Warm light, the only warm thing in the corridor.
@@ -353,13 +518,13 @@ export function buildCorridor() {
     trimB.position.z = -width / 2 - 0.03;
     // Daylight spilling onto the corridor floor and the opposite wall.
     const spill = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.4, width + 1.6).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(2.4, width + 2 * FX.spill).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: '#fff1b8', transparent: true, opacity: 0.38, depthWrite: false }),
     );
     spill.position.set(x0 - 1.2, 0.006, 0);
     g.add(sideA, sideB, sky, lid, trimTop, trimA, trimB, spill);
     g.visible = false;
-    group.add(g);
+    cells[0].group.add(g);
     return g;
   }
   const exitUp = makeFalseExit(); // left wall, for a loop walked up the corridor
@@ -369,9 +534,10 @@ export function buildCorridor() {
   exitDown.position.z = -(fxDown.s0 + fxDown.s1) / 2;
   let falseExitDir = 0;
 
-  // Shadows from the people fall on this invisible sheet just above the tiles.
+  // Shadows from the people fall on this invisible sheet just above the tiles. The scene
+  // moves it to follow the player.
   const shadowSheet = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, 18).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2),
     new THREE.ShadowMaterial({ opacity: 0.22 }),
   );
   shadowSheet.position.y = 0.008;

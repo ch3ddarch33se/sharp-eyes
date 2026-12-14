@@ -4,8 +4,8 @@ import { CORRIDOR, corridorLayout } from './corridor.js';
 // Shows and hides planted anomalies in the loop being walked.
 // What exists and where is data (src/data/anomalies.js); this file only knows how each
 // `type` looks. Every effect returns an `off()` that restores the baseline exactly, and may
-// return an `ease(k)` as well: small things are eased into place over a moment (k from 0
-// to 1) rather than snapped, so that nothing can be seen to jump far down the corridor.
+// return an `ease(k)` as well: something that happens in front of the player (an event)
+// is eased into place over a moment (k from 0 to 1) rather than snapped.
 //
 // Everything is placed in loop-local terms: `view` is the corridor as the walker meets it
 // (doors, posters, lights and cameras numbered from the start of the loop, each with its
@@ -212,7 +212,8 @@ export function createAnomalyFx(corridor, anomaliesById) {
     },
     // Show an anomaly (or pass null for a clean loop) in a loop walked in direction `dir`.
     // `frame` is the group holding that loop's own things. Returns true if something shows.
-    // `instant` puts it fully in place at once (for tests and for things already in view).
+    // `instant` puts it fully in place at once (for things put in place out of sight, as
+    // every loop's anomaly is, and for tests).
     set(id, { dir = 1, frame, instant = false } = {}) {
       clear();
       if (!id || !canShow(id) || !frame) return false;

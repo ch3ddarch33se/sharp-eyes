@@ -4,7 +4,7 @@ import * as THREE from 'three';
 //
 // Three.js measures fog along the camera's forward axis, so something off to one side is
 // less fogged than the same thing straight ahead, and the fog shifts as you turn your
-// head. The hallway depends on nothing being visible beyond a fixed distance, whichever
+// head. The street depends on nothing being visible beyond a fixed distance, whichever
 // way the player looks, so the built-in shader pieces are replaced once, before any
 // material is compiled. Distance is worked out per pixel: a long wall is two triangles,
 // and distance does not interpolate across them the way depth does.

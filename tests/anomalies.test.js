@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { CORRIDOR, corridorLayout } from '../src/scenes/props/corridor.js';
 import { anomalyPlace } from '../src/scenes/props/anomalyFx.js';
 import { ANOMALIES, RANDOM_POOL } from '../src/data/anomalies.js';
-import { hiddenAtSeams } from '../src/game/loopSpace.js';
+import { createLoopSpace, hiddenFromLines } from '../src/game/loopSpace.js';
 
 const { L } = CORRIDOR;
-const BACK_LINE = 3; // the walk scene's
+const { ARM, WALL_MARGIN } = CORRIDOR;
+// How far into the main corridor can be seen from the line in a connecting passage.
+const depth = createLoopSpace({ L, W: CORRIDOR.W, D: CORRIDOR.D }).chain.seenDepth(WALL_MARGIN);
 const strip = (list) => list.map(({ s, side }) => ({ s: +s.toFixed(6), side }));
 
 test('the corridor is the same walked in either direction', () => {
@@ -19,7 +21,7 @@ test('the corridor is the same walked in either direction', () => {
   assert.equal(up.posters.length, 6);
   assert.equal(up.lights.length, 7);
   assert.equal(up.cameras.length, 6);
-  // No camera sits on the seam, and a door never faces a door's twin across the seam oddly:
+  // No camera sits at the very ends of the main corridor:
   assert.ok(up.cameras.every((c) => c.s > 1 && c.s < L - 1));
   // The false exit is in clear wall on the walker's left (no door or poster in the way).
   const fx = CORRIDOR.FALSE_EXIT;
@@ -35,20 +37,17 @@ test('every anomaly points at something real and can be put in place without bei
     assert.ok(!ids.has(a.id), `duplicate id ${a.id}`);
     ids.add(a.id);
     assert.ok(a.label && a.label.length > 5, `${a.id} needs a label`);
-    assert.ok(a.sight > 0, `${a.id} needs a sight distance`);
     const place = anomalyPlace(a);
     assert.ok(place, `${a.id} points at something the corridor does not have`);
     assert.ok(place.s > 0 && place.s < L);
-    if (a.trigger) {
-      // An event: it must not go off the moment the loop begins, wherever the player starts.
-      assert.ok(place.s - BACK_LINE > a.trigger, `${a.id} would go off at the start of the loop`);
-      assert.ok(L - place.s >= a.sight * 0.6, `${a.id} would be seen coming back on`);
-    } else {
-      assert.ok(
-        hiddenAtSeams(place.s, a.sight, { L, backLine: BACK_LINE }),
-        `${a.id} at ${place.s.toFixed(1)} m could be seen appearing (sight ${a.sight} m)`,
-      );
-    }
+    // A loop is laid out while the player stands on a line in a connector: its difference
+    // must be deeper into the main corridor than can be seen from there, at either end.
+    assert.ok(
+      hiddenFromLines(place.s, { L, depth }),
+      `${a.id} at ${place.s.toFixed(1)} m could be seen appearing from a line (which sees ${depth.toFixed(2)} m in)`,
+    );
+    // An event must not go off before the lap can be decided.
+    if (a.trigger) assert.ok(place.s - a.trigger > ARM + 0.5, `${a.id} would go off before the lap is armed`);
   }
 });
 

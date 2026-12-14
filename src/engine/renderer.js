@@ -20,7 +20,7 @@ export function createRenderer(canvas, { quality = 'high', onQualityChange } = {
     // If this throws too, main.js shows a message instead of a black page.
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   }
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // (three.js no longer has the soft kind, and used this in its place)
 
   const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 80);
   camera.rotation.order = 'YXZ';
@@ -48,6 +48,10 @@ export function createRenderer(canvas, { quality = 'high', onQualityChange } = {
       listeners.forEach((fn) => fn(name, { byAuto }));
     },
     render(scene) {
+      // Always draw to the screen. If a frame is ever cut off part way (an error thrown
+      // while the shadows are being drawn), three.js is left pointing at the shadow map,
+      // and every later frame would be drawn into it: people vanish, for good.
+      renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     },
     // Call once per frame with the real frame time. Returns true if it just dropped to low.

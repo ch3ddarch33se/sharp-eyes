@@ -557,12 +557,19 @@ window.addEventListener(
 // --- Frame loop ----------------------------------------------------------------------------------------------
 
 let last = performance.now();
+let frameFaults = 0;
 function frame(now) {
+  requestAnimationFrame(frame); // asked for first: whatever goes wrong below, the next frame still comes
   const rawDt = (now - last) / 1000;
   last = now;
-  tick(Math.min(rawDt, 0.05));
-  if (!paused && !trans) view.watchFrameRate(rawDt);
-  requestAnimationFrame(frame);
+  try {
+    tick(Math.min(rawDt, 0.05));
+    if (!paused && !trans) view.watchFrameRate(rawDt);
+  } catch (err) {
+    // One bad frame must not freeze the game for good in front of a class.
+    frameFaults += 1;
+    if (frameFaults <= 5) console.error(err);
+  }
 }
 
 let stepping = false; // the test hook is driving the game by hand, with no mouse to wait for

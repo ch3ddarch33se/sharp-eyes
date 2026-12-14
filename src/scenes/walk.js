@@ -6,17 +6,19 @@ import { ANOMALY_BY_ID, RANDOM_POOL } from '../data/anomalies.js';
 import { SCREEN_TEXT } from '../data/canon.js';
 import { dayData, CLOCK, BAND_LINES, CARDS } from '../data/days.js';
 import { createLoopLogic, FORWARD, BACK } from '../game/loopLogic.js';
-import { createLoopSpace, hiddenAtSeams } from '../game/loopSpace.js';
+import { createLoopSpace, hiddenFromLines } from '../game/loopSpace.js';
 import { createHesitation, clockAfter, falseExitChance } from '../game/walkRules.js';
 import { OBJECTIVES } from '../data/uiText.js';
 
 // The morning walk: a hallway that never ends.
 //
-// The corridor is one pattern repeated for ever, the same in both directions, and you can
-// only see so far down it. Walk past the end of a loop and you are slid back by exactly
-// one loop: nothing moves on screen. Turn round and walk back past the start and the next
-// loop simply begins the way you are now walking. There is no cut, blink or turn.
-// (The sums are in src/game/loopSpace.js.)
+// The hallway is a short entry passage, a corner, the long main corridor, another corner
+// and another passage, which leads round a corner into the same main corridor again. There
+// is no fog: walls hide what is round each corner. Halfway along each passage is a line.
+// Crossing it decides the lap and moves the player by exactly one cell of the hallway, out
+// of sight of everything that changes. Walk on round the far corners or turn back round
+// the corner behind you: both lead into the next lap, and there is no cut, blink or turn.
+// (The sums are in src/game/loopSpace.js and src/game/chain.js.)
 //
 // What each loop contains is decided by src/game/loopLogic.js: loop zero is the baseline,
 // then every loop is either the same again or has one thing from src/data/anomalies.js.
@@ -28,17 +30,16 @@ import { OBJECTIVES } from '../data/uiText.js';
 //   the walker  passes on every loop, eyes down; look it in the face and things change
 //   the offer   after enough mistakes the hallway shows a way out that is not one
 
-const HAZE = '#dfe1e1';
-const SEE = 17; // metres: beyond this the corridor is lost in the haze
-const HAZE_FROM = 4;
-const BACK_LINE = 3; // walk this far back past the start of a loop to turn back
-const WALL_MARGIN = 0.36;
-const START_S = 0.6; // where a walk begins: the first EXIT sign is just ahead
-const EXIT_S = 22; // the way out, on the loop that has it (out of sight when that loop begins)
-const EXIT_HALF = 0.62; // half the width of the way out
+const BACKGROUND = '#d9dbdb'; // never seen: the hallway is closed on every side
+const { ARM, WALL_MARGIN } = CORRIDOR; // shared with the tests: see src/scenes/props/corridor.js
+const EXIT_S = CORRIDOR.EXIT_DOOR.s; // the way out, on the loop that has it (out of sight when that loop begins)
+const EXIT_HALF = CORRIDOR.EXIT_DOOR.half; // half the width of the way out
 const WALK_SPEED = 2.7;
 const WALKER_LANE = 0.8; // how far to the walker's own left of centre it keeps
 const WALKER_RADIUS = 0.55;
+const WALKER_BODY = 0.45; // metres round its middle that count as part of it, for "can it be seen from here?"
+const WALKER_GONE = 5; // metres along the hallway it must be from the player before a pass can end
+const WALKER_TURN = 4; // radians a second it turns at a corner
 const STARE_RANGE = 7; // metres: nearer than this, looking at its face counts
 const STARE_MISS = 0.2; // metres: how close to the middle of the face the reticle must be
 const FACE_UP = 0.16; // metres from a person's neck to the middle of their face
@@ -57,8 +58,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   const FX = CORRIDOR.FALSE_EXIT;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(HAZE);
-  scene.fog = new THREE.Fog(HAZE, HAZE_FROM, SEE);
+  scene.background = new THREE.Color(BACKGROUND);
 
   const corridor = buildCorridor();
   scene.add(corridor.group);
@@ -74,10 +74,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4b0', 2.3));
   const sun = new THREE.DirectionalLight('#ffffff', 1.1);
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -3;
-  sun.shadow.camera.right = 3;
-  sun.shadow.camera.top = 9;
-  sun.shadow.camera.bottom = -9;
+  sun.shadow.camera.left = -7;
+  sun.shadow.camera.right = 7;
+  sun.shadow.camera.top = 7;
+  sun.shadow.camera.bottom = -7;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 12;
   scene.add(sun, sun.target);
@@ -87,6 +87,12 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   };
   applyQuality(view.quality);
   view.onQuality(applyQuality);
+  // The light and the sheet its shadows fall on follow the player.
+  function placeSun() {
+    sun.position.set(controls.x + 0.5, 6, controls.z + 0.4);
+    sun.target.position.set(controls.x, 0, controls.z);
+    corridor.shadowSheet.position.set(controls.x, corridor.shadowSheet.position.y, controls.z);
+  }
 
   // --- The way out: a wall across the corridor with an open, lit doorway. Only there on
   // the loop after the eighth right answer, and put in place while it is out of sight.
@@ -112,16 +118,17 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     lintel.position.set(0, doorH + 0.035, 0.03);
     // Daylight beyond the doorway.
     const day = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-    day.position.set(0, H / 2, -1.2);
+    const { spill: SPILL, deep: DEEP } = CORRIDOR.EXIT_DOOR;
+    day.position.set(0, H / 2, -DEEP);
     const spill = new THREE.Mesh(
-      new THREE.PlaneGeometry(EXIT_HALF * 2 + 0.5, 1.6).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(EXIT_HALF * 2 + 0.5, SPILL).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false }),
     );
-    spill.position.set(0, 0.006, 0.8);
+    spill.position.set(0, 0.006, SPILL / 2);
     const sideMat = new THREE.MeshBasicMaterial({ color: '#f4f4f1', side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
-      const cheek = new THREE.Mesh(new THREE.PlaneGeometry(1.2, doorH).rotateY(Math.PI / 2), sideMat);
-      cheek.position.set(side * EXIT_HALF, doorH / 2, -0.6);
+      const cheek = new THREE.Mesh(new THREE.PlaneGeometry(DEEP, doorH).rotateY(Math.PI / 2), sideMat);
+      cheek.position.set(side * EXIT_HALF, doorH / 2, -DEEP / 2);
       exit.add(cheek);
     }
     exit.add(over, jambA, jambB, lintel, day, spill);
@@ -137,9 +144,13 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   const walker = {
     active: false,
     wait: 0, // seconds until the next one sets off
-    w: 0, // world position along the corridor
-    x: 0,
-    go: -1, // which way it is walking along w
+    u: 0, // metres along the middle of the floor (chain.path)
+    d: 0, // how far to the side of that it keeps
+    go: -1, // which way it is walking along the path
+    x: 0, // where that puts it
+    w: 0,
+    yaw: 0, // which way its body faces
+    leaving: false, // on its way out when the lap began: gone as soon as it is out of sight
     phase: 0,
     pause: 0, // seconds left standing still
     willStop: false,
@@ -151,15 +162,30 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   const headAt = new THREE.Vector3();
   const lookDir = new THREE.Vector3();
 
+  const space = createLoopSpace({ L, W, D: CORRIDOR.D, arm: ARM });
+  const chain = space.chain;
+  // The floor, for "can the player see that from here?": the hallway itself, and the two
+  // places a false exit can open (one for a lap walked each way), where someone standing
+  // in the opening is looking out from behind the line of the wall.
+  const sight = [
+    ...chain.floor(-2, 2),
+    { x0: -W / 2 - FX.deep, x1: -W / 2, w0: FX.s0, w1: FX.s1 },
+    { x0: W / 2, x1: W / 2 + FX.deep, w0: L - FX.s1, w1: L - FX.s0 },
+  ];
+  const sightTurns = chain.corners(sight); // the corners that can cut a view off
+  // Standing on a line, this much of each end of the main corridor can be seen.
+  const seenDepth = chain.seenDepth(WALL_MARGIN);
+
   // The scene and the rules must agree on what a loop can contain: anything the scene
-  // cannot show, or cannot put in place unseen, is left out of the draw.
-  const seams = { L, backLine: BACK_LINE };
+  // cannot show, or cannot put in place unseen, is left out of the draw. A loop is laid
+  // out while the player stands on a line, so its one difference must be further into the
+  // main corridor than can be seen from there. An event must also not happen before the
+  // lap can be decided.
   function usable(a) {
     if (!a || !anomalyFx.canShow(a.id)) return false;
     const place = anomalyPlace(a);
-    if (!place) return false;
-    if (a.trigger) return place.s - BACK_LINE > a.trigger && place.s < L - 2;
-    return hiddenAtSeams(place.s, a.sight ?? SEE, seams);
+    if (!place || !hiddenFromLines(place.s, { L, depth: seenDepth })) return false;
+    return !a.trigger || place.s - a.trigger > ARM + 0.5;
   }
   const usablePool = RANDOM_POOL.filter((a) => {
     const ok = usable(a);
@@ -172,14 +198,13 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   const emit = (name, arg) => listeners[name].forEach((fn) => fn(arg));
 
   // --- State ---
-  const space = createLoopSpace({ L, backLine: BACK_LINE });
   let cfg = dayData(1).walk;
   let pool = usablePool;
   let logic = null;
   let walk = null; // whole-walk tallies
   let hesitation = createHesitation();
   let firstQueue = []; // anomalies for the loops straight after loop zero
-  let armed = null; // an anomaly that happens when the player comes near: { id, s, trigger }
+  let pending = null; // an anomaly that happens when the player comes near: { id, s, trigger }
   let exitOpen = false;
   let leaving = -1; // seconds into walking out, or -1
   let taken = -1; // seconds since stepping into the false exit, or -1
@@ -190,12 +215,12 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   let bandBusy = 0;
 
   const playerW = () => -controls.z;
-  const local = () => space.toLocal(playerW(), controls.x);
+  const playerAt = () => ({ x: controls.x, w: -controls.z });
+  const local = () => space.toLocal(controls.x, playerW());
 
   function placeFrame() {
-    const f = space.frames().current;
-    loopFrame.position.set(0, 0, -f.origin);
-    loopFrame.rotation.y = f.dir > 0 ? 0 : Math.PI;
+    loopFrame.position.set(0, 0, -space.origin);
+    loopFrame.rotation.y = space.dir > 0 ? 0 : Math.PI;
     loopFrame.updateMatrixWorld(true);
   }
 
@@ -222,20 +247,67 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
 
   // --- The walker -------------------------------------------------------------------------------
 
-  // A new pass begins out of sight ahead, coming the other way.
+  // It keeps to a lane beside the middle of the floor. Because the hallway is a staircase,
+  // that lane is simply the middle line moved diagonally.
+  function laneAt(u, d) {
+    const p = chain.path(u);
+    return { x: p.x + d, w: p.w - d, hx: p.hx, hw: p.hw };
+  }
+  function placeWalker() {
+    const at = laneAt(walker.u, walker.d);
+    walker.x = at.x;
+    walker.w = at.w;
+    return at;
+  }
+  const headingYaw = (at, go) => Math.atan2(-at.hx * go, at.hw * go);
+  // Where the player is looking from. Never off the floor: from there every line of sight
+  // would count as blocked, and anything could come or go in plain view.
+  function eyeAt() {
+    const p = playerAt();
+    return sight.some((r) => chain.inside(r, p.x, p.w)) ? p : chain.keepIn(p.x, p.w, sight);
+  }
+  const seesBodyAt = (at) => chain.seesBody(eyeAt(), at, WALKER_BODY, sight, 16, sightTurns);
+  const seesWalker = () => walker.active && seesBodyAt(walker);
+  function dropWalker(wait = 0) {
+    walker.active = false;
+    walker.wait = wait;
+    walkerBody.group.visible = false;
+  }
+
+  // A new pass begins where the player cannot see it, coming the other way. `q` is metres
+  // along the lap from the end the player came in by. When a lap begins (the player is on
+  // a line) that is the far part of the main corridor, so it is already walking toward
+  // them as they round the corner. Later in a lap it has to start round the far corner.
   function spawnWalker() {
     const dir = space.dir;
-    walker.active = true;
-    walker.go = -dir;
-    walker.w = playerW() + dir * (SEE + 2 + rng() * 3);
-    // Its own left of centre, which is the player's right; closer each time it has been stared at.
-    walker.x = dir * Math.max(0.15, WALKER_LANE - 0.22 * walker.level);
-    walker.phase = rng() * 6;
-    walker.pause = 0;
-    walker.willStop = rng() < (cfg.walker.stopChance || 0) || walker.level >= 3;
-    walker.stareT = 0;
-    walker.stared = false;
-    walker.turn = 0;
+    const me = playerAt();
+    const meAlong = chain.along(me.x, me.w);
+    const d = dir * Math.max(0.15, WALKER_LANE - 0.22 * walker.level); // its own left: the player's right
+    const tries = [L - 6 + rng() * 5, L + W / 2 + 2 + rng() * 2.5, chain.P + 4];
+    for (const q of tries) {
+      const u = dir > 0 ? q : L - q;
+      // It has to be coming toward them: one that set off behind them would be walking away.
+      if ((u - meAlong) * dir < WALKER_GONE) continue;
+      const at = laneAt(u, d);
+      if (Math.hypot(at.x - me.x, at.w - me.w) < 9 || seesBodyAt(at)) continue;
+      walker.active = true;
+      walker.go = -dir;
+      walker.u = u;
+      walker.d = d;
+      walker.x = at.x;
+      walker.w = at.w;
+      walker.yaw = headingYaw(at, walker.go);
+      walker.leaving = false;
+      walk.lapWalker = true;
+      walker.phase = rng() * 6;
+      walker.pause = 0;
+      walker.willStop = rng() < (cfg.walker.stopChance || 0) || walker.level >= 3;
+      walker.stareT = 0;
+      walker.stared = false;
+      walker.turn = 0;
+      return true;
+    }
+    return false;
   }
 
   // Would the walker, standing at (x, w), be closer to the player than it is allowed to
@@ -251,12 +323,13 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       walkerBody.group.visible = false;
       // The next one sets off a little after the last has gone, always from out of sight.
       walker.wait -= dt;
-      if (walker.wait <= 0 && !exitOpen) spawnWalker();
+      if (walker.wait <= 0 && !exitOpen && !spawnWalker()) walker.wait = 0.5;
       return;
     }
-    const pw = playerW();
-    const ahead = (pw - walker.w) * walker.go; // > 0 while it is still coming toward the player
-    const dist = Math.hypot(pw - walker.w, controls.x - walker.x);
+    const me = playerAt();
+    const meAlong = chain.along(me.x, me.w);
+    const ahead = (meAlong - walker.u) * walker.go; // > 0 while it is still coming toward the player
+    const dist = Math.hypot(me.x - walker.x, me.w - walker.w);
 
     // Now and then it stops for a moment a few metres away. It never does anything else.
     if (walker.willStop && ahead > 0 && dist < 4.2) {
@@ -268,42 +341,49 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       walker.pause -= dt;
       speed = 0;
     }
-    // On the loop with the way out, a walker going the player's way comes to the end wall
-    // and stops beside the door, eyes down. The door is not for it.
-    if (exitOpen && walker.go === space.dir) {
-      const ws = space.dir * (walker.w - space.origin);
+    // On the loop with the way out, a walker going the player's way down the main corridor
+    // comes to the end wall and stops beside the door, eyes down. The door is not for it.
+    if (exitOpen && walker.go === space.dir && Math.abs(walker.x) < W / 2) {
+      const at = space.toLocal(walker.x, walker.w);
       const stopAt = EXIT_S - WALKER_WAIT;
-      if (ws > stopAt - 5) {
-        const side = walker.x * space.dir >= 0 ? 1 : -1; // loop-local side it is already on
-        const wantX = space.dir * side * WALKER_ASIDE;
-        const nextX = walker.x + clamp(wantX - walker.x, -0.5 * dt, 0.5 * dt);
-        if (!crowds(nextX, walker.w)) walker.x = nextX;
-      }
-      if (ws >= stopAt) {
-        speed = 0;
-        walker.w = space.origin + space.dir * stopAt;
+      if (at.s > stopAt - 5 && at.s < EXIT_S) {
+        const want = space.dir * (at.x >= 0 ? 1 : -1) * WALKER_ASIDE; // the side it is already on
+        // A step to the side only. (Its lane is the middle line moved diagonally, so the
+        // same step along the path cancels the part that would carry it toward the wall.)
+        const side = clamp(want - walker.d, -0.5 * dt, 0.5 * dt);
+        const next = laneAt(walker.u + side, walker.d + side);
+        if (!crowds(next.x, next.w)) {
+          walker.d += side;
+          walker.u += side;
+        }
+        if (at.s >= stopAt) speed = 0;
       }
     }
     // Someone standing in its way: it stops in front of them and waits, eyes down. It never
     // walks through the player and never pushes them.
-    if (speed > 0 && crowds(walker.x, walker.w + walker.go * speed * dt)) speed = 0;
-    walker.w += walker.go * speed * dt;
+    if (speed > 0) {
+      const next = laneAt(walker.u + walker.go * speed * dt, walker.d);
+      if (crowds(next.x, next.w)) speed = 0;
+    }
+    walker.u += walker.go * speed * dt;
+    const at = placeWalker();
     walker.phase += speed * dt * 2.6;
     walkerBody.setWalk(walker.phase, speed > 0 ? 1 : 0);
+    walker.yaw += clamp(wrapAngle(headingYaw(at, walker.go) - walker.yaw), -WALKER_TURN * dt, WALKER_TURN * dt);
 
-    // Gone into the haze: the pass is over. (Walking away, that is as soon as it cannot be
-    // seen; still coming, only if the player has turned and left it far behind.)
-    const goingAway = (walker.w - pw) * walker.go > 0;
-    if (dist > (goingAway ? SEE + 1 : SEE + 8)) {
-      walker.active = false;
-      walker.wait = 1.5 + rng() * 3;
-      walkerBody.group.visible = false;
+    // The pass is over once it has gone by (or was already on its way out when the lap
+    // began), is a few metres off, and no part of it can be seen. If it went on down the lap
+    // ahead of the player it was this lap's walker; if not, the lap's own sets off at once.
+    if ((walker.leaving || ahead < 0) && Math.abs(meAlong - walker.u) >= WALKER_GONE && !seesWalker()) {
+      if ((walker.u - meAlong) * space.dir > 0) walk.lapWalker = true;
+      dropWalker(walk.lapWalker ? 5 + rng() * 5 : 0);
       return;
     }
-    const bodyYaw = walker.go > 0 ? 0 : Math.PI;
+    const bodyYaw = walker.yaw;
     walkerBody.group.visible = true;
     walkerBody.group.position.set(walker.x, 0, -walker.w);
     walkerBody.group.rotation.y = bodyYaw;
+    walkerBody.group.updateMatrixWorld(true); // so its head is where it is now, not where it was drawn last
 
     // Looking it in the face.
     headAt.set(0, FACE_UP, 0); // the head's own origin is the neck
@@ -324,7 +404,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     // After that it looks back for a moment. Eyes down again when it walks on.
     const want = walker.stared && walker.pause > 0 ? 1 : 0;
     walker.turn += (want - walker.turn) * Math.min(1, dt * 3);
-    const toPlayer = wrapAngle(Math.atan2(-(controls.x - walker.x), -(controls.z + walker.w)) - bodyYaw);
+    const toPlayer = wrapAngle(Math.atan2(-(me.x - walker.x), me.w - walker.w) - bodyYaw);
     walkerBody.setHeadYaw(clamp(toPlayer, -1.1, 1.1) * walker.turn);
     walkerBody.setHeadPitch(0.42 * (1 - walker.turn) + 0.04 * walker.turn);
   }
@@ -349,16 +429,17 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
 
   // --- Loops --------------------------------------------------------------------------------------
 
-  // Begin a loop: put its one difference (if any) in place, out of sight.
+  // Lay out a loop in the main corridor, the way the player is now heading into it: its
+  // one difference (if any) goes in place at once, hidden round the corner.
   function showLoop(loop) {
     placeFrame();
-    armed = null;
+    pending = null;
     anomalyFx.set(null);
     const a = loop && loop.anomaly ? ANOMALY_BY_ID[loop.anomaly] : null;
     if (a && a.trigger) {
-      armed = { id: a.id, s: anomalyPlace(a).s, trigger: a.trigger };
+      pending = { id: a.id, s: anomalyPlace(a).s, trigger: a.trigger };
     } else if (a) {
-      anomalyFx.set(a.id, { dir: space.dir, frame: loopFrame });
+      anomalyFx.set(a.id, { dir: space.dir, frame: loopFrame, instant: true });
     }
     exit.visible = exitOpen;
     if (!backdrop) {
@@ -368,13 +449,26 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     emit('loop', loop);
   }
 
-  // The end wall has just been put across the corridor, out of sight. A walker beyond it
-  // (also out of sight) would have to come through it: it is not there any more.
-  function clearBeyondExit() {
-    if (exitOpen && walker.active && space.dir * (walker.w - space.origin) > EXIT_S - WALKER_WAIT) {
-      walker.active = false;
-      walkerBody.group.visible = false;
+  // The player is on a line, so the main corridor is out of sight: a walker they cannot
+  // see is taken away, and the lap's own walker set off from the far end. On the loop with
+  // the way out there is no new one, and none left beyond the end wall.
+  // A walker they can see stays, of course. Unless it is still coming toward them it is on
+  // its way out, and the lap's own walker sets off when it has gone (updateWalker).
+  function walkerForLap() {
+    if (walker.active && !seesWalker()) dropWalker();
+    if (exitOpen) {
+      if (walker.active && space.toLocal(walker.x, walker.w).s > EXIT_S - WALKER_WAIT) dropWalker();
+      return;
     }
+    walk.lapWalker = false;
+    if (!walker.active) {
+      spawnWalker();
+      return;
+    }
+    const me = playerAt();
+    const coming = walker.go !== space.dir && (chain.along(me.x, me.w) - walker.u) * walker.go > 0;
+    walker.leaving = !coming;
+    walk.lapWalker = coming; // one already on its way to meet them is this lap's walker
   }
 
   function start({ day, backdrop: asBackdrop = false } = {}) {
@@ -385,8 +479,9 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     logic = createLoopLogic({ pool, rng, target: cfg.target || 8, anomalyChance: cfg.anomalyChance ?? 0.6 });
     hesitation = createHesitation(cfg.hesitation);
     firstQueue = (cfg.first || []).filter((id) => usable(ANOMALY_BY_ID[id]));
-    walk = { seconds: 0, hesitations: 0, stares: 0, late: false, lateMinutes: 0, offered: 0, lastOffer: false };
-    armed = null;
+    // (lapWalker: the lap being walked has had a walker of its own set off for it.)
+    walk = { seconds: 0, hesitations: 0, stares: 0, late: false, lateMinutes: 0, offered: 0, lastOffer: false, lapWalker: false };
+    pending = null;
     exitOpen = false;
     leaving = -1;
     taken = -1;
@@ -394,10 +489,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     dimHold = 0;
     bandQueue.length = 0;
     bandBusy = 0;
-    walker.active = false;
-    walker.wait = 0.5;
+    dropWalker(0.5);
     walker.level = 0;
-    walkerBody.group.visible = false;
     space.reset(1);
     hud.resetWalkUi();
     controls.canMove = true;
@@ -407,7 +500,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     corridor.setFalseExit(0);
     corridor.setExitCount(0);
     corridor.setTileColor(cfg.tile || CORRIDOR.TILE_BASELINE);
-    controls.setPose({ x: 0, z: -START_S, yaw: 0, pitch: 0 });
+    // A walk begins in the entry passage, on its line, facing the corner. (Behind the title
+    // screen the view is from that corner, straight down the main corridor.)
+    const e = space.entry();
+    controls.setPose(backdrop ? { x: 0, z: W / 2, yaw: 0, pitch: 0 } : { x: e.x, z: -e.w, yaw: e.yaw, pitch: 0 });
     exit.visible = false;
     if (!backdrop) {
       hud.setMeter(0);
@@ -415,17 +511,26 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       hud.setBandLine(SCREEN_TEXT.beginsClean.toUpperCase(), 4500);
     }
     showLoop(logic.begin());
+    if (!backdrop) walkerForLap();
   }
 
-  // The player crossed a line. The only thing that may be seen to happen is the EXIT sign
-  // ahead changing its number: the corridor is the same one loop along, and the next
-  // loop's difference is further off than it can be made out.
+  // The player crossed a line. They are moved by one cell of the hallway, which cannot be
+  // seen, and the main corridor they are now heading into is laid out for the next lap
+  // (or, if the lap was never entered, the same lap again from this end). The first thing
+  // they see of it is the EXIT sign just round the corner, with its new number.
   function commit(ev) {
-    controls.shift(0, -ev.shift);
-    if (walker.active) walker.w += ev.shift; // it stays where it was, relative to the player
+    controls.shift(ev.shift.x, -ev.shift.w);
+    placeSun(); // or a walker in view would be without its shadow for a frame
+    walker.u += ev.laps * chain.P; // it stays where it was, relative to the player
+    if (walker.active) placeWalker();
     if (exitOpen || !logic || logic.state.ended) {
-      placeFrame(); // nothing left to decide: the way out is ahead, whichever way you face
-      clearBeyondExit();
+      placeFrame(); // nothing left to decide: the way out is ahead, whichever end you come in by
+      walkerForLap();
+      return;
+    }
+    if (!ev.counted) {
+      showLoop(logic.state.current);
+      walkerForLap();
       return;
     }
     // What the next loop will hold, if the rules have something particular in mind.
@@ -442,21 +547,16 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     walk.lastOffer = !!(result.next && result.next.anomaly === 'falseExit');
     if (walk.lastOffer) walk.offered += 1;
     corridor.setExitCount(result.counter);
-    if (result.ended === 'exit') {
-      exitOpen = true;
-      clearBeyondExit();
-    }
+    if (result.ended === 'exit') exitOpen = true;
     showClock();
     showLoop(result.next);
+    walkerForLap();
     emit('decision', { ...result, lap: logic.state.loopsWalked - 1 });
   }
 
   function update(dt) {
     if (!logic) return;
-    const z = controls.z;
-    sun.position.set(0.5, 6, z + 0.4);
-    sun.target.position.set(0, 0, z);
-    corridor.shadowSheet.position.z = z;
+    placeSun();
 
     if (leaving >= 0) {
       leaving += dt;
@@ -474,16 +574,16 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     }
 
     walk.seconds += dt;
-    const ev = space.step(playerW(), controls.yaw);
+    const ev = space.step(controls.x, playerW());
     if (ev) commit(ev);
     anomalyFx.update(dt);
     updateWalker(dt);
     updateBand(dt);
 
     const p = local();
-    if (armed && Math.abs(armed.s - p.s) <= armed.trigger) {
-      anomalyFx.set(armed.id, { dir: space.dir, frame: loopFrame });
-      armed = null;
+    if (pending && Math.abs(p.x) <= W / 2 && Math.abs(pending.s - p.s) <= pending.trigger) {
+      anomalyFx.set(pending.id, { dir: space.dir, frame: loopFrame });
+      pending = null;
       emit('flicker');
     }
 
@@ -500,7 +600,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     if (!backdrop) hud.setMeter(hesitation.level);
 
     // Into the opening in the wall: taken.
-    if (anomalyFx.current === 'falseExit' && p.x * FX.side > W / 2 + 0.12) {
+    if (anomalyFx.current === 'falseExit' && p.s > FX.s0 && p.s < FX.s1 && p.x * FX.side > W / 2 + 0.12) {
       taken = 0;
       controls.canMove = false;
       controls.stop();
@@ -508,7 +608,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       return;
     }
     // Through the doorway: out.
-    if (exitOpen && p.s >= EXIT_S - 0.45 && Math.abs(p.x) < EXIT_HALF) {
+    if (exitOpen && p.s >= EXIT_S - 0.45 && p.s < EXIT_S + 1 && Math.abs(p.x) < EXIT_HALF) {
       leaving = 0;
       controls.canMove = false;
       controls.stop();
@@ -520,33 +620,41 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     leaving = -1;
     taken = -1;
     logic = null;
-    walker.active = false;
-    walkerBody.group.visible = false;
+    dropWalker();
     hud.setDim(0);
     hud.setMeter(null);
     emit('end', { ended, ...stats(snap) });
   }
 
-  // Straight walls, so staying inside them is a clamp: pushing into a wall slides along it.
-  function constrain(x, z) {
+  // Where the player may stand: the floor of the hallway, a step in from every wall, as
+  // rectangles (chain.floor). On the loop with the way out the main corridor stops at the
+  // end wall, with its doorway; when the hallway offers its staircase, the opening is added.
+  function standable() {
+    const rects = chain.floor(-1, 1, WALL_MARGIN); // [main -1, bar -1, main 0, bar 0, main 1, bar 1]
     const lim = W / 2 - WALL_MARGIN;
-    const { min, max } = space.limits();
-    const offered = anomalyFx.current === 'falseExit';
-
-    // How far along the corridor the player may be, given where they are across it.
-    const along = (w, lx) => {
-      w = clamp(w, min, max);
-      if (exitOpen) {
-        // The end wall, with its doorway.
-        const inDoor = Math.abs(lx) < EXIT_HALF - 0.05;
-        const stop = inDoor ? EXIT_S + 0.4 : EXIT_S - WALL_MARGIN;
-        if (space.dir * (w - space.origin) > stop) w = space.origin + space.dir * stop;
-      }
-      return w;
+    const box = (s0, s1, x0, x1) => {
+      const a = space.toWorld(s0, x0);
+      const b = space.toWorld(s1, x1);
+      return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), w0: Math.min(a.w, b.w), w1: Math.max(a.w, b.w) };
     };
+    if (exitOpen) {
+      rects[2] = box(-W + WALL_MARGIN, EXIT_S - WALL_MARGIN, -lim, lim);
+      const door = EXIT_HALF - 0.05;
+      rects.push(box(EXIT_S - WALL_MARGIN - 0.2, EXIT_S + 0.4, -door, door));
+    }
+    if (anomalyFx.current === 'falseExit') {
+      const a = FX.side * (lim - 0.2);
+      const b = FX.side * (W / 2 + FX.deep);
+      rects.push(box(FX.s0 + 0.28, FX.s1 - 0.28, Math.min(a, b), Math.max(a, b)));
+    }
+    return rects;
+  }
 
-    // Round the walker, never through it.
+  // Staying on that floor is a clamp to the nearest point of it: pushing into a wall slides
+  // along it, round the corners too.
+  function constrain(x, z, px, pz) {
     let w = -z;
+    // Round the walker, never through it.
     let nearWalker = false;
     if (walker.active) {
       const dx = x - walker.x;
@@ -558,38 +666,21 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
           x = walker.x + (dx / d) * WALKER_RADIUS;
           w = walker.w + (dw / d) * WALKER_RADIUS;
         } else {
-          w = walker.w - walker.go * WALKER_RADIUS; // exactly on it: step out in front
+          const at = laneAt(walker.u, walker.d); // exactly on it: step out in front
+          x = walker.x + at.hx * walker.go * WALKER_RADIUS;
+          w = walker.w + at.hw * walker.go * WALKER_RADIUS;
         }
       }
     }
-
-    w = clamp(w, min, max);
-    const s = space.dir * (w - space.origin);
-    let lx = space.dir * x; // loop-local: positive is the walker's right
-    // The opening of the false exit, when it is there: one step through the wall.
-    const inOpening = offered && s > FX.s0 + 0.28 && s < FX.s1 - 0.28;
-    const deep = offered && lx * FX.side > lim; // already inside the opening
-    if (inOpening || deep) {
-      lx = FX.side < 0 ? clamp(lx, -(W / 2 + 0.6), lim) : clamp(lx, -lim, W / 2 + 0.6);
-      if (lx * FX.side > lim) w = space.origin + space.dir * clamp(s, FX.s0 + 0.28, FX.s1 - 0.28);
-    } else {
-      lx = clamp(lx, -lim, lim);
+    const rects = standable();
+    ({ x, w } = chain.keepIn(x, w, rects));
+    // Pinned between the walker and a wall: the wall wins, and the player stays where they
+    // were rather than be pressed into either.
+    if (nearWalker && Math.hypot(x - walker.x, w - walker.w) < WALKER_RADIUS - 1e-3 && px !== undefined) {
+      const was = chain.keepIn(px, -pz, rects);
+      if (Math.hypot(was.x - walker.x, was.w - walker.w) >= WALKER_RADIUS - 0.02) ({ x, w } = was);
     }
-    w = along(w, lx);
-    let nx = space.dir * lx;
-
-    // Pinned between the walker and a wall: the wall wins, and the player is slid along
-    // the corridor until they are clear of it.
-    if (nearWalker) {
-      const dx = nx - walker.x;
-      const dw = w - walker.w;
-      if (Math.hypot(dx, dw) < WALKER_RADIUS - 1e-3) {
-        const rest = Math.sqrt(Math.max(0, WALKER_RADIUS * WALKER_RADIUS - dx * dx));
-        const sign = dw !== 0 ? Math.sign(dw) : -walker.go;
-        w = along(walker.w + sign * rest, lx);
-      }
-    }
-    return { x: nx, z: -w };
+    return { x, z: -w };
   }
 
   function stats(snap = logic ? logic.snapshot() : {}) {
@@ -637,13 +728,16 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     get exitOpen() {
       return exitOpen;
     },
+    // The anomaly waiting to happen when the player comes near, if this loop has one.
     get armed() {
-      return armed && armed.id;
+      return pending && pending.id;
+    },
+    get chain() {
+      return chain;
     },
     get dim() {
       return dim;
     },
-    SEE,
   };
 }
 

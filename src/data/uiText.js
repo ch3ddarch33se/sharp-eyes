@@ -18,7 +18,7 @@ export const OBJECTIVES = {
   enter: "Go to the students' door.",
   outside: '',
   // In the hallway
-  loopZero: 'Loop zero. Memorize it, then walk to the far end.',
+  loopZero: 'Loop zero. Memorize it, then walk on round the far corner.',
   decide: 'Something different from loop zero: turn back. Same: keep walking.',
   aimed: 'Theo has seen it. Turn back.',
   helpAnomaly: 'Theo sees something different. Turn back.',

@@ -1,39 +1,40 @@
-// Where the player is in the looping hallway. Pure maths, tested with `npm test`.
+// Where the player is in the looping hallway, and the one decision each lap is allowed.
+// Pure maths, tested with `npm test`. The shape of the floor is in ./chain.js.
 //
-// The corridor is one pattern, L metres long, repeated without end and built so that it
-// looks the same walked in either direction. That makes the loop invisible:
+// The player is always in cell 0: the main corridor and half of the connector at each end.
+// Each connector has a line across its middle. Those two lines are the only triggers:
 //
-//   - Walking on past the end of a loop, the player is slid back by exactly L. Every wall,
-//     door and light is in the same place afterwards, so nothing can be seen to happen.
-//   - Turning back, the player really does turn round and walk the other way. Once they
-//     have gone `backLine` metres back past where the loop began, the next loop begins,
-//     facing the way they are now walking. Nothing is rotated or snapped.
+//   - Crossing a line moves the player by exactly one cell, so that the main corridor they
+//     are heading into is cell 0's. Every wall is in the same place afterwards and the main
+//     corridors are hidden round the corners, so nothing can be seen to happen.
+//   - A lap is "armed" once the player is `arm` metres inside the main corridor. The first
+//     line crossed after that is the lap's one decision: the line at the far end is
+//     "walked on", the line they came in by is "turned back". The line disarms the lap as
+//     it counts, so nothing can be counted twice, and pacing about in a connector without
+//     entering the main corridor never counts at all.
 //
-// "w" is the distance along the corridor in world space (the scene uses z = -w).
-// The loop being walked always occupies world 0..L: from 0 upward when `dir` is +1, from L
-// downward when `dir` is -1. Loop-local coordinates measure from the start of the loop in
-// the direction of travel, with x positive to the walker's right.
+// `dir` is which way the lap runs: +1 when the player came in at the south end (w = 0) and
+// the lap runs north, -1 when they came in at the north end. Loop-local coordinates measure
+// `s` from the end the player came in by, with x positive to their right as they walk in.
+
+import { createChain } from './chain.js';
 
 export const FORWARD = 'forward';
 export const BACK = 'back';
 
-const ARM_CLEAR = 0.5; // metres inside the loop, from either line, before the next decision is armed
-const SLACK = 0.05; // metres past the back line, so rounding can never leave someone just short of it
+const SLACK = 0.02; // metres past a line before it counts, so landing on the other line never re-fires
 
-export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05 } = {}) {
-  if (!(L > 0)) throw new Error('loopSpace needs a loop length');
+export function createLoopSpace({ L, W = 3, D = 6, arm = 1 } = {}) {
+  const chain = createChain({ L, W, D });
   let dir = 1;
-  // One decision per lap. A line can only count while this is true; it goes false the
-  // moment one does, and true again only once the player is standing inside the next
-  // loop, clear of both lines. So nothing can ever be counted twice for one crossing.
-  let armed = true;
+  let armed = false;
 
   const origin = () => (dir > 0 ? 0 : L);
-  const frame = (d = dir) => ({ dir: d, origin: d > 0 ? 0 : L });
 
   return {
     L,
-    backLine,
+    chain,
+    arm,
     get dir() {
       return dir;
     },
@@ -45,78 +46,45 @@ export function createLoopSpace({ L, backLine = 3, patience = 3, lookBack = 0.05
     },
     reset(d = 1) {
       dir = d < 0 ? -1 : 1;
-      armed = true;
-    },
-    // The loop being walked, the one that follows it if the player keeps going, and the
-    // one that follows if they turn back. Each is { dir, origin } in world space.
-    frames() {
-      return {
-        current: frame(),
-        ahead: { dir, origin: origin() + dir * L },
-        behind: { dir: -dir, origin: origin() },
-      };
+      armed = false;
     },
     // World to loop-local, and back.
-    toLocal(w, x = 0) {
+    toLocal(x, w) {
       return { s: dir * (w - origin()), x: dir * x };
     },
-    toWorld(s, x = 0, f = frame()) {
-      return { w: f.origin + f.dir * s, x: f.dir * x };
+    toWorld(s, x = 0) {
+      return { x: dir * x, w: origin() + dir * s };
     },
-    // Which way the player faces along the loop: +1 looking down it, -1 looking back.
-    // (yaw 0 faces world -z, which is world +w.)
-    facing(yaw) {
-      return Math.cos(yaw) * dir;
+    // Where a lap begins: on the line of the connector the player comes in by, facing the
+    // main corridor's corner. `yaw` is for a camera whose yaw 0 looks north.
+    entry() {
+      return { x: -dir * chain.MID, w: origin() - dir * (W / 2), yaw: (-dir * Math.PI) / 2 };
     },
-    // Call every frame with the player's world w (and their yaw). When a line is crossed
-    // it returns the move made and how far to slide the player (and anything travelling
-    // with them) along w; the direction of travel is already updated. Otherwise null.
-    //
-    // What a loop contained is cleared away at this moment, so the player must not be
-    // looking back at it: the end line does not count while they face back down the loop
-    // (walking backwards over it), only once they turn at least side-on; `patience`
-    // metres on, limits() stops them going any further like that. The back line is the
-    // same the other way round, with no extra stretch: the next loop is laid out for
-    // someone who starts it on that line. Without a yaw the lines count at once.
-    step(w, yaw) {
-      const s = dir * (w - origin());
-      const face = yaw === undefined ? null : Math.cos(yaw) * dir;
-      if (!armed) {
-        if (s > -backLine + ARM_CLEAR && s < L - ARM_CLEAR) armed = true;
-        return null;
-      }
-      if (s >= L && (face === null || face > -lookBack)) {
-        armed = false;
-        return { move: FORWARD, shift: -dir * L };
-      }
-      if (s <= -backLine && (face === null || face < lookBack)) {
-        const shift = dir * L;
-        dir = -dir;
-        armed = false;
-        return { move: BACK, shift };
-      }
-      return null;
-    },
-    // How far the player may go either side of the loop while facing the wrong way for
-    // the line there (for the scene's own clamp): `patience` metres past the end line,
-    // and a step past the back line.
-    limits() {
-      const a = origin() - dir * (backLine + SLACK);
-      const b = origin() + dir * (L + patience);
-      return { min: Math.min(a, b), max: Math.max(a, b) };
+    // Call every frame with the player's position. Returns null, or when a line is crossed:
+    //   through  +1 the line of the north connector, -1 the south one
+    //   counted  true if this was the lap's decision
+    //   move     FORWARD or BACK when counted, otherwise null
+    //   shift    { x, w } to add to the player (and anything travelling with them)
+    //   laps     how far to slide anything measured along the path, in cells (-1 or +1)
+    // The direction of the next lap is already set when it returns.
+    step(x, w) {
+      if (!armed && Math.abs(x) <= W / 2 && w >= arm && w <= L - arm) armed = true;
+      let through = 0;
+      if (w > L && x > chain.MID + SLACK) through = 1;
+      else if (w < 0 && x < -chain.MID - SLACK) through = -1;
+      if (!through) return null;
+      const counted = armed;
+      const move = counted ? (through === dir ? FORWARD : BACK) : null;
+      dir = through;
+      armed = false;
+      return { through, counted, move, shift: { x: -through * chain.TX, w: -through * chain.TW }, laps: -through };
     },
   };
 }
 
-// Can something at loop-local `s` be put in place when a loop begins, and taken away when
-// it ends, without the player seeing it happen? `sight` is how close you have to be to
-// make the thing out.
-//   - Put in place: it is ahead of the player, who has just crossed the start line (or,
-//     after turning back, is `backLine` metres into the new loop). It must be further
-//     than `sight` from there.
-//   - Taken away: it is behind the player's back (a line only counts while they face the
-//     way they are going), so it cannot be seen going. `behind` times the sight distance
-//     (0.6 by default) is kept clear anyway, for someone who turns round at once.
-export function hiddenAtSeams(s, sight, { L, backLine = 2, behind = 0.6 }) {
-  return s - backLine >= sight && L - s >= sight * behind;
+// Can something `half` metres wide at loop-local `s` be put in place, or taken away, while
+// the player stands on either line? `depth` is how far into the main corridor can be seen
+// from there (chain.seenDepth); `clear` is extra room for luck.
+export function hiddenFromLines(s, { L, depth, half = 0.6, clear = 0.3 }) {
+  return s - half >= depth + clear && s + half <= L - depth - clear;
 }

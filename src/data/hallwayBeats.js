@@ -12,7 +12,7 @@
 //   scene         steps played with the player held in place:
 //                   { say: id }        a line the player reads and dismisses
 //                   { caption: id }    a line that does not wait
-//                   { fx: name, arg }  something the hallway does (see FX in hallway.js)
+//                   { fx: name, arg }  something the hallway does
 //                   { wait: seconds }
 // afterCorrect   lines that must have been shown once the loop is passed correctly; any the
 //                player has not seen yet play right after the lights blink, in this order.

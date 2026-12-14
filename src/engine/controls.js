@@ -55,8 +55,8 @@ export function createControls(canvas, camera) {
       c.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch)); // the scene eases it up to minPitch
       apply();
     },
-    // Slide the player along without touching where they look or how fast they are going
-    // (the hallway's loop: the corridor repeats, so this cannot be seen).
+    // Move the player without touching where they look or how fast they are going (the
+    // hallway's loop: every cell of it is the same, so a move of one cell cannot be seen).
     shift(dx, dz) {
       c.x += dx;
       c.z += dz;
