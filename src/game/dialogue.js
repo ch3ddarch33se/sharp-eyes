@@ -88,6 +88,12 @@ export function createDialogue(characters, { rng = Math.random } = {}) {
       return null;
     },
 
+    // Every line of the group that would answer this text ([] when none would).
+    linesOn(id, text, { place } = {}) {
+      const groupId = this.match(id, text, { place });
+      return groupId ? list(groupsFor(character(id), place).find((g) => g.id === groupId).lines) : [];
+    },
+
     // -> { text, group }. Always returns a line for a known character.
     reply(id, text, { place } = {}) {
       const char = character(id);

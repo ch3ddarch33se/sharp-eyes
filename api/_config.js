@@ -5,19 +5,19 @@
 // Variables) and is read only by the server function in api/chat.js. If the variable is
 // missing, or the model below is the placeholder, the game uses its hand-written lines.
 //
-// Which key: an ordinary pay-as-you-go Model Studio key from the Singapore region. Alibaba
-// does not allow Token Plan or Coding Plan keys in the backend of an app (they are for coding
-// tools only, and can be banned for it), and they do not work at this address.
-//
-// Any OpenAI-compatible provider can be swapped in by editing baseUrl, model and extraBody.
+// A key only works at the address of the service that issued it. The address below is for
+// ordinary pay-as-you-go Model Studio keys from the Singapore region. (Alibaba does not allow
+// Token Plan or Coding Plan keys in the backend of an app: they are for coding tools only, and
+// can be banned for it.) For keys from any other OpenAI-compatible service, set the environment
+// variable ALIBABA_BASE_URL next to ALIBABA_API_KEY. A private address belongs there and not
+// here, for the same reason as the key: everyone can read this file.
 
 export const MODEL_PLACEHOLDER = 'PASTE_MODEL_ID_HERE';
 
 export const AI = {
   enabled: true,
 
-  // Alibaba keys only work with the base URL of the same plan and region (a mismatch
-  // returns 401). This is the one for pay-as-you-go keys from Singapore.
+  // Used when ALIBABA_BASE_URL is not set. A key from another plan, region or service gets 401.
   baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
 
   // A small, fast text model. Not a secret, so it may be written here; the optional
@@ -26,8 +26,9 @@ export const AI = {
 
   keyEnv: 'ALIBABA_API_KEY', // the NAME of the environment variable that holds the key
   modelEnv: 'ALIBABA_MODEL',
+  baseUrlEnv: 'ALIBABA_BASE_URL',
 
-  // That variable may hold several keys, separated by "|". They are used in turn. A key the
+  // ALIBABA_API_KEY may hold several keys, separated by "|". They are used in turn. A key the
   // provider refuses sits out, and the next one is tried at once if there is still time.
   keyBusyMs: 60_000, // how long it sits out after "too many requests" (429)
   // And after any other refusal (wrong key, no access, unpaid account). Long, because each

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createChatHandler, originAllowed, createRateLimiter, cleanReply, buildMessages, addressKey, allowedUnlocks } from '../api/_core.js';
+import { createChatHandler, originAllowed, createRateLimiter, cleanReply, buildMessages, addressKey, allowedUnlocks, providerUrl } from '../api/_core.js';
 import { AI, MODEL_PLACEHOLDER } from '../api/_config.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
-import { WORLD_PROMPT, WORLD_FACTS, REPLY_RULES, CHARACTER_PROMPTS, PLACE_NOTES, UNLOCKS, VOICE_SAMPLES } from '../src/data/dialogue/prompts.js';
+import { WORLD_PROMPT, WORLD_FACTS, REPLY_RULES, CHARACTER_PROMPTS, PLACE_NOTES, UNLOCKS, VOICE_SAMPLES, OPEN_PLACES, CANON_INTRO, CANON_RULE } from '../src/data/dialogue/prompts.js';
 import { UNLOCK_AFTER } from '../src/data/dialogue/unlocks.js';
 import { CANON } from '../src/data/canon.js';
 
@@ -63,6 +63,33 @@ test('the key is the only thing left to set: address, model and options come fro
   const padded = setup({ env: { ALIBABA_API_KEY: ` ${KEY}\n` } });
   await post(padded.handle);
   assert.equal(padded.calls[0].init.headers.Authorization, `Bearer ${KEY}`);
+});
+
+test('the address can be set next to the key; a wrong one switches the model off', async () => {
+  const PLACE = 'https://router.example.org/v1';
+  const env = { ALIBABA_API_KEY: KEY, ALIBABA_BASE_URL: PLACE };
+  const { handle, calls } = setup({ env });
+  assert.equal((await post(handle)).body.text, 'Look at them, Danny.');
+  assert.equal(calls[0].url, `${PLACE}/chat/completions`);
+  assert.equal(calls[0].body.model, AI.model);
+  // What tends to be pasted along with it is taken off.
+  for (const raw of [`${PLACE}/`, ` "${PLACE}"\n`, `ALIBABA_BASE_URL="${PLACE}"`, `${PLACE}/models`, `${PLACE}/chat/completions`, `${PLACE}/chat/completions/`]) {
+    assert.equal(providerUrl(raw, AI.baseUrl), PLACE, raw);
+  }
+  for (const unset of [undefined, '', '  ', '""']) assert.equal(providerUrl(unset, `${PLACE}/`), PLACE);
+  // It may be a private address: it is in no reply and no log line.
+  for (const status of [200, 401, 429, 500]) {
+    const at = setup({ env, status });
+    assert.ok(!(JSON.stringify(await post(at.handle)) + at.logs.join()).includes('router.example'), `address shown after ${status}`);
+  }
+  // Set but not an https address: the key goes nowhere at all, the default address included.
+  for (const raw of ['http://router.example.org/v1', 'router.example.org/v1', 'not an address', 'ftp://router.example.org']) {
+    const off = setup({ env: { ...env, ALIBABA_BASE_URL: raw } });
+    assert.equal((await off.handle({ method: 'GET', headers: {} })).body.ai, false, raw);
+    assert.equal((await post(off.handle)).body.reason, 'not_configured');
+    assert.equal(off.calls.length, 0);
+    assert.deepEqual(off.logs, ['chat: ALIBABA_BASE_URL is not an https address, so no model is used']);
+  }
 });
 
 test('GET says whether a model is set up, and nothing else', async () => {
@@ -249,11 +276,51 @@ test('replies are cut to three sentences and world-breaking ones are dropped', (
     'I counted 3 points of light on the ceiling.',
     'I said nothing.',
     'THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
+    // The kiosk's capitals have "AI" inside ordinary words.
+    'RECORDS UNAVAILABLE.',
+    'LOST, YEARS 1–40: RECORDS UNAVAILABLE.',
+    'THE DAILY WALK IS COMPLETE. PLEASE WAIT. YOUR COMPLAINT WILL BE FILED AGAIN.',
   ]) assert.equal(cleanReply(keep), keep);
+  for (const out of ['I AM AN AI.', 'AI', 'THIS IS AI-GENERATED.', 'An AI (me) says no.', 'THE AI2 SAYS HELLO.']) assert.equal(cleanReply(out), '', out);
   assert.equal(cleanReply("Mr. Okafor's curtains are gone. Mom won't say why. Look at the floor. Four."), "Mr. Okafor's curtains are gone. Mom won't say why. Look at the floor.");
   assert.equal(cleanReply('We wait at 7 a.m. by the door. Then we walk. Then we scan. Then school.'), 'We wait at 7 a.m. by the door. Then we walk. Then we scan.');
   assert.ok(cleanReply('I only heard the name Marr in kindergarten.', { typed: 'who is marr' }));
   assert.ok(cleanReply('x'.repeat(50) + '. ' + 'y'.repeat(400)).length <= 320);
+});
+
+test('the kiosk may talk like a help desk; from anyone else that is the model forgetting who it is', async () => {
+  const desk = 'HELLO, CITIZEN. HOW MAY I ASSIST YOU TODAY?';
+  const said = async (character) => (await post(setup({ reply: desk }).handle, ask({ character, place: 'day', text: 'hello' }))).body;
+  assert.deepEqual(await said('kiosk'), { ok: true, text: desk });
+  assert.deepEqual(await said('secondGrader'), { ok: false, reason: 'empty' });
+  assert.equal(cleanReply('THIS TERMINAL CANNOT PROVIDE THAT RECORD.', { desk: true }), 'THIS TERMINAL CANNOT PROVIDE THAT RECORD.');
+  // A model giving itself away is dropped there too.
+  for (const out of ['I am an AI assistant. How may I help you?', "I'm sorry, but I can't help with that request.", 'As the kiosk, I cannot provide that.']) {
+    assert.equal(cleanReply(out, { desk: true }), '', out);
+  }
+});
+
+test('after the walk the model is given every hand-written line on the topic; before it, not the late ones', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  const sys = (id, place, text) => buildMessages({ id, place, text, history: [] }, d)[0].content;
+  for (const place of OPEN_PLACES) assert.ok(PLACE_NOTES[place], place);
+  for (const [id, text, topic] of [
+    ['secondGrader', 'what color are the tiles', 'tiles'],
+    ['secondGrader', 'have you seen a man in a grey coat', 'coat'],
+    ['kiosk', 'did the floor change colour?', 'tiles'],
+    ['kiosk', 'what is the new building by the park', 'wellness'],
+  ]) {
+    const { lines } = CHARACTERS[id].groups.find((g) => g.id === topic);
+    const after = sys(id, 'day', text);
+    for (const line of lines) assert.ok(after.includes(`\n- ${line}\n`), `${id}/${topic} is missing: ${line}`);
+    assert.ok(after.includes(CANON_INTRO) && after.endsWith(CANON_RULE));
+    const before = sys(id, 'square', text);
+    for (const line of lines) assert.ok(!before.includes(line), `${id}/${topic} too early: ${line}`);
+  }
+  // A question on no topic adds nothing.
+  assert.ok(!sys('secondGrader', 'day', 'zzz').includes(CANON_INTRO));
+  assert.deepEqual(d.linesOn('secondGrader', 'zzz', { place: 'day' }), []);
+  assert.deepEqual(d.linesOn('nobody', 'tiles', { place: 'day' }), []);
 });
 
 test('the prompt carries the character, the place and a hand-written line for voice', () => {

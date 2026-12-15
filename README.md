@@ -31,32 +31,37 @@ internet. Tests: `npm test`.
 
 Every character has hand-written replies, and the game is complete with only those.
 If a model is set up, `/api/chat` asks it for a reply first and falls back to the
-hand-written line on any error, timeout or limit.
+hand-written line on any error, timeout or limit. After the walk the model is also given the
+character's hand-written lines on whatever it is asked about, so that it tells the same story
+and does not make things up.
 
 **The API key is never in this repository.** It is read from an environment variable on the
-server:
+server. In Vercel: open the project, then Environment Variables.
 
 | Variable | Needed | What it is |
 | --- | --- | --- |
-| `ALIBABA_API_KEY` | for AI replies | The provider key, or several separated by vertical bars or commas. Set it in Vercel: Project → Settings → Environment Variables. |
+| `ALIBABA_API_KEY` | for AI replies | The provider key, or several separated by vertical bars or commas. |
+| `ALIBABA_BASE_URL` | for keys from another service | That service's address. It starts with `https://` and usually ends in `/v1`. |
 | `ALIBABA_MODEL` | optional | Model id. Overrides `model` in `api/_config.js`. |
 
-The key must be an ordinary pay-as-you-go Alibaba Cloud Model Studio key from the Singapore
-region. Token Plan and Coding Plan keys are for coding tools only: Alibaba does not allow
-them in the backend of an app, and they do not work at the address used here. Alibaba's keys
-start with `sk-`. A key from another service needs that service's own base URL and model in
-`api/_config.js`.
+A key only works at the address of the service that issued it. Without `ALIBABA_BASE_URL` the
+game uses the address for ordinary pay-as-you-go Alibaba Cloud Model Studio keys from the
+Singapore region, which start with `sk-`. (Alibaba does not allow Token Plan and Coding Plan
+keys in the backend of an app: they are for coding tools only.) Keys from any other
+OpenAI-compatible service need their own address next to them. If it is a private address,
+keep it out of this repository like the key.
 
 With several keys, each request uses the next one in the list. A key the provider refuses
 sits out for six hours (one minute after "too many requests"), and the next one is tried at
 once. Take refused keys out of the list: every new copy of the function has to find them
-again, and the player waits while it does. On your own computer the keys can be kept in
-`.env.local`, which git ignores; a test checks that none of them is in any other file.
+again, and the player waits while it does. On your own computer the keys and the address can
+be kept in `.env.local`, which git ignores; a test checks that neither is in any other file.
 
-The base URL, model, timeout and limits are in `api/_config.js`. With no key the function
-answers "not set up" and the game uses its own lines. If replies stay hand-written with a key
-set, the function's log in Vercel says what the provider answered (for example
-`401 invalid_api_key`), and for which key in the list (`key 3 of 18`).
+The default address, the model, the timeout and the limits are in `api/_config.js`. With no
+key, or with an address that is not an `https://` one, the function answers "not set up" and
+the game uses its own lines. If replies stay hand-written with a key set, the function's log
+in Vercel says what the provider answered (for example `401 invalid_api_key`), and for which
+key in the list (`key 3 of 18`).
 
 `/api/chat` is public, so it is limited:
 

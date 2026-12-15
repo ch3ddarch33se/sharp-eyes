@@ -55,6 +55,7 @@ export const CHARACTER_PROMPTS = {
   },
   kiosk: {
     listener: 'A citizen is using your screen in the square.',
+    desk: true, // "How may I assist you?" is in character for a public terminal
     voice:
       'You are the Civic Kiosk, a public terminal. Official, polite, upbeat. You answer questions with records or with RECORDS UNAVAILABLE. Anything that sounds like a complaint or a doubt gets: THANK YOU. YOUR CONCERN HAS BEEN LOGGED. You are a machine: short official sentences, some phrases in capitals, never "I feel".',
     knows: [
@@ -102,6 +103,14 @@ export const VOICE_SAMPLES = {
   neighbour: ['okafor', 'cameras', 'taxes', 'walk', 'help', 'who'],
   mom: ['marr', 'okafor', 'score', 'bill', 'taxes', 'worry', 'theo', 'cameras', 'walk', 'help', 'who', 'dad'],
 };
+
+// After the walk nothing in the hand-written lines is too early: the player gets any of them
+// when there is no model. So in these places the model is given every line on the topic it is
+// asked about. Without them it makes things up, and players would get less of the story with
+// a model than without one.
+export const OPEN_PLACES = ['day'];
+export const CANON_INTRO = 'If that is what they are asking about, this is everything you know about it:';
+export const CANON_RULE = 'Use your own words, stay with these facts, and add no others.';
 
 // Things a character may talk about only once the player has been shown them. The game
 // sends the ids it has earned; the server ignores any id not listed here. `after` is the

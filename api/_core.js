@@ -16,6 +16,9 @@ import {
   PLACE_NOTES,
   UNLOCKS,
   VOICE_SAMPLES,
+  OPEN_PLACES,
+  CANON_INTRO,
+  CANON_RULE,
 } from '../src/data/dialogue/prompts.js';
 
 const json = (status, body, headers = {}) => ({ status, body, headers });
@@ -139,6 +142,8 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
   const sample = dialogue.reply(id, text, { place });
   const topics = [...(VOICE_SAMPLES[id] || []), ...earned.flatMap((u) => UNLOCKS[u].samples || [])];
   const hint = sample.group && topics.includes(sample.group) ? sample.text : '';
+  // After the walk: everything the character has to say on the topic, so nothing is made up.
+  const canon = OPEN_PLACES.includes(place) ? dialogue.linesOn(id, text, { place }) : [];
   const system = [
     WORLD_PROMPT,
     '',
@@ -155,7 +160,9 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
     '',
     'Rules for your reply:',
     ...REPLY_RULES.map((r) => `- ${r}`),
-    hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null,
+    ...(canon.length
+      ? ['', CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
+      : [hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null]),
   ]
     .filter((l) => l !== null)
     .join('\n');
@@ -180,16 +187,24 @@ const OUT_OF_WORLD = new RegExp(
     String.raw`\bi(?:'m| am) (just )?an? (ai|assistant|bot|program|model)\b`,
     String.raw`\b(video ?games?|in (this|the) game|(this|the) game(?:'s| is about| is called| world)|game character|the player|the user|role-?play(ing)?|fictional|in character|out of character|system (prompt|message)|my (instructions|prompt|rules))\b`,
     String.raw`\bi(?:'m| am) sorry,? but\b`,
-    String.raw`\b(can(?:no|')t|cannot|unable to|won't) (help|assist|comply|continue|fulfil+|answer that|discuss|provide)\b`,
-    String.raw`\b(how can|may) i (help|assist)\b`,
-    String.raw`\bhelp you (with|today)\b`,
     String.raw`\bhere(?:'s| is) .{0,30}(reply|response|answer)\b`,
     String.raw`\bas (theo|mom|the kiosk|the civic kiosk|a character|your character|the character)\b`,
     String.raw`["“]sharp eyes["”,.]|\babout sharp eyes\b|\bsharp eyes (story|world|universe)\b`,
   ].join('|'),
   'i',
 );
-const AI_WORD = /(^|[^a-z])AI([^a-z]|$)/; // "AI" as a word, capitals only
+// How a help desk talks. From the kiosk that is in character; from anyone else it is the model
+// forgetting who it is.
+const DESK_TALK = new RegExp(
+  [
+    String.raw`\b(can(?:no|')t|cannot|unable to|won't) (help|assist|comply|continue|fulfil+|answer that|discuss|provide)\b`,
+    String.raw`\b(how can|may) i (help|assist)\b`,
+    String.raw`\bhelp you (with|today)\b`,
+  ].join('|'),
+  'i',
+);
+// "AI" in capitals, as a word of its own: the kiosk says UNAVAILABLE and DAILY WALK.
+const AI_WORD = /(^|[^A-Za-z])AI([^A-Za-z]|$)/;
 const THE_NAME = /\b(marr|elias)\b/i;
 const SCORE_POINTS =
   /\b(score[sd]?|earn(ed|s)?|get|gets|got|worth|los[et]|plus|minus|bonus)\b[^.!?]{0,24}\b\d+\s+points?\b|\b\d+\s+points?\s+(for|per|each|if|when)\b|\bpoints? (for|per) (each|every|a)\b/i;
@@ -203,6 +218,7 @@ export function cleanReply(raw, opts) {
   if (typeof raw !== 'string') return '';
   const maxChars = (opts && Number(opts.maxChars)) || 320;
   const typed = opts && typeof opts.typed === 'string' ? opts.typed : '';
+  const desk = !!(opts && opts.desk);
   let text = raw.slice(0, 4000).replace(/<think>[\s\S]*?<\/think>/gi, ' ');
   if (/<\/?think/i.test(text)) return ''; // reasoning that was never closed
   text = tidy(text);
@@ -223,7 +239,7 @@ export function cleanReply(raw, opts) {
     if (end < 40) return '';
     text = cut.slice(0, end + 1);
   }
-  if (OUT_OF_WORLD.test(text) || AI_WORD.test(text)) return '';
+  if (OUT_OF_WORLD.test(text) || AI_WORD.test(text) || (!desk && DESK_TALK.test(text))) return '';
   if (THE_NAME.test(text) && !THE_NAME.test(typed)) return ''; // the name is never volunteered
   if (SCORE_POINTS.test(text)) return ''; // scores are percentiles
   return text;
@@ -243,6 +259,22 @@ async function errorWord(res) {
   }
 }
 
+// The provider's address: the environment variable when it is set, the config otherwise. What
+// tends to be pasted along with it is taken off (quotes, "NAME=", the endpoint at the end).
+// '' when it is set but is not an https address: then no model is used, because the keys must
+// not go anywhere they were not meant for.
+export function providerUrl(raw, fallback = '') {
+  const text = String(raw || '').replace(/^\s*[A-Z_]+\s*=/, '').replace(/["'\s]+/g, '');
+  if (!text) return fallback.replace(/\/+$/, '');
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'https:') return '';
+    return (url.origin + url.pathname).replace(/\/+(chat\/completions|models)?\/*$/, '');
+  } catch {
+    return '';
+  }
+}
+
 export function createChatHandler({
   config = AI,
   env = process.env,
@@ -257,11 +289,13 @@ export function createChatHandler({
 
   const keys = parseKeys(env[config.keyEnv]);
   const ring = createKeyRing(keys, { now, rng });
+  const baseUrl = providerUrl(env[config.baseUrlEnv], config.baseUrl);
+  if (!baseUrl) log(`chat: ${config.baseUrlEnv} is not an https address, so no model is used`);
   const model = () => String(env[config.modelEnv] || config.model || '').trim();
-  const configured = () => !!config.enabled && keys.length > 0 && !!model() && model() !== MODEL_PLACEHOLDER;
+  const configured = () => !!config.enabled && keys.length > 0 && !!baseUrl && !!model() && model() !== MODEL_PLACEHOLDER;
 
   const callProvider = (key, messages, signal) =>
-    fetchImpl(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    fetchImpl(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
@@ -350,7 +384,7 @@ export function createChatHandler({
         if (res.ok) {
           const out = await res.json();
           const raw = out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
-          const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text });
+          const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text, desk: CHARACTER_PROMPTS[id].desk });
           return reply ? json(200, { ok: true, text: reply }) : fail(502, 'empty');
         }
         // The status and the code are enough to tell a wrong key or region, a wrong model and

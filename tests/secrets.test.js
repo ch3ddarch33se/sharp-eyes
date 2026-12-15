@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { parseKeys } from '../api/_keys.js';
+import { AI } from '../api/_config.js';
 
 // This repository is public. Nothing that looks like a key may be in it. The real keys may be
 // kept in .env.local, which git ignores: that one file is left out here and checked below.
@@ -62,17 +63,22 @@ test('git holds no env file', (t) => {
 });
 
 // Whatever shape the real keys have: none of them is anywhere else, the built game included.
-test('no key from this computer\'s .env.local is in any other file', (t) => {
+// Nor is a private provider address, if one is set there.
+test('no key and no private address from this computer\'s .env.local is in any other file', (t) => {
   const own = join(root, '.env.local');
   if (!existsSync(own)) {
     t.skip('no .env.local here');
     return;
   }
-  const keys = Object.values(parseEnv(readFileSync(own, 'utf8'))).flatMap((value) => parseKeys(value)).filter((k) => k.length >= 16);
+  const secrets = Object.values(parseEnv(readFileSync(own, 'utf8')))
+    .flatMap((value) => parseKeys(value))
+    .filter((v) => v.length >= 16)
+    .map((v) => (/^https?:/i.test(v) ? new URL(v).hostname : v))
+    .filter((v) => !AI.baseUrl.includes(v)); // the address in the config is public
   const built = join(root, 'dist');
   for (const path of [...files(root), ...(existsSync(built) ? files(built) : [])]) {
     const text = readFileSync(path, 'utf8');
-    assert.ok(!keys.some((k) => text.includes(k)), `${path.replace(root, '')} contains a key from .env.local`);
+    assert.ok(!secrets.some((v) => text.includes(v)), `${path.replace(root, '')} contains a key or the private address from .env.local`);
   }
 });
 
