@@ -38,17 +38,25 @@ server:
 
 | Variable | Needed | What it is |
 | --- | --- | --- |
-| `ALIBABA_API_KEY` | for AI replies | The provider key. Set it in Vercel: Project → Settings → Environment Variables. |
+| `ALIBABA_API_KEY` | for AI replies | The provider key, or several separated by vertical bars or commas. Set it in Vercel: Project → Settings → Environment Variables. |
 | `ALIBABA_MODEL` | optional | Model id. Overrides `model` in `api/_config.js`. |
 
 The key must be an ordinary pay-as-you-go Alibaba Cloud Model Studio key from the Singapore
 region. Token Plan and Coding Plan keys are for coding tools only: Alibaba does not allow
-them in the backend of an app, and they do not work at the address used here.
+them in the backend of an app, and they do not work at the address used here. Alibaba's keys
+start with `sk-`. A key from another service needs that service's own base URL and model in
+`api/_config.js`.
+
+With several keys, each request uses the next one in the list. A key the provider refuses
+sits out for six hours (one minute after "too many requests"), and the next one is tried at
+once. Take refused keys out of the list: every new copy of the function has to find them
+again, and the player waits while it does. On your own computer the keys can be kept in
+`.env.local`, which git ignores; a test checks that none of them is in any other file.
 
 The base URL, model, timeout and limits are in `api/_config.js`. With no key the function
 answers "not set up" and the game uses its own lines. If replies stay hand-written with a key
 set, the function's log in Vercel says what the provider answered (for example
-`401 invalid_api_key`).
+`401 invalid_api_key`), and for which key in the list (`key 3 of 18`).
 
 `/api/chat` is public, so it is limited:
 
@@ -59,7 +67,7 @@ set, the function's log in Vercel says what the provider answered (for example
 - per-address and overall rate limits, kept in memory.
 
 These slow abuse down. The hard ceiling on spending belongs on the key itself, in the
-provider's console.
+provider's console (on each key, if there are several).
 
 ## Credits
 

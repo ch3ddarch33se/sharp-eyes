@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
+import { parseKeys } from '../api/_keys.js';
 
-// This repository is public. Nothing that looks like a key may be in it.
+// This repository is public. Nothing that looks like a key may be in it. The real keys may be
+// kept in .env.local, which git ignores: that one file is left out here and checked below.
 const root = fileURLToPath(new URL('..', import.meta.url));
-const SKIP = new Set(['node_modules', 'dist', '.git', '.vercel', 'package-lock.json', '.DS_Store', 'assignment.pdf']);
+const SKIP = new Set(['node_modules', 'dist', '.git', '.vercel', 'package-lock.json', '.DS_Store', 'assignment.pdf', '.env', '.env.local']);
 const KEY_SHAPES = [
   /sk-[A-Za-z0-9_-]{8,}/,
+  /cs_[A-Za-z0-9_-]{30,}/,
   /sk_(live|test)_[A-Za-z0-9]+/,
   /AKIA[0-9A-Z]{16}/,
   /LTAI[A-Za-z0-9]{12,}/,
@@ -43,6 +48,32 @@ test('no file in the project contains anything shaped like a key', () => {
 test('env files and the assignment sheet are ignored by git', () => {
   const ignore = readFileSync(join(root, '.gitignore'), 'utf8').split('\n').map((l) => l.trim());
   for (const need of ['.env', '.env.local', 'docs/assignment.pdf']) assert.ok(ignore.includes(need), `.gitignore is missing ${need}`);
+});
+
+test('git holds no env file', (t) => {
+  let tracked;
+  try {
+    tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    t.skip('not a git checkout');
+    return;
+  }
+  assert.deepEqual(tracked.split('\n').filter((path) => /(^|\/)\.env/.test(path)), []);
+});
+
+// Whatever shape the real keys have: none of them is anywhere else, the built game included.
+test('no key from this computer\'s .env.local is in any other file', (t) => {
+  const own = join(root, '.env.local');
+  if (!existsSync(own)) {
+    t.skip('no .env.local here');
+    return;
+  }
+  const keys = Object.values(parseEnv(readFileSync(own, 'utf8'))).flatMap((value) => parseKeys(value)).filter((k) => k.length >= 16);
+  const built = join(root, 'dist');
+  for (const path of [...files(root), ...(existsSync(built) ? files(built) : [])]) {
+    const text = readFileSync(path, 'utf8');
+    assert.ok(!keys.some((k) => text.includes(k)), `${path.replace(root, '')} contains a key from .env.local`);
+  }
 });
 
 test('the browser code never names the key or the provider address', () => {

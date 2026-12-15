@@ -27,6 +27,14 @@ export const AI = {
   keyEnv: 'ALIBABA_API_KEY', // the NAME of the environment variable that holds the key
   modelEnv: 'ALIBABA_MODEL',
 
+  // That variable may hold several keys, separated by "|". They are used in turn. A key the
+  // provider refuses sits out, and the next one is tried at once if there is still time.
+  keyBusyMs: 60_000, // how long it sits out after "too many requests" (429)
+  // And after any other refusal (wrong key, no access, unpaid account). Long, because each
+  // return of a dead key costs a player time, and several at once would fail the request.
+  keyRefusedMs: 6 * 60 * 60_000,
+  keySwitchMs: 1500, // no more switching once the player has waited this long
+
   timeoutMs: 6000, // then the hand-written line is used
   maxTokens: 120, // fixed here; a request cannot ask for more
   temperature: 0.8,

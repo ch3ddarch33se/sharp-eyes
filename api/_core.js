@@ -5,6 +5,7 @@
 // endpoint cannot be used as a free general-purpose model by someone who finds it.
 
 import { AI, MODEL_PLACEHOLDER } from './_config.js';
+import { parseKeys, createKeyRing, restAfter } from './_keys.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
 import {
@@ -230,13 +231,13 @@ export function cleanReply(raw, opts) {
 
 // --- The handler ------------------------------------------------------------------------------------
 
-// The one-word code in a provider's error reply (" invalid_api_key"), or ''. Letters, dots
+// The one-word code in a provider's error reply ("invalid_api_key"), or ''. Letters, dots
 // and underscores only, so nothing shaped like a key can reach the log.
 async function errorWord(res) {
   try {
     const out = await res.json();
     const code = (out && out.error && out.error.code) || (out && out.code);
-    return typeof code === 'string' && /^[A-Za-z_.]{1,60}$/.test(code) ? ` ${code}` : '';
+    return typeof code === 'string' && /^[A-Za-z_.]{1,60}$/.test(code) ? code : '';
   } catch {
     return '';
   }
@@ -247,15 +248,32 @@ export function createChatHandler({
   env = process.env,
   fetchImpl = (...a) => fetch(...a),
   now = Date.now,
+  rng = Math.random,
   log = (...a) => console.error(...a),
 } = {}) {
   const dialogue = createDialogue(CHARACTERS);
   const take = createRateLimiter(config.rateLimit, now);
   const places = new Set(Object.keys(PLACE_NOTES));
 
-  const key = () => String(env[config.keyEnv] || '').trim();
+  const keys = parseKeys(env[config.keyEnv]);
+  const ring = createKeyRing(keys, { now, rng });
   const model = () => String(env[config.modelEnv] || config.model || '').trim();
-  const configured = () => !!config.enabled && !!key() && !!model() && model() !== MODEL_PLACEHOLDER;
+  const configured = () => !!config.enabled && keys.length > 0 && !!model() && model() !== MODEL_PLACEHOLDER;
+
+  const callProvider = (key, messages, signal) =>
+    fetchImpl(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        ...config.extraBody,
+        model: model(),
+        messages,
+        max_tokens: config.maxTokens,
+        temperature: config.temperature,
+        stream: false,
+      }),
+      signal,
+    });
 
   return async function handle({ method, headers = {}, body, ip = '' }) {
     // The game asks once whether a model is set up, so it never waits for nothing.
@@ -316,33 +334,37 @@ export function createChatHandler({
 
     if (!configured()) return fail(503, 'not_configured');
 
+    // One time limit for the whole answer, however many keys it takes.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), config.timeoutMs);
     try {
-      const res = await fetchImpl(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key()}` },
-        body: JSON.stringify({
-          ...config.extraBody,
-          model: model(),
-          messages: buildMessages({ id, place, text, history, unlocked }, dialogue),
-          max_tokens: config.maxTokens,
-          temperature: config.temperature,
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
+      const messages = buildMessages({ id, place, text, history, unlocked }, dialogue);
+      const began = now();
+      const tried = new Set();
+      let status = 0;
+      do {
+        const i = ring.next(tried);
+        if (i < 0) break;
+        tried.add(i);
+        const res = await callProvider(keys[i], messages, controller.signal);
+        if (res.ok) {
+          const out = await res.json();
+          const raw = out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
+          const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text });
+          return reply ? json(200, { ok: true, text: reply }) : fail(502, 'empty');
+        }
         // The status and the code are enough to tell a wrong key or region, a wrong model and
-        // an empty quota apart. Never log the request, its headers or the provider's message.
-        log(`chat: provider answered ${res.status}${await errorWord(res)}`);
-        return fail(502, res.status === 429 ? 'quota' : 'upstream');
-      }
-      const out = await res.json();
-      const raw = out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
-      const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text });
-      if (!reply) return fail(502, 'empty');
-      return json(200, { ok: true, text: reply });
+        // an empty quota apart. Never log the request, its headers or the provider's message;
+        // of several keys, only the place in the list.
+        status = res.status;
+        const code = await errorWord(res);
+        const which = keys.length > 1 ? `key ${i + 1} of ${keys.length}: ` : '';
+        log(`chat: ${which}provider answered ${status}${code && ` ${code}`}`);
+        const rest = restAfter(status, code, config);
+        if (!rest) break;
+        ring.rest(i, rest);
+      } while (now() - began < config.keySwitchMs);
+      return fail(502, status === 429 ? 'quota' : 'upstream');
     } catch (err) {
       const timedOut = err && err.name === 'AbortError';
       log(`chat: ${timedOut ? 'provider timed out' : 'provider call failed'}`);
