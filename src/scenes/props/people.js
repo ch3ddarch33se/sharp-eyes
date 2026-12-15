@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HEAD, FACE, HAIR, HAIR_STYLES } from './headShapes.js';
 
 // Low-poly people: Theo, the man in the grey coat, and the citizens on the street.
 // Every person is a handful of scaled unit boxes plus one squashed sphere for the head,
@@ -14,17 +14,6 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 // --- Shared geometry, kept for the lifetime of the page ---
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const HEAD = new THREE.SphereGeometry(0.5, 10, 8);
-// Both eyes as one mesh, laid out on a unit head (radius 0.5) and scaled with it.
-const EYES = (() => {
-  const l = new THREE.BoxGeometry(0.09, 0.11, 0.06).translate(-0.17, 0.05, -0.455);
-  const r = new THREE.BoxGeometry(0.09, 0.11, 0.06).translate(0.17, 0.05, -0.455);
-  const g = mergeGeometries([l, r]);
-  l.dispose();
-  r.dispose();
-  return g;
-})();
-
 const LED_OFF = '#23282c';
 
 function num(v, def) {
@@ -122,9 +111,19 @@ export function makePerson(opts = {}) {
   skull.castShadow = castShadow;
   head.add(skull);
   meshCount++;
-  box(mats.hair, headW * 1.06, headH * 0.45, headD * 1.06, 0, headY + headH * 0.3, headD * 0.03, head);
+  const hairPiece = (size, at) => {
+    const m = new THREE.Mesh(HAIR, mats.hair);
+    m.scale.set(headW * size[0], headH * size[1], headD * size[2]);
+    m.position.set(headW * at[0], headY + headH * at[1], headD * at[2]);
+    m.castShadow = castShadow;
+    head.add(m);
+    meshCount++;
+  };
+  hairPiece([1, 1, 1], [0, 0, 0]);
+  const style = HAIR_STYLES[o.hairStyle];
+  if (style) hairPiece(style.size, style.at);
   if (face === 'eyes') {
-    const eyes = new THREE.Mesh(EYES, mats.eyes);
+    const eyes = new THREE.Mesh(FACE, mats.eyes);
     eyes.scale.set(headW, headH, headD);
     eyes.position.y = headY;
     eyes.castShadow = castShadow;
@@ -246,6 +245,7 @@ const PANTS = ['#3e4146', '#45474a', '#383c42', '#4a4b47', '#34373b', '#50524f']
 const SKINS = ['#bfa594', '#a88a74', '#8a6d58', '#cbb6a6', '#6f5748', '#b09684'];
 const HAIRS = ['#3a332e', '#2a2725', '#5b5148', '#6e675f', '#1f1e1d', '#4a3f36', '#8a8580'];
 const SHOES = ['#2b2d30', '#38352f', '#25282b', '#3d3f42'];
+const STYLES = ['short', 'long', 'short', 'bun', 'short', 'long', 'short'];
 
 function idx(i) {
   return Math.abs(Math.floor(num(i, 0)));
@@ -288,6 +288,7 @@ export const PEOPLE = {
       pants: pick(PANTS, n, 7),
       skin: pick(SKINS, n, 5),
       hair: pick(HAIRS, n, 3),
+      hairStyle: pick(STYLES, n, 1),
       shoes: pick(SHOES, n, 3),
       longCoat: n % 3 === 0,
       band: true,
@@ -301,6 +302,7 @@ export const PEOPLE = {
       pants: pick(PANTS, n, 5),
       skin: pick(SKINS, n, 7),
       hair: pick(HAIRS, n, 2),
+      hairStyle: pick(STYLES, n, 3),
       shoes: pick(SHOES, n, 5),
       band: true,
     };

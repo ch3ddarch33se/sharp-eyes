@@ -39,9 +39,11 @@ export function createKeyRing(keys, { now = Date.now, rng = Math.random } = {}) 
 }
 
 // How long a key sits out after this answer; 0 when the key is not to blame (the request
-// itself was refused, or the provider is in trouble), so another key would not help.
-export function restAfter(status, code, { keyBusyMs, keyRefusedMs }) {
+// itself was refused), so another key would not help. A provider in trouble (5xx) may be
+// trouble for this key only, so it sits out briefly and the next one is tried.
+export function restAfter(status, code, { keyBusyMs, keyRefusedMs, keyDownMs }) {
   if (status === 429) return keyBusyMs;
   if ([401, 402, 403, 404].includes(status) || code === 'Arrearage') return keyRefusedMs;
+  if (status >= 500) return keyDownMs;
   return 0;
 }

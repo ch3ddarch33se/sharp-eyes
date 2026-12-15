@@ -128,3 +128,35 @@ test('canon rules hold in every hand-written line', () => {
     }
   }
 });
+
+test('the citizen on the street: places, directions and the subject changed', () => {
+  const c = CHARACTERS.citizen;
+  assert.equal(c.id, 'citizen');
+  assert.equal(c.greeting.length, 4);
+  assert.equal(c.generic.length, 6);
+  assert.equal(c.goodbye.length, 4);
+  const ids = c.groups.map((g) => g.id);
+  for (const need of ['walk', 'score', 'hallway', 'cameras', 'taxes', 'wellness', 'okafor', 'statue', 'lost', 'tiles', 'kiosk', 'observers', 'smalltalk', 'who', 'help']) {
+    assert.ok(ids.includes(need), `citizen has no "${need}" group`);
+  }
+  for (const g of c.groups) assert.ok(g.lines.length >= 3 && g.lines.length <= 5, `citizen/${g.id}`);
+  for (const place of ['nervous', 'proud', 'cheerful']) {
+    const p = c.places[place];
+    assert.equal(p.greeting.length, 3, `${place} greeting`);
+    assert.equal(p.generic.length, 4, `${place} generic`);
+    assert.ok(p.groups.length >= 1 && p.groups.length <= 2, `${place} groups`);
+  }
+  // Back from the Centre, they never say where they have been.
+  for (const { text } of allLines({ ...c.places.cheerful, groups: c.places.cheerful.groups })) {
+    assert.ok(!/\b(I was|I went|I've been|I have been|they took)\b/i.test(text), `cheerful says too much: ${text}`);
+  }
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  assert.equal(d.match('citizen', 'where is the school'), 'help');
+  assert.equal(d.match('citizen', 'how do i get to the station'), 'help');
+  assert.equal(d.match('citizen', 'nice weather today'), 'smalltalk');
+  assert.equal(d.match('citizen', 'are you an observer'), 'observers');
+  assert.equal(d.match('citizen', 'what happened to people who went missing'), 'lost');
+  assert.equal(d.match('citizen', 'where were you', { place: 'cheerful' }), 'wellness');
+  // Asked about Mr. Okafor, they change the subject: no line says what became of him.
+  for (const line of d.linesOn('citizen', 'mr okafor')) assert.ok(!/wellness|centre|taken|gone/i.test(line), line);
+});

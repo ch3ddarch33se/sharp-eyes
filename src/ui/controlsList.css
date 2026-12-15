@@ -1,0 +1,136 @@
+/* Controls screen (title and pause menu): rows of name, key button and Reset, in the
+   title sheet's greys. Clashing keys turn red, as in Minecraft. Sizes in em for --ui-scale. */
+.cl {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The list scrolls on small windows; the Reset all button stays in view. */
+.cl-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 0.6em;
+}
+
+.cl-group {
+  margin: 0.9em 0 0.35em;
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #9aa3a8;
+}
+
+.cl-group:first-child {
+  margin-top: 0;
+}
+
+.cl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10em 4.6em;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.22em 0;
+}
+
+.cl-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cl-label {
+  font-size: 0.9em;
+  color: #d5d8da;
+}
+
+.cl-also {
+  font-size: 0.72em;
+  color: #ff8d84;
+}
+
+.cl-also:empty {
+  display: none;
+}
+
+.cl-key,
+.cl-reset {
+  padding: 0.4em 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 0.2em;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6e8e9;
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.cl-key {
+  width: 100%;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cl-key:hover:not(:disabled),
+.cl-reset:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.cl-key.cl-unset {
+  color: #8f989d;
+  font-weight: 400;
+}
+
+.cl-conflict .cl-key {
+  border-color: rgba(224, 55, 44, 0.8);
+  color: #ff8d84;
+}
+
+.cl-key.cl-waiting {
+  border-color: var(--sign);
+  background: rgba(242, 195, 24, 0.12);
+  color: var(--sign);
+}
+
+.cl-key:disabled,
+.cl-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cl-fixed {
+  margin-top: 0.7em;
+  padding-top: 0.6em;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.cl-key:focus-visible,
+.cl-reset:focus-visible {
+  outline: 0.12em solid var(--sign);
+  outline-offset: 0.18em;
+}
+
+.cl-actions {
+  display: flex;
+  gap: 0.5em;
+  margin-top: 0.9em;
+}
+
+.ts-opt:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* For screen readers only. */
+.cl-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

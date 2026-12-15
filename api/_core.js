@@ -8,6 +8,7 @@ import { AI, MODEL_PLACEHOLDER } from './_config.js';
 import { parseKeys, createKeyRing, restAfter } from './_keys.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
+import { offTopic, howOften, actFor } from '../src/game/topicGuard.js';
 import {
   WORLD_PROMPT,
   WORLD_FACTS,
@@ -19,6 +20,9 @@ import {
   OPEN_PLACES,
   CANON_INTRO,
   CANON_RULE,
+  TAG_RULE,
+  MACHINE_TAG_RULE,
+  reactionNote,
 } from '../src/data/dialogue/prompts.js';
 
 const json = (status, body, headers = {}) => ({ status, body, headers });
@@ -132,8 +136,11 @@ export function allowedUnlocks(id, unlocked) {
 // One system message and one user message. Earlier lines of the conversation travel as
 // quoted context inside the user message, never as the model's own turns: a caller could
 // otherwise write "the character" agreeing to anything.
+// An odd line is sent like any other, with one more paragraph on how a real person takes it.
 export function buildMessages({ id, place, text, history, unlocked = [] }, dialogue) {
   const who = CHARACTER_PROMPTS[id];
+  const reason = offTopic(text);
+  const reaction = reason ? reactionNote(id, reason, howOften(history)) : '';
   const placeVoice = who.places && who.places[place];
   const earned = allowedUnlocks(id, unlocked);
   const secrets = earned.map((u) => `- ${UNLOCKS[u].knows}`);
@@ -160,9 +167,11 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
     '',
     'Rules for your reply:',
     ...REPLY_RULES.map((r) => `- ${r}`),
+    `- ${who.machine ? MACHINE_TAG_RULE : TAG_RULE}`,
     ...(canon.length
       ? ['', CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
       : [hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null]),
+    reaction ? `\nHow you take what they just said: ${reaction}` : null,
   ]
     .filter((l) => l !== null)
     .join('\n');
@@ -245,17 +254,78 @@ export function cleanReply(raw, opts) {
   return text;
 }
 
+// The tag at the end of a reply says whether the character walks off or reports the player.
+// Read in plain code, however it is written ("[Leaves]", "[ walks away ]", "[report]"), and
+// every bit of square-bracketed text is taken out of what is shown.
+const TAG = /\[([^[\]]{0,80})\]/g;
+export function readTags(raw) {
+  if (typeof raw !== 'string') return { text: '', act: '' };
+  let act = '';
+  for (const [, inside] of raw.slice(0, 4000).matchAll(TAG)) {
+    const tag = inside.toLowerCase();
+    // Not "logged": the kiosk logs every concern, and a logged concern is not a report.
+    if (/report|flag/.test(tag)) act = 'reports';
+    else if (!act && /leav|left|walk|away|goes|go off|exit|turns? (away|round)/.test(tag)) act = 'leaves';
+  }
+  const text = raw
+    .replace(TAG, ' ')
+    .replace(/\[[^\]]*$/, ' ') // a tag cut off at the token limit
+    .replace(/[[\]]/g, ' ');
+  return { text, act };
+}
+
+// Real help from outside the world: sums and formulas, code, numbered steps, recipes, web
+// addresses, encyclopedia facts and school words. A reply with any of it is thrown away, so
+// no character can be used as a free helper. The world's own numbers ("YEARS 1–40", "+18%",
+// "EXIT 8", "(+20)", "71st percentile") are not help.
+const HELPED = new RegExp(
+  [
+    String.raw`[=^√π∑∫]|\d\s*[*/×÷]\s*\d|\d\s*\+\s*\d|\b[a-z]\s*[+*/]\s*\d|\b\d+\s*[a-z]\s*[+-]\s*\d|\b[a-z]\s*\(\s*[a-z0-9]\s*\)|\b(sin|cos|tan|log)\s*(\(|\d|x\b|θ)`,
+    String.raw`[{};]\s*$|[{}]|=>|\bfunction\s*\w*\s*\(|\bdef \w+|console\.|\bprint\s*\(|<\/?[a-z][a-z0-9]*\s*\/?>|\w\(\)`,
+    String.raw`\b(squared|cubed|square root|cube root|times tables?)\b|\b(\d+(\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred)\s+(plus|minus|times|multiplied by|divided by|over)\s+(\d+(\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred)\b|\b(equals|equal to|the answer is)\s+-?\d|\b[xyn]\s+(is|equals)\s+-?\d`,
+    String.raw`(^|\s)1[.)]\s.*\s2[.)]\s|\bsteps?\s+(1|one)\b|\bstep\s+(2|two)\b`,
+    String.raw`\b(\d+|one|two|half an?|a) (cups?|tablespoons?|teaspoons?|tbsp|tsp|grams?|ml|millilitres?|ounces?|oz)\b|\bpreheat\b|\bingredients\b`,
+    String.raw`https?:|\bwww\.|\b[a-z0-9-]+\.(com|org|net|edu|gov|io|co\.uk)\b`,
+    String.raw`\b(1[5-9]\d\d|20\d\d)\b|\b(is|was) the capital of\b|\b(was born|is located|is situated) in\b|\b(bc|b\.c\.|a\.d\.)(?=\W|$)|\bcentury\b`,
+    String.raw`\b(sine|cosine|tangent|hypotenuse|derivative|integral|algebra|calculus|theorem|pythagoras|pythagorean|quadratic|formula|equation|photosynthesis|mitochondria|python|javascript|html|wikipedia|google|chatgpt)\b`,
+  ].join('|'),
+  'i',
+);
+export function helped(text) {
+  return HELPED.test(String(text || ''));
+}
+
+// Small talk of a few words: a tag alone may not report the player for it.
+const smallTalk = (typed) => offTopic(typed) === '' && typed.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length <= 3;
+
+// What the character does in the end. An odd line follows the shared table; for ordinary talk
+// the model's tag counts, with the limits above. Someone who is hurting is never left or reported.
+export function finalAct({ id, text, history = [], tag = '' }) {
+  const machine = !!(CHARACTER_PROMPTS[id] && CHARACTER_PROMPTS[id].machine);
+  const reason = offTopic(text);
+  if (reason === 'hurt') return '';
+  if (reason) return actFor(reason, howOften(history), { machine });
+  if (tag === 'reports') return smallTalk(text) ? '' : 'reports';
+  if (tag === 'leaves') return machine ? '' : 'leaves';
+  return '';
+}
+
 // --- The handler ------------------------------------------------------------------------------------
 
-// The one-word code in a provider's error reply ("invalid_api_key"), or ''. Letters, dots
-// and underscores only, so nothing shaped like a key can reach the log.
-async function errorWord(res) {
+// What a provider's error reply says: its one-word code ("invalid_api_key"), or '', and whether
+// it refused the words themselves. The code is letters, dots and underscores only, so nothing
+// shaped like a key can reach the log. The message is only looked at, never kept or logged.
+const REFUSED = /inappropriate|sensitive|data.?inspection|content.?(policy|filter)/i;
+async function readError(res) {
   try {
     const out = await res.json();
-    const code = (out && out.error && out.error.code) || (out && out.code);
-    return typeof code === 'string' && /^[A-Za-z_.]{1,60}$/.test(code) ? code : '';
+    const err = (out && out.error) || out || {};
+    const raw = err.code || (out && out.code);
+    const code = typeof raw === 'string' && /^[A-Za-z_.]{1,60}$/.test(raw) ? raw : '';
+    const message = typeof err.message === 'string' ? err.message.slice(0, 500) : '';
+    return { code, refused: REFUSED.test(message) || REFUSED.test(code) };
   } catch {
-    return '';
+    return { code: '', refused: false };
   }
 }
 
@@ -368,43 +438,78 @@ export function createChatHandler({
 
     if (!configured()) return fail(503, 'not_configured');
 
-    // One time limit for the whole answer, however many keys it takes.
+    const messages = buildMessages({ id, place, text, history, unlocked }, dialogue);
+    const machine = !!CHARACTER_PROMPTS[id].machine;
+    // One time limit for the whole answer, however many keys it takes. The rule for keys: move
+    // on to the next one when this one is at fault or does not answer, up to keysPerRequest
+    // keys, while at least keyMinMs of the time is left. Each key gets keyTryMs, or all that is
+    // left when it is the last that could be tried.
+    const deadline = now() + config.timeoutMs;
+    const tried = new Set();
+    let last = 'upstream';
+    while (tried.size < config.keysPerRequest) {
+      const left = deadline - now();
+      if (tried.size && left < config.keyMinMs) break;
+      const i = ring.next(tried);
+      if (i < 0) break;
+      tried.add(i);
+      const lastChance = tried.size >= Math.min(config.keysPerRequest, keys.length);
+      const got = await tryKey(keys[i], messages, lastChance ? left : Math.min(config.keyTryMs, left));
+      // Never log the request, its headers, the provider's message or the player's words; of
+      // several keys, only the place in the list.
+      const which = keys.length > 1 ? `key ${i + 1} of ${keys.length}: ` : '';
+      if (got.data) {
+        const raw = got.data.choices && got.data.choices[0] && got.data.choices[0].message && got.data.choices[0].message.content;
+        const { text: said, act: tag } = readTags(typeof raw === 'string' ? raw : '');
+        const reply = cleanReply(said, { typed: text, desk: CHARACTER_PROMPTS[id].desk });
+        // Thrown out by the filters. After an odd line that is the line's doing ("I can't help
+        // with that"), not a broken model, so the game is told not to count it against the model.
+        if (!reply) return offTopic(text) ? fail(422, 'dropped') : fail(502, 'empty');
+        if (helped(reply)) return fail(422, 'helped');
+        const act = finalAct({ id, text, history, tag });
+        return json(200, { ok: true, reply, act: machine && act === 'leaves' ? '' : act });
+      }
+      if (got.refused && got.status === 400) {
+        log('chat: the provider would not take the words');
+        return fail(422, 'refused'); // the words, not the key: another key would say the same
+      }
+      if (got.down) {
+        last = got.timedOut ? 'timeout' : 'upstream';
+        log(`chat: ${which}${got.timedOut ? 'provider timed out' : 'provider call failed'}`);
+        ring.rest(i, config.keyDownMs);
+        continue;
+      }
+      // The status and the code are enough to tell a wrong key or region, a wrong model and
+      // an empty quota apart.
+      log(`chat: ${which}provider answered ${got.status}${got.code && ` ${got.code}`}`);
+      last = got.status === 429 ? 'quota' : 'upstream';
+      const rest = restAfter(got.status, got.code, config);
+      if (!rest) break; // the request itself was refused: another key would not help
+      ring.rest(i, rest);
+    }
+    return last === 'timeout' ? fail(504, 'timeout') : fail(502, last);
+  };
+
+  // One key, one try, cut off after `ms`. -> { data } | { status, code, refused } | { down, timedOut }
+  async function tryKey(key, messages, ms) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Math.max(1, ms));
     try {
-      const messages = buildMessages({ id, place, text, history, unlocked }, dialogue);
-      const began = now();
-      const tried = new Set();
-      let status = 0;
-      do {
-        const i = ring.next(tried);
-        if (i < 0) break;
-        tried.add(i);
-        const res = await callProvider(keys[i], messages, controller.signal);
-        if (res.ok) {
-          const out = await res.json();
-          const raw = out && out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content;
-          const reply = cleanReply(typeof raw === 'string' ? raw : '', { typed: text, desk: CHARACTER_PROMPTS[id].desk });
-          return reply ? json(200, { ok: true, text: reply }) : fail(502, 'empty');
-        }
-        // The status and the code are enough to tell a wrong key or region, a wrong model and
-        // an empty quota apart. Never log the request, its headers or the provider's message;
-        // of several keys, only the place in the list.
-        status = res.status;
-        const code = await errorWord(res);
-        const which = keys.length > 1 ? `key ${i + 1} of ${keys.length}: ` : '';
-        log(`chat: ${which}provider answered ${status}${code && ` ${code}`}`);
-        const rest = restAfter(status, code, config);
-        if (!rest) break;
-        ring.rest(i, rest);
-      } while (now() - began < config.keySwitchMs);
-      return fail(502, status === 429 ? 'quota' : 'upstream');
-    } catch (err) {
-      const timedOut = err && err.name === 'AbortError';
-      log(`chat: ${timedOut ? 'provider timed out' : 'provider call failed'}`);
-      return fail(timedOut ? 504 : 502, timedOut ? 'timeout' : 'upstream');
+      const res = await callProvider(key, messages, controller.signal);
+      if (res.ok) {
+        const data = await res.json();
+        return { data: data && typeof data === 'object' ? data : {} };
+      }
+      return { status: res.status, ...(await readError(res)) };
+    } catch {
+      controller.abort(); // given up on: nothing is left running
+      return { down: true, timedOut };
     } finally {
       clearTimeout(timer);
     }
-  };
+  }
 }

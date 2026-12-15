@@ -1,13 +1,15 @@
+import './helpers/fakeCanvas.js'; // first: building the corridor draws canvas textures
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CORRIDOR, shellWalls } from '../src/scenes/props/corridor.js';
+import * as THREE from 'three';
+import { CORRIDOR, shellWalls, buildCorridor } from '../src/scenes/props/corridor.js';
 import { createChain } from '../src/game/chain.js';
 
 // The corridor that is drawn (src/scenes/props/corridor.js) and the corridor the game walks
 // and looks through (src/game/chain.js) are written separately. These tests tie them
 // together, and check that nothing that changes between laps can be seen changing.
 
-const { L, W, D, SIGN_S, SIGN_HALF, WALL_MARGIN, EXIT_DOOR, FALSE_EXIT } = CORRIDOR;
+const { L, W, D, SIGN_S, SIGN_HALF, WALL_MARGIN, STAIRS, FALSE_EXIT } = CORRIDOR;
 const chain = createChain({ L, W, D });
 const rects = chain.floor(-2, 2);
 const onFloor = (x, w) => rects.some((r) => chain.inside(r, x, w));
@@ -132,22 +134,40 @@ test('no EXIT sign can be seen from either line', () => {
   }
 });
 
-// Guards: the way out (its doorway, wall and the light it throws back) being placed so
-// shallow that it can be seen appearing from the line of the passage the player comes in
-// by, or so deep or wide that it does not fit in the main corridor.
-test('the way out cannot be seen appearing from the end the player comes in by', () => {
-  const { s, spill, deep, half } = EXIT_DOOR;
-  assert.ok(s - spill >= chain.seenDepth(WALL_MARGIN) + 0.3, `its light starts ${s - spill} m in`);
-  assert.ok(s + deep < L, 'the daylight behind it is still inside the main corridor');
-  assert.ok(half < W / 2, 'the doorway is narrower than the corridor');
+// Guards: the stair wall (on the lap after the right answer at EXIT 8) so shallow that it
+// can be seen appearing from the line of the passage the player comes in by, or so deep
+// that the stairwell behind it does not fit.
+test('the stairs cannot be seen appearing from the end the player comes in by', () => {
+  assert.equal(CORRIDOR.EXIT_DOOR, undefined, 'the old end wall with a doorway is gone');
+  assert.ok(STAIRS.s - 0.05 >= chain.seenDepth(WALL_MARGIN) + 0.3, `the wall (and the sign on it) is ${STAIRS.s} m in`);
+  assert.ok(STAIRS.half < W / 2, 'the opening is narrower than the corridor');
   const eyes = lineEyes(-1);
   for (const x of along(-W / 2 + 0.05, W / 2 - 0.05, 0.05)) {
-    for (const w of along(s - spill, s, 0.05)) {
-      for (const eye of eyes) {
-        assert.equal(chain.sees(eye, { x, w }), false, `(${x.toFixed(2)}, ${w.toFixed(2)}) seen from (${eye.x.toFixed(2)}, ${eye.w.toFixed(2)})`);
-      }
+    for (const eye of eyes) {
+      const p = { x, w: STAIRS.s - 0.05 };
+      assert.equal(chain.sees(eye, p), false, `(${x.toFixed(2)}, ${p.w}) seen from (${eye.x.toFixed(2)}, ${eye.w.toFixed(2)})`);
     }
   }
+});
+
+// Guards: a piece of the corridor that the cut does not reach (its ceiling or a light
+// showing inside the stairwell), or a cut that is never taken away.
+test('everything in the corridor can be cut away beyond one plane, and normally nothing is', () => {
+  const corridor = buildCorridor();
+  const mats = new Set();
+  corridor.group.traverse((o) => {
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m));
+  });
+  assert.ok(mats.size > 10);
+  for (const m of mats) assert.ok(m.clippingPlanes && m.clippingPlanes[0] === corridor.cut, `${m.type} is not cut`);
+  const kept = (w) => corridor.cut.distanceToPoint(new THREE.Vector3(0, 1, -w)) >= 0;
+  for (const w of [-60, 0, 12, 60]) assert.ok(kept(w), 'no cut: everything kept');
+  corridor.cutAt(3.1, 1); // a lap walked north: the far side is north of the wall
+  assert.ok(kept(3.0) && kept(-20) && !kept(3.2) && !kept(40));
+  corridor.cutAt(L - 3.1, -1); // walked south
+  assert.ok(kept(L - 3.0) && kept(L + 20) && !kept(L - 3.2) && !kept(0));
+  corridor.cutAt(null);
+  assert.ok(kept(40) && kept(-40));
 });
 
 // Guards: the false exit (its opening and the light spilling round it) being close enough

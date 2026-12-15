@@ -9,6 +9,11 @@
 //     refusal gives the hand-written line. Two failed or slow replies in a row, or four
 //     failures in all, switch the model off for the session.
 //   - "Too many requests" is not a failure: the model is skipped until the wait is over.
+//   - A reply the server threw away for its content (422: it gave real outside help, or the
+//     provider would not take the words) is not a failure either: the hand-written line is
+//     used, and the model stays on.
+//   - Odd lines (homework, insults...) are sent like any other: the character reacts to them.
+//     The answer says whether the person walks off ('leaves') or reports the player ('reports').
 
 const PROBE_TIMEOUT_MS = 4000; // never blocks the player
 const PROBE_RETRY_MS = 15000;
@@ -114,7 +119,7 @@ export function createAiClient({
       retries = 0;
       pausedUntil = 0;
     },
-    // -> { text } from the model, or null: use the hand-written line. Never throws.
+    // -> { text, act } from the model, or null: use the hand-written line. Never throws.
     async respond({ id, place = '', text, history = [], unlocked = [] }) {
       // Asked in the background; this reply does not wait for the answer.
       if (status !== 'on') probe();
@@ -134,11 +139,14 @@ export function createAiClient({
       );
       if (mine !== epoch) return null;
       const d = got && got.res ? got.data : null;
-      if (d && got.res.ok && d.ok === true && typeof d.text === 'string' && d.text.trim()) {
+      const said = d && typeof d.reply === 'string' ? d.reply : d && typeof d.text === 'string' ? d.text : '';
+      if (d && got.res.ok && d.ok === true && said.trim()) {
         streak = now() - started > SLOW_MS ? streak + 1 : 0;
         if (streak >= 2) switchOff(); // working, but too slow to keep a showcase moving
-        return { text: d.text.trim() };
+        return { text: said.trim(), act: d.act === 'leaves' || d.act === 'reports' ? d.act : '' };
       }
+      // Thrown away for what it said, not because anything is broken.
+      if (got && got.res && got.res.status === 422) return null;
       // Our own limiter said wait: skip the model for a while; it is not broken.
       if (got && got.res && got.res.status === 429 && d && (d.reason === 'rate' || d.reason === 'busy')) {
         const wait = Number(got.res.headers && got.res.headers.get && got.res.headers.get('retry-after')) || 60;

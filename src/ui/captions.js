@@ -18,13 +18,14 @@ const MIN_SHOWN = 0.35; // a line cannot be skipped faster than this
 
 const readTime = (text) => Math.max(2.0, READ_BASE + text.length * READ_PER_CHAR);
 
-export function createCaptions(root) {
+export function createCaptions(root, { keyLabel = () => 'E' } = {}) {
   const box = document.createElement('div');
   box.className = 'cap';
-  box.innerHTML = '<div class="cap-speaker"></div><div class="cap-text"></div><div class="cap-next">E ▸</div>';
+  box.innerHTML = '<div class="cap-speaker"></div><div class="cap-text"></div><div class="cap-next"></div>';
   root.append(box);
   const speakerEl = box.querySelector('.cap-speaker');
   const textEl = box.querySelector('.cap-text');
+  const nextEl = box.querySelector('.cap-next');
 
   const queue = []; // { line, blocking, done }
   let current = null;
@@ -40,6 +41,7 @@ export function createCaptions(root) {
     box.className = `cap show ${kind}${item.blocking ? ' blocking' : ''}`;
     speakerEl.textContent = kind === 'dialogue' ? speaker.toUpperCase() : '';
     textEl.textContent = text;
+    nextEl.textContent = `${keyLabel('use')} ▸`;
     for (const fn of lineListeners) fn(item.line);
   }
 

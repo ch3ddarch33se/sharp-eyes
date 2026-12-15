@@ -55,10 +55,13 @@ export const CORRIDOR = {
   SIGN_HALF: 0.65, // half the width of the EXIT sign's board
   WALL_MARGIN: 0.36, // how close to a wall the middle of a person can come
   ARM: 1, // metres into the main corridor before a lap can be decided (src/game/loopSpace.js)
-  // The way out, on the loop that has it: a wall across the main corridor with an open
-  // doorway, `s` metres along the loop. Its light reaches `spill` metres back toward the
-  // walker, and the daylight behind it is `deep` metres beyond the wall.
-  EXIT_DOOR: { s: 22, half: 0.62, spill: 1.6, deep: 1.2 },
+  // The way out, after the right answer at EXIT 8 (as in The Exit 8): just round the corner
+  // the main corridor is closed by a wall, `s` metres along the lap, with an opening `half`
+  // each side of the middle and `open` metres high, and beyond it a flight of `steps` steps
+  // up (`rise` and `run` each) between a bottom landing `landing` deep and a top landing
+  // `top` deep, ending in daylight. The wall must be deeper than can be seen from a line
+  // (chain.seenDepth + 0.3). Built by src/scenes/props/stairs.js.
+  STAIRS: { s: 3.1, half: 1.1, open: 2.4, steps: 15, rise: 0.17, run: 0.3, landing: 0.6, top: 2.2 },
   // What hangs on the left wall of each module, start to end: D door, P poster.
   // The right wall is the same list read backwards, which is what makes the corridor
   // look the same in both directions.
@@ -123,6 +126,7 @@ export function corridorLayout(dir = 1) {
 }
 
 const basic = (opts) => new THREE.MeshBasicMaterial(opts);
+const NO_CUT = 1e5; // a cut this far off cuts nothing
 
 // A flat four-cornered piece. `corners` are [x, y, s] in cell-local terms, given
 // anticlockwise as seen from the side that shows (bottom left, bottom right, top right,
@@ -536,6 +540,14 @@ export function buildCorridor() {
 
   // Shadows from the people fall on this invisible sheet just above the tiles. The scene
   // moves it to follow the player.
+  // Everything in the corridor can be cut away beyond one plane across the main corridor:
+  // on the lap with the stairs, all of it past the stair wall, so that neither its ceiling
+  // nor anything further on shows inside the stairwell. The plane is always there (so no
+  // shader changes when it is used) and normally lies far off, where it cuts nothing. It
+  // needs renderer.localClippingEnabled, which the scene turns on.
+  const cut = new THREE.Plane(new THREE.Vector3(0, 0, 1), NO_CUT);
+  const cutPlanes = [cut];
+
   const shadowSheet = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2),
     new THREE.ShadowMaterial({ opacity: 0.22 }),
@@ -546,6 +558,11 @@ export function buildCorridor() {
 
   const tileColor = new THREE.Color(CORRIDOR.TILE_BASELINE);
 
+  group.traverse((o) => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.clippingPlanes = cutPlanes;
+  });
+
   return {
     group,
     doors,
@@ -554,6 +571,23 @@ export function buildCorridor() {
     cameras,
     floorMat,
     shadowSheet,
+    // The textures, so the stairwell can be tiled like the corridor.
+    maps: { wall: wallTex, floor: floorTex, ceiling: ceilTex },
+    // Cut away everything farther than world w = `w`, seen from a player for whom w grows
+    // that way when `dir` is 1 (or shrinks, when -1). `dir` 0 takes the cut away.
+    cutAt(w, dir = 0) {
+      if (!dir || !Number.isFinite(w)) {
+        cut.normal.set(0, 0, 1);
+        cut.constant = NO_CUT;
+        return;
+      }
+      // Kept where dir * (w' - w) <= 0, that is dir * z + dir * w >= 0 (z = -w').
+      cut.normal.set(0, 0, dir > 0 ? 1 : -1);
+      cut.constant = (dir > 0 ? 1 : -1) * w;
+    },
+    get cut() {
+      return cut;
+    },
     get falseExitOpen() {
       return falseExitDir !== 0;
     },

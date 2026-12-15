@@ -23,7 +23,7 @@ function throwingStorage() {
 
 test('defaults', () => {
   const s = createSettings(fakeStorage());
-  assert.deepEqual(s.all(), { muted: false, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false });
+  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.deepEqual(TEXT_SCALE, { normal: 1, large: 1.2, xlarge: 1.45 });
 });
 
@@ -41,9 +41,9 @@ test('set/get round trip through storage', () => {
   assert.equal(a.set('textSize', 'xlarge'), true);
   assert.equal(a.set('graphics', 'low'), true);
   assert.equal(a.set('graphics', 'low'), false, 'same value is not a change');
-  assert.deepEqual(JSON.parse(store.data.get(KEY)), { muted: true, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false });
+  assert.deepEqual(JSON.parse(store.data.get(KEY)), { muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   const b = createSettings(store);
-  assert.deepEqual(b.all(), { muted: true, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false });
+  assert.deepEqual(b.all(), { muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('invalid values and unknown keys are rejected', () => {
@@ -52,26 +52,28 @@ test('invalid values and unknown keys are rejected', () => {
   assert.equal(s.set('textSize', 'huge'), false);
   assert.equal(s.set('graphics', 2), false);
   assert.equal(s.set('volume', 5), false);
-  assert.equal(s.get('volume'), undefined);
-  assert.deepEqual(s.all(), { muted: false, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false });
+  assert.equal(s.get('volume'), 1);
+  assert.equal(s.set('loudness', 1), false);
+  assert.equal(s.get('loudness'), undefined);
+  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('invalid stored values are ignored on load', () => {
   const store = fakeStorage({ [KEY]: JSON.stringify({ muted: 1, textSize: 'large', graphics: 'ultra', extra: 1 }) });
   const s = createSettings(store);
-  assert.deepEqual(s.all(), { muted: false, textSize: 'large', graphics: 'auto', sensitivity: 1, invertY: false });
+  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'large', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('corrupt JSON falls back to defaults', () => {
   for (const raw of ['{not json', 'null', '42', '"text"']) {
     const s = createSettings(fakeStorage({ [KEY]: raw }));
-    assert.deepEqual(s.all(), { muted: false, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false });
+    assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   }
 });
 
 test('storage that always throws still works in memory', () => {
   const s = createSettings(throwingStorage());
-  assert.deepEqual(s.all(), { muted: false, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false });
+  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.equal(s.set('muted', true), true);
   assert.equal(s.get('muted'), true);
   assert.doesNotThrow(() => s.reset());
@@ -86,7 +88,7 @@ test('reset restores defaults, clears storage and notifies', () => {
   const seen = [];
   s.onChange((k, v) => seen.push([k, v]));
   s.reset();
-  assert.deepEqual(s.all(), { muted: false, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false });
+  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.equal(store.data.has(KEY), false);
   assert.deepEqual(seen, [
     ['muted', false],
@@ -139,4 +141,68 @@ test('mouse sensitivity is a number within its range; invert-Y is on or off', ()
   again.reset();
   assert.equal(again.get('sensitivity'), 1);
   assert.equal(again.get('invertY'), false);
+});
+
+test('full screen is on by default and stays a true/false value', () => {
+  const storage = fakeStorage();
+  const s = createSettings(storage);
+  assert.equal(s.get('fullscreen'), true);
+  assert.equal(s.set('fullscreen', 'off'), false);
+  assert.equal(s.set('fullscreen', 0), false);
+  assert.equal(s.set('fullscreen', false), true);
+  assert.equal(createSettings(storage).get('fullscreen'), false);
+  const bad = createSettings(fakeStorage({ [KEY]: JSON.stringify({ fullscreen: 'yes' }) }));
+  assert.equal(bad.get('fullscreen'), true);
+});
+
+test('bindings: a plain object of changed controls, copied in and out', () => {
+  const storage = fakeStorage();
+  const s = createSettings(storage);
+  assert.deepEqual(s.get('bindings'), {});
+  const mine = { forward: 'KeyI' };
+  assert.equal(s.set('bindings', mine), true);
+  mine.forward = 'KeyK';
+  assert.deepEqual(s.get('bindings'), { forward: 'KeyI' }, 'later changes to the passed object do not leak in');
+  s.get('bindings').forward = 'KeyL';
+  s.all().bindings.forward = 'KeyL';
+  assert.deepEqual(s.get('bindings'), { forward: 'KeyI' }, 'returned objects are copies');
+  assert.equal(s.set('bindings', { forward: 'KeyI' }), false, 'same content is not a change');
+  assert.deepEqual(JSON.parse(storage.data.get(KEY)).bindings, { forward: 'KeyI' });
+  assert.deepEqual(createSettings(storage).get('bindings'), { forward: 'KeyI' });
+});
+
+test('bindings: bad values are refused or cleaned', () => {
+  const s = createSettings(fakeStorage());
+  for (const bad of [null, 'KeyW', 5, ['KeyW'], true]) assert.equal(s.set('bindings', bad), false);
+  // Unknown actions, Esc, bad codes and defaults are dropped; what is left counts.
+  assert.equal(s.set('bindings', { nope: 'KeyQ', forward: 'Escape', back: 7, left: 'KeyA' }), false);
+  assert.deepEqual(s.get('bindings'), {});
+  assert.equal(s.set('bindings', { nope: 'KeyQ', jump: 'KeyJ', crouch: '' }), true);
+  assert.deepEqual(s.get('bindings'), { jump: 'KeyJ', crouch: '' });
+  assert.equal(s.set('bindings', {}), true);
+  assert.deepEqual(s.get('bindings'), {});
+});
+
+test('bindings: corrupt stored values are cleaned on load', () => {
+  const raw = JSON.stringify({ bindings: { forward: 'KeyI', jump: 'Escape', use: 'Mouse9', zzz: 'KeyQ', map: { a: 1 } } });
+  assert.deepEqual(createSettings(fakeStorage({ [KEY]: raw })).get('bindings'), { forward: 'KeyI' });
+  for (const value of [null, 'x', [1, 2], 4]) {
+    const s = createSettings(fakeStorage({ [KEY]: JSON.stringify({ bindings: value, muted: true }) }));
+    assert.deepEqual(s.get('bindings'), {});
+    assert.equal(s.get('muted'), true, 'one bad value does not spoil the rest');
+  }
+});
+
+test('bindings: listeners get a copy; reset notifies only when they had changed', () => {
+  const s = createSettings(fakeStorage());
+  const seen = [];
+  s.onChange((k, v) => seen.push([k, v]));
+  s.set('bindings', { run: 'ControlLeft' });
+  seen[0][1].run = 'KeyZ';
+  assert.deepEqual(s.get('bindings'), { run: 'ControlLeft' });
+  s.reset();
+  assert.deepEqual(seen.map(([k]) => k), ['bindings', 'bindings']);
+  assert.deepEqual(seen[1][1], {});
+  s.reset();
+  assert.equal(seen.length, 2);
 });

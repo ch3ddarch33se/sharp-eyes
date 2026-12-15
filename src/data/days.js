@@ -44,7 +44,7 @@ export const BAND_LINES = {
   hesitation: SCREEN_TEXT.hesitation, // HESITATION NOTED
   late: 'LATE', // NEW
   title: 'CIVIC BAND', // NEW: the name printed on the wristband
-  ding: 'DING', // the sound the band makes on every answer, written out (the brief's "ding")
+  ding: 'DING', // the sound the band makes on a right answer, written out (the brief's "ding")
 };
 
 // The bill on the fridge at home. {number} and {percent} are filled in.
@@ -63,6 +63,87 @@ export const FAMILY_NOTES = [
 ];
 export const NOTE_RULES = { highPercent: 12, lowPercent: 3 };
 
+// What each day's hallway can draw (ids from src/data/anomalies.js).
+// Big, plain differences: nothing a player could miss by a few pixels.
+const BIG_PLAIN = [
+  'bloodPool',
+  'penny',
+  'threeSigns',
+  'openDoor',
+  'blueDoor',
+  'tinyDoor',
+  'chair',
+  'balloon',
+  'teddy',
+  'suitcase',
+  'plant',
+  'clock',
+  'footprints',
+  'lookUp',
+  'giantPoster',
+  'hangingCamera',
+  'ceilingHole',
+  'darkStretch',
+  'child',
+  'frameTilt4',
+  'doorAjar',
+  'fingers',
+  'posterMissing',
+  'posterEyes',
+  'moreLights',
+  'redLights',
+  'floorPattern',
+  'wallPattern',
+  'bloodDrip',
+  'eyes',
+  'cameras',
+  'handprints',
+  'floorHole',
+  'facingWall',
+  'sidewaysDoor',
+  'caution',
+  'manyPosters',
+];
+// The man in the grey coat, not as he was in loop zero (src/scenes/walk.js shows these).
+const WALKER_ONES = ['manTall', 'manYellow', 'manStares', 'manRuns', 'manStops', 'manBackwards'];
+// The small, subtle ones: from day 3 on.
+const SMALL_OLD = ['hairFar', 'handle4', 'handle6', 'cameraDroop4', 'lightOut4', 'frameTilt5'];
+
+// The loops straight after loop zero, by day: one of the first list, then one of the
+// second. Day 1 opens with the most striking ones; later days take turns from FIRSTS.
+// Only things anomalyFx.js shows: no walker ones, which walk.js handles on its own.
+const DAY1_FIRST = [
+  ['bloodDrip', 'eyes', 'openDoor', 'facingWall', 'bloodPool', 'lookUp'],
+  ['floorHole', 'posterEyes', 'fingers', 'manyPosters', 'threeSigns', 'child'],
+];
+const FIRSTS = [
+  [
+    ['fingers', 'cameras', 'redLights', 'handprints'],
+    ['moreLights', 'sidewaysDoor', 'chair', 'teddy'],
+  ],
+  [
+    ['floorHole', 'posterEyes', 'wallPattern', 'threeSigns'],
+    ['caution', 'doorAjar', 'balloon', 'clock'],
+  ],
+  [
+    ['eyes', 'lookUp', 'floorPattern', 'bloodDrip'],
+    ['posterMissing', 'tinyDoor', 'footprints', 'hangingCamera'],
+  ],
+  [
+    ['facingWall', 'manyPosters', 'ceilingHole', 'openDoor'],
+    ['penny', 'darkStretch', 'giantPoster', 'suitcase'],
+  ],
+];
+
+// The tiles are repainted a shade redder every night (world bible, "Overnight changes").
+// Plain only when day 1 is set beside day 5.
+const TILE_FROM = [0xf5, 0xdf, 0xda];
+const TILE_TO = [0xf2, 0xc2, 0xbc];
+export function tileForDay(day) {
+  const k = Math.min(1, Math.max(0, (day - 1) / 10));
+  return `#${TILE_FROM.map((c, i) => Math.round(c + (TILE_TO[i] - c) * k).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export const DAYS = [
   {
     day: 1,
@@ -71,42 +152,48 @@ export const DAYS = [
       // Right answers in a row to reach the way out. The EXIT sign shows this count, one
       // per right answer, so this is also the number on the last sign.
       target: 8,
-      tile: '#f5dfda', // already faintly pink: the trial has been running for a while
-      // The loops straight after loop zero, in order, before the draw becomes random.
-      first: ['lightOut4'],
-      // Which anomalies can be drawn (ids from src/data/anomalies.js).
-      // Only the plainer ones on the first day; the loose handles come later.
-      pool: ['frameTilt4', 'frameTilt5', 'cameraDroop4', 'cameraDroop5', 'hairFar', 'lightOut4'],
-      anomalyChance: 0.55,
+      tile: tileForDay(1), // '#f5dfda', already faintly pink: the trial has been running for a while
+      // The loops straight after loop zero, in order, before the draw becomes random. An
+      // entry that is a list means one of those, picked at random.
+      first: DAY1_FIRST,
+      // Which anomalies can be drawn. The subtle ones (hair, loose handles, drooping
+      // cameras) come later.
+      pool: [...BIG_PLAIN, ...WALKER_ONES],
+      anomalyChance: 0.6,
       // Standing still fills the meter in this many seconds; walking empties it in this many.
       hesitation: { fillSeconds: 5, drainSeconds: 7, stareSpike: 0.6 },
-      // The walker: passes on every loop, eyes down.
-      walker: { speed: 1.25, stopChance: 0.12, stareSeconds: 0.9 },
+      // The walker: passes on every loop, eyes down. He never stops by himself: only the
+      // manStops anomaly stops him.
+      walker: { speed: 1.25, stareSeconds: 0.9 },
       // The hallway's offer. Only after this many wrong answers or hesitations, then more
       // likely with each one.
       falseExit: { afterResets: 2, afterHesitations: 3, base: 0.2, perReset: 0.12, perHesitation: 0.06, most: 0.6 },
     },
     // What the exit screen says about the trial that is running.
     trial: { line: SCREEN_TEXT.exitTrial, canReject: false },
-    outside: {
-      crosswalk: '#b0563f', // the crosswalks are red by the time you come out
-      tilesExchange: true, // Daniel and Theo are near the exit
-    },
-    // What is different in the city once this day's trial result is in. Ending cards list
-    // every change so far.
-    changes: ['The crosswalks outside the exit are red.'], // NEW (states what the player can see)
   },
 ];
 
-// The cards that end a day or the game. `changes` is filled in from the days above.
+// Any later day: the player can sleep and go on as long as they like. Same shape as
+// DAYS[0], so everything that reads a day keeps working.
+function laterDay(n) {
+  const one = DAYS[0];
+  return {
+    ...one,
+    day: n,
+    card: `DAY ${n}`, // the same card, with the day's number
+    walk: {
+      ...one.walk,
+      tile: tileForDay(n),
+      first: FIRSTS[(n - 2) % FIRSTS.length],
+      pool: [...BIG_PLAIN, ...WALKER_ONES, ...(n >= 3 ? SMALL_OLD : [])],
+      anomalyChance: Math.min(0.65, 0.6 + 0.01 * (n - 1)),
+    },
+  };
+}
+
+// The card for taking the hallway's own way out.
 export const CARDS = {
-  changesTitle: 'SINCE DAY 1', // NEW
-  noChanges: 'Nothing has changed. Not that anyone would notice.', // NEW
-  dayComplete: {
-    title: 'DAY {day} COMPLETE', // the brief: "Day 1 complete."
-    lines: ['The hallway will be different tomorrow.'], // the brief
-    bill: 'Household contribution: {percent}%', // NEW (the figure from the bill)
-  },
   walker: {
     title: 'WALKER', // the world bible's word for them
     lines: [
@@ -114,25 +201,13 @@ export const CARDS = {
       'You keep your eyes down. You pass through every loop.', // NEW, from the world bible's description of walkers
     ],
   },
-  // Shown on Day 1's card until the later days are built.
-  moreDays: 'Days 2 to 5 are still being built.', // NEW (not in-world: a note to the player)
 };
 
-// Small helper lines in the game's own voice (not in-world).
-export const DAY_HINTS = {
-  goHome: 'Go home to end the day.', // the hint the design asks for
-  homeDoor: 'Go home',
-  sleep: 'Sleep',
-  readBill: 'Look at the bill',
-  exitDoor: 'EXIT 8. Walk out.',
-};
-
-// The exchange outside the exit on the day the tile trial is approved. Spoken words only.
-export const TILES_EXCHANGE = [
-  { speaker: 'theo', text: 'Danny, why are the tiles red?' }, // Draft 3's question, with the name he calls his brother
-  { speaker: 'daniel', text: "Don't worry about the tiles. Just focus on the hair." }, // Draft 3
-];
-
+// Any day from 1 up. The same object for the same day, every time it is asked for.
+const laterDays = new Map();
 export function dayData(day) {
-  return DAYS.find((d) => d.day === day) || DAYS[DAYS.length - 1];
+  const n = Math.floor(Number(day));
+  if (!Number.isFinite(n) || n <= 1) return DAYS[0];
+  if (!laterDays.has(n)) laterDays.set(n, laterDay(n));
+  return laterDays.get(n);
 }

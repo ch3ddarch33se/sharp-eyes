@@ -22,6 +22,12 @@ body {
   color: var(--paper);
 }
 
+/* Scroll bars that belong to a dark screen, for every list in the game. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4f54 transparent;
+}
+
 #game {
   position: fixed;
   inset: 0;
@@ -77,29 +83,6 @@ body {
     0 0 0 3.5px rgba(0, 0, 0, 0.45);
 }
 
-.click-to-play {
-  position: absolute;
-  left: 50%;
-  top: 58%;
-  transform: translateX(-50%);
-  padding: 0.55em 1.3em;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 0.25em;
-  background: rgba(8, 9, 10, 0.72);
-  color: #f1f2f2;
-  font-size: calc(1.05rem * var(--ui-scale, 1));
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0;
-  pointer-events: none; /* the click goes through to the game, which captures the mouse */
-  transition: opacity 0.2s ease;
-  z-index: 20;
-}
-
-.click-to-play.show {
-  opacity: 1;
-}
-
 .hint {
   position: absolute;
   left: 1.2em;
@@ -129,7 +112,7 @@ body {
 .toast {
   position: absolute;
   left: 50%;
-  top: 1.2em;
+  top: 4.9em; /* clear of the helper line, even in a narrow window */
   transform: translateX(-50%);
   padding: 0.4em 0.9em;
   border-radius: 0.5em;
@@ -137,6 +120,7 @@ body {
   font-size: 0.85em;
   opacity: 0;
   transition: opacity 300ms;
+  z-index: 18; /* readable over a close-up */
 }
 
 .toast.show {
@@ -271,20 +255,6 @@ body {
   white-space: pre;
 }
 
-.band-theo {
-  display: none;
-  margin-top: 0.35em;
-  padding-top: 0.3em;
-  border-top: 1px solid #2b3035;
-  font-size: 0.68em;
-  letter-spacing: 0.08em;
-  color: #ff8d84;
-}
-
-.band-theo.show {
-  display: block;
-}
-
 .objective {
   position: absolute;
   left: 1.2em;
@@ -296,11 +266,16 @@ body {
   font-size: 0.9em;
   line-height: 1.35;
   opacity: 0;
-  transition: opacity 300ms;
+  visibility: hidden; /* its last words are still in it: not read out, not found */
+  transition:
+    opacity 300ms,
+    visibility 0s 300ms;
 }
 
 .objective.show {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 300ms;
 }
 
 .prompt {
@@ -314,11 +289,16 @@ body {
   font-size: 1em;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 150ms;
+  visibility: hidden;
+  transition:
+    opacity 150ms,
+    visibility 0s 150ms;
 }
 
 .prompt.show {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 150ms;
 }
 
 .prompt kbd {
@@ -334,58 +314,12 @@ body {
   text-align: center;
 }
 
-.choice {
-  position: absolute;
-  left: 50%;
-  top: 9%;
-  transform: translateX(-50%);
-  display: none;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.8em;
-  width: min(44em, 90vw);
-}
-
-.choice.show {
-  display: flex;
-}
-
-.choice-card {
-  flex: 1 1 16em;
-  padding: 0.7em 1em;
-  border-radius: 0.5em;
-  background: rgba(12, 13, 15, 0.84);
-  border-top: 3px solid var(--sign);
-}
-
-.choice-label {
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--sign);
-}
-
-.choice-note {
-  margin-top: 0.25em;
-  font-size: 0.9em;
-  line-height: 1.35;
-  color: #e3e5e6;
-}
-
-.choice-reminder {
-  flex: 0 1 auto;
-  padding: 0.3em 0.9em;
-  border-radius: 0.5em;
-  background: rgba(12, 13, 15, 0.84);
-  text-align: center;
-  font-size: 0.9em;
-  color: #e3e5e6;
-}
-
+/* Over everything that belongs to the world (a close-up is 15, the talk box 20), under the menus. */
 .fade {
   position: absolute;
   inset: 0;
   opacity: 0;
+  z-index: 25;
 }
 
 .center-text {
@@ -393,7 +327,10 @@ body {
   left: 50%;
   top: 44%;
   transform: translate(-50%, -50%);
-  width: min(30em, 86vw);
+  width: min(32em, 90vw);
+  text-wrap: balance;
+  z-index: 26;
+  white-space: pre-line;
   text-align: center;
   font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
   font-size: 1.7em;

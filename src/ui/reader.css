@@ -1,0 +1,308 @@
+/* Close-up reader. Layer order: HUD, captions and crosshair have no z-index; the reader
+   sits at 15, under panels (30), the title screen (40), the exit screen (50) and the
+   fault panel (60). The fade and the talk box need a z-index above 15 to stay on top. */
+.rd-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1em;
+  padding: 1.2em 1em;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.rd-obj {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(30em, 90vw);
+  max-height: calc(100% - 3.5em);
+  animation: rd-up 160ms ease-out;
+}
+
+.rd-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.6em 1.8em;
+}
+
+.rd-title {
+  margin: 0 0 0.6em;
+  font-size: 1.5em;
+  line-height: 1.2;
+}
+
+.rd-line {
+  margin: 0 0 0.35em;
+  font-size: 1.22em;
+  line-height: 1.45;
+}
+
+.rd-gap {
+  height: 0.8em;
+}
+
+.rd-small {
+  margin-top: 1.1em;
+  opacity: 0.78;
+}
+
+.rd-small-line {
+  margin: 0 0 0.25em;
+  font-size: 0.86em;
+  line-height: 1.4;
+}
+
+.rd-keys {
+  flex: 0 0 auto;
+  font-size: 0.85em;
+  letter-spacing: 0.06em;
+  color: rgba(241, 242, 242, 0.72);
+}
+
+/* A ready-drawn sheet handed in by the caller. */
+.rd-obj.rd-has-canvas {
+  width: auto;
+  align-items: center;
+}
+
+.rd-canvas {
+  display: block;
+  max-width: 90vw;
+  max-height: calc(100vh - 6em);
+  width: auto;
+  height: auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes rd-up {
+  from {
+    opacity: 0;
+    translate: 0 0.8em;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-obj {
+    animation: none;
+  }
+}
+
+/* Sticky note: square, yellow, a little crooked, its lower corner lifting off the
+   surface (a deeper shadow on that side and a shaded curl). */
+.rd-note {
+  width: min(21em, 88vw);
+  min-height: min(19em, 70vh);
+  background:
+    linear-gradient(315deg, rgba(150, 120, 20, 0.28) 0, rgba(150, 120, 20, 0) 3.2em),
+    linear-gradient(170deg, #fff59a 0%, #fbe96a 70%, #f3dc55 100%);
+  border-bottom-right-radius: 1.4em 0.5em;
+  color: #2b2a26;
+  font-family: 'Bradley Hand', 'Segoe Print', 'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', cursive;
+  transform: rotate(-2.2deg);
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.35),
+    0.5em 1.1em 0.9em -0.55em rgba(0, 0, 0, 0.55);
+}
+
+.rd-note .rd-line {
+  font-size: 1.4em;
+}
+
+/* Typed sheet or flyer, folded in three. */
+.rd-paper {
+  background:
+    linear-gradient(
+      180deg,
+      transparent 33%,
+      rgba(0, 0, 0, 0.07) 33.2%,
+      rgba(255, 255, 255, 0.5) 33.6%,
+      transparent 34%,
+      transparent 66%,
+      rgba(0, 0, 0, 0.07) 66.2%,
+      rgba(255, 255, 255, 0.5) 66.6%,
+      transparent 67%
+    ),
+    #f6f3ea;
+  color: #1d1d1b;
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+/* Old notice: yellowed, stained, ragged at the edges. */
+.rd-old {
+  background:
+    radial-gradient(circle at 22% 30%, rgba(120, 80, 20, 0.18) 0 3em, transparent 4.5em),
+    radial-gradient(circle at 78% 74%, rgba(110, 70, 20, 0.14) 0 2.2em, transparent 3.6em),
+    radial-gradient(ellipse at center, #e6d6a8 40%, #cdb57a 100%);
+  color: #3a2f1c;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  clip-path: polygon(
+    0 2%, 8% 0, 19% 1.5%, 31% 0, 44% 1%, 58% 0, 71% 1.8%, 85% 0, 100% 1.2%,
+    99% 14%, 100% 31%, 98.5% 49%, 100% 66%, 99% 83%, 100% 98%,
+    88% 100%, 74% 98.6%, 60% 100%, 47% 98.8%, 33% 100%, 18% 98.5%, 5% 100%, 0 98%,
+    1% 82%, 0 64%, 1.5% 47%, 0 29%, 1% 13%
+  );
+}
+
+/* Bronze plate with four screws and engraved capitals. */
+.rd-plaque {
+  border-radius: 0.4em;
+  background:
+    radial-gradient(circle at 1.1em 1.1em, #e9d6a6 0 0.18em, #5b4420 0.2em 0.38em, transparent 0.4em),
+    radial-gradient(circle at calc(100% - 1.1em) 1.1em, #e9d6a6 0 0.18em, #5b4420 0.2em 0.38em, transparent 0.4em),
+    radial-gradient(circle at 1.1em calc(100% - 1.1em), #e9d6a6 0 0.18em, #5b4420 0.2em 0.38em, transparent 0.4em),
+    radial-gradient(
+      circle at calc(100% - 1.1em) calc(100% - 1.1em),
+      #e9d6a6 0 0.18em,
+      #5b4420 0.2em 0.38em,
+      transparent 0.4em
+    ),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 2px, rgba(0, 0, 0, 0.04) 2px 4px),
+    linear-gradient(160deg, #b8893f 0%, #8c6428 55%, #6e4d1d 100%);
+  border: 3px solid #5b4420;
+  color: #2b1d08;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-shadow:
+    0 1px 0 rgba(255, 228, 170, 0.55),
+    0 -1px 0 rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 2px rgba(255, 220, 150, 0.25);
+}
+
+.rd-plaque .rd-body {
+  padding: 2em 2.4em;
+}
+
+/* Printed civic poster: plain border, bold capitals. */
+.rd-poster {
+  background: #f3f0e6;
+  color: #161616;
+  border: 0.6em solid #f3f0e6;
+  outline: 3px solid #161616;
+  outline-offset: -0.9em;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  text-transform: uppercase;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.rd-poster .rd-body {
+  padding: 2em 2.2em;
+}
+
+.rd-poster .rd-title {
+  font-size: 2.1em;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.rd-poster .rd-line {
+  font-weight: 700;
+}
+
+/* A display in a dark bezel. */
+.rd-screen {
+  border: 0.9em solid #1b1e21;
+  border-radius: 0.7em;
+  background: linear-gradient(180deg, #eef5fb 0%, #dce9f3 100%);
+  color: #12324a;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-align: center;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    inset 0 0 1.4em rgba(80, 130, 170, 0.25);
+}
+
+/* Enamelled metal sign, worn, paint flaking at the edges. */
+.rd-sign {
+  border-radius: 0.6em;
+  border: 0.25em solid #e8e6df;
+  outline: 0.35em solid #1f3e66;
+  background:
+    radial-gradient(circle at 8% 12%, #8a8c8d 0 0.5em, transparent 0.6em),
+    radial-gradient(circle at 93% 20%, #7b7d7e 0 0.35em, transparent 0.45em),
+    radial-gradient(circle at 88% 86%, #8a8c8d 0 0.7em, transparent 0.8em),
+    radial-gradient(circle at 14% 90%, #7b7d7e 0 0.3em, transparent 0.4em),
+    radial-gradient(ellipse at 40% 30%, rgba(255, 255, 255, 0.12), transparent 60%),
+    #1f3e66;
+  color: #f4f2ea;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+/* Words painted on concrete. */
+.rd-wall {
+  width: min(36em, 92vw);
+  background:
+    radial-gradient(circle at 30% 40%, rgba(0, 0, 0, 0.06) 0 4em, transparent 6em),
+    radial-gradient(circle at 75% 65%, rgba(255, 255, 255, 0.06) 0 3em, transparent 5em),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px),
+    #8f8c86;
+  color: #1a1a1a;
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', 'Arial Black', sans-serif;
+  text-transform: uppercase;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+.rd-wall .rd-title,
+.rd-wall .rd-line {
+  font-size: 2.4em;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  transform: rotate(-1.5deg);
+  text-shadow:
+    1px 1px 0 rgba(26, 26, 26, 0.5),
+    -1px 0 2px rgba(26, 26, 26, 0.35);
+}
+
+.rd-wall .rd-small-line {
+  font-family: system-ui, sans-serif;
+  text-transform: none;
+}
+
+/* Nothing to read: a plain card describing what is seen. */
+.rd-look {
+  border-radius: 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(14, 15, 17, 0.94);
+  color: #ecebe4;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-style: italic;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+/* Phones and short laptop screens: a little tighter. */
+@media (max-width: 520px), (max-height: 620px) {
+  .rd-body {
+    padding: 1.1em 1.2em;
+  }
+
+  .rd-wall .rd-title,
+  .rd-wall .rd-line {
+    font-size: 1.8em;
+  }
+}

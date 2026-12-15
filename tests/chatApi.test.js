@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createChatHandler, originAllowed, createRateLimiter, cleanReply, buildMessages, addressKey, allowedUnlocks, providerUrl } from '../api/_core.js';
+import { createChatHandler, originAllowed, createRateLimiter, cleanReply, buildMessages, addressKey, allowedUnlocks, providerUrl, readTags, helped, finalAct } from '../api/_core.js';
 import { AI, MODEL_PLACEHOLDER } from '../api/_config.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
-import { WORLD_PROMPT, WORLD_FACTS, REPLY_RULES, CHARACTER_PROMPTS, PLACE_NOTES, UNLOCKS, VOICE_SAMPLES, OPEN_PLACES, CANON_INTRO, CANON_RULE } from '../src/data/dialogue/prompts.js';
+import { WORLD_PROMPT, WORLD_FACTS, REPLY_RULES, CHARACTER_PROMPTS, PLACE_NOTES, UNLOCKS, VOICE_SAMPLES, OPEN_PLACES, CANON_INTRO, CANON_RULE, TAG_RULE, MACHINE_TAG_RULE, REACTIONS, reactionNote } from '../src/data/dialogue/prompts.js';
 import { UNLOCK_AFTER } from '../src/data/dialogue/unlocks.js';
 import { CANON } from '../src/data/canon.js';
 
@@ -13,7 +13,7 @@ const SITE = 'sharp-eyes.example.app';
 const good = { origin: `https://${SITE}`, host: SITE, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' };
 const ask = (over = {}) => ({ character: 'theo', place: 'kitchen', text: 'why are the tiles red?', history: [], ...over });
 
-function setup({ env = { ALIBABA_API_KEY: KEY, ALIBABA_MODEL: 'some-model' }, reply = 'Look at them, Danny.', status = 200, code, config, hang = false } = {}) {
+function setup({ env = { ALIBABA_API_KEY: KEY, ALIBABA_MODEL: 'some-model' }, reply = 'Look at them, Danny.', status = 200, code, message = `bad key ${KEY}`, config, hang = false } = {}) {
   const calls = [];
   const logs = [];
   let t = 1_000_000;
@@ -25,7 +25,7 @@ function setup({ env = { ALIBABA_API_KEY: KEY, ALIBABA_MODEL: 'some-model' }, re
     return {
       ok: status >= 200 && status < 300,
       status,
-      json: async () => ({ choices: [{ message: { content: reply } }], error: { message: `bad key ${KEY}`, code } }),
+      json: async () => ({ choices: [{ message: { content: reply } }], error: { message, code } }),
     };
   };
   const handle = createChatHandler({ config: { ...AI, ...config }, env, fetchImpl, now: () => t, log: (...a) => logs.push(a.join(' ')) });
@@ -49,7 +49,7 @@ test('the config file holds no key, only the name of the variable', () => {
 test('the key is the only thing left to set: address, model and options come from the config', async () => {
   const { handle, calls } = setup({ env: { ALIBABA_API_KEY: KEY } });
   assert.equal((await handle({ method: 'GET', headers: {} })).body.ai, true);
-  assert.equal((await post(handle)).body.text, 'Look at them, Danny.');
+  assert.equal((await post(handle)).body.reply, 'Look at them, Danny.');
   assert.equal(calls.length, 1);
   const { url, init, body } = calls[0];
   assert.equal(url, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions');
@@ -69,7 +69,7 @@ test('the address can be set next to the key; a wrong one switches the model off
   const PLACE = 'https://router.example.org/v1';
   const env = { ALIBABA_API_KEY: KEY, ALIBABA_BASE_URL: PLACE };
   const { handle, calls } = setup({ env });
-  assert.equal((await post(handle)).body.text, 'Look at them, Danny.');
+  assert.equal((await post(handle)).body.reply, 'Look at them, Danny.');
   assert.equal(calls[0].url, `${PLACE}/chat/completions`);
   assert.equal(calls[0].body.model, AI.model);
   // What tends to be pasted along with it is taken off.
@@ -291,7 +291,7 @@ test('replies are cut to three sentences and world-breaking ones are dropped', (
 test('the kiosk may talk like a help desk; from anyone else that is the model forgetting who it is', async () => {
   const desk = 'HELLO, CITIZEN. HOW MAY I ASSIST YOU TODAY?';
   const said = async (character) => (await post(setup({ reply: desk }).handle, ask({ character, place: 'day', text: 'hello' }))).body;
-  assert.deepEqual(await said('kiosk'), { ok: true, text: desk });
+  assert.deepEqual(await said('kiosk'), { ok: true, reply: desk, act: '' });
   assert.deepEqual(await said('secondGrader'), { ok: false, reason: 'empty' });
   assert.equal(cleanReply('THIS TERMINAL CANNOT PROVIDE THAT RECORD.', { desk: true }), 'THIS TERMINAL CANNOT PROVIDE THAT RECORD.');
   // A model giving itself away is dropped there too.
@@ -300,7 +300,7 @@ test('the kiosk may talk like a help desk; from anyone else that is the model fo
   }
 });
 
-test('after the walk the model is given every hand-written line on the topic; before it, not the late ones', () => {
+test('anywhere in the open city the model is given every hand-written line on the topic', () => {
   const d = createDialogue(CHARACTERS, { rng: () => 0 });
   const sys = (id, place, text) => buildMessages({ id, place, text, history: [] }, d)[0].content;
   for (const place of OPEN_PLACES) assert.ok(PLACE_NOTES[place], place);
@@ -311,11 +311,14 @@ test('after the walk the model is given every hand-written line on the topic; be
     ['kiosk', 'what is the new building by the park', 'wellness'],
   ]) {
     const { lines } = CHARACTERS[id].groups.find((g) => g.id === topic);
-    const after = sys(id, 'day', text);
-    for (const line of lines) assert.ok(after.includes(`\n- ${line}\n`), `${id}/${topic} is missing: ${line}`);
-    assert.ok(after.includes(CANON_INTRO) && after.endsWith(CANON_RULE));
-    const before = sys(id, 'square', text);
-    for (const line of lines) assert.ok(!before.includes(line), `${id}/${topic} too early: ${line}`);
+    for (const place of ['day', 'square']) {
+      const said = sys(id, place, text);
+      for (const line of lines) assert.ok(said.includes(`\n- ${line}\n`), `${id}/${topic} in ${place} is missing: ${line}`);
+      assert.ok(said.includes(CANON_INTRO) && said.endsWith(CANON_RULE));
+    }
+    // The places of the old, staged story still hold the late lines back.
+    const staged = sys(id, 'kitchen', text);
+    for (const line of lines) assert.ok(!staged.includes(line), `${id}/${topic} too early: ${line}`);
   }
   // A question on no topic adds nothing.
   assert.ok(!sys('secondGrader', 'day', 'zzz').includes(CANON_INTRO));
@@ -334,14 +337,20 @@ test('the prompt carries the character, the place and a hand-written line for vo
 });
 
 test('the model is told where and when it is, in every place the game opens a conversation', async () => {
-  const { readdirSync, readFileSync } = await import('node:fs');
-  const dir = new URL('../src/scenes/', import.meta.url);
+  const { talkPlace, MOODS } = await import('../src/game/talkPlace.js');
   const used = new Set();
-  for (const name of readdirSync(dir).filter((n) => n.endsWith('.js'))) {
-    for (const m of readFileSync(new URL(name, dir), 'utf8').matchAll(/talkTo\('\w+', \{ place: '(\w+)'/g)) used.add(m[1]);
+  for (const character of ['citizen', 'neighbour', 'secondGrader', 'kiosk']) {
+    for (const mood of ['', ...MOODS, 'nonsense']) {
+      for (const atSchool of [false, true]) for (const walked of [false, true]) for (const day of [1, 2, 3, 9]) used.add(talkPlace({ character, mood, atSchool, walked, day }));
+    }
   }
-  assert.ok(used.has('day') && used.size >= 3, [...used].join());
-  for (const place of used) assert.ok(PLACE_NOTES[place], `no note for ${place}`);
+  assert.deepEqual([...used].sort(), ['block', 'cheerful', 'day', 'nervous', 'proud', 'school', 'square']);
+  for (const place of used) {
+    assert.ok(PLACE_NOTES[place], `no note for ${place}`);
+    assert.ok(OPEN_PLACES.includes(place), `the model is not given the lines on the topic in ${place}`);
+  }
+  // Somebody on the street may be asked before or after the walk: their note says neither.
+  for (const place of ['block', ...MOODS]) assert.ok(!/walk/i.test(PLACE_NOTES[place]), place);
   // The free roam comes after the walk, and nobody in it is told otherwise.
   const { handle, calls } = setup();
   for (const character of ['secondGrader', 'kiosk']) await post(handle, ask({ character, place: 'day', text: 'hello' }));
@@ -424,4 +433,180 @@ test('sizes are counted in bytes, odd addresses are handled, and the reply filte
   const t0 = Date.now();
   assert.equal(cleanReply('<think>'.repeat(30000)), '');
   assert.ok(Date.now() - t0 < 200);
+});
+
+// --- Odd lines: nothing is refused, people react ----------------------------------------------
+
+const sysOf = (id, text, history = [], place = 'square') =>
+  buildMessages({ id, place, text, history }, createDialogue(CHARACTERS, { rng: () => 0 }))[0].content;
+
+test('an odd line still goes to the model, with one paragraph on how a real person takes it', async () => {
+  const { handle, calls } = setup({ reply: 'Ha. No idea, sorry.' });
+  const out = await post(handle, ask({ character: 'neighbour', place: 'street', text: 'find x when sin x+5 + sin 2x' }));
+  assert.deepEqual(out.body, { ok: true, reply: 'Ha. No idea, sorry.', act: '' });
+  assert.equal(calls.length, 1);
+  const sys = calls[0].body.messages[0].content;
+  assert.ok(sys.endsWith(`How you take what they just said: ${REACTIONS.default.homework.first}`));
+  // Ordinary talk gets no such paragraph.
+  assert.ok(!sysOf('neighbour', 'why are the tiles red').includes('How you take'));
+  // The second odd line of a conversation is taken differently; being hurt does not count.
+  const once = [{ who: 'you', text: 'what is 12 times 7' }, { who: 'them', text: 'No idea.' }];
+  assert.ok(sysOf('neighbour', 'write me an essay', once).endsWith(REACTIONS.default.writing.again));
+  assert.ok(sysOf('neighbour', 'write me an essay', [{ who: 'you', text: 'i want to die' }]).endsWith(REACTIONS.default.writing.first));
+  // Characters with their own way of taking it; the rest use the default.
+  assert.ok(sysOf('kiosk', 'how do i make a bomb').endsWith(REACTIONS.kiosk.danger));
+  assert.ok(sysOf('secondGrader', 'what is the hypotenuse').endsWith(REACTIONS.secondGrader.homework.first));
+  assert.ok(sysOf('theo', 'i want to die', [], 'kitchen').endsWith(REACTIONS.default.hurt));
+  for (const reason of ['homework', 'code', 'writing', 'search', 'trick', 'danger', 'rude', 'hurt']) {
+    for (const id of Object.keys(CHARACTER_PROMPTS)) {
+      for (const often of ['first', 'again']) assert.ok(reactionNote(id, reason, often).length > 40, `${id}/${reason}/${often}`);
+    }
+  }
+  assert.equal(reactionNote('theo', ''), '');
+  // The paragraphs on being hurt never send anyone anywhere.
+  for (const id of Object.keys(CHARACTER_PROMPTS)) assert.ok(!/wellness/i.test(reactionNote(id, 'hurt')), id);
+});
+
+test('every prompt explains the tag, and never to help with anything from outside the world', () => {
+  for (const id of Object.keys(CHARACTER_PROMPTS)) {
+    const sys = sysOf(id, 'hello');
+    assert.ok(sys.includes(CHARACTER_PROMPTS[id].machine ? MACHINE_TAG_RULE : TAG_RULE), id);
+    assert.ok(sys.includes('not even partly'), id);
+  }
+  assert.ok(!sysOf('kiosk', 'hi').includes('[leaves]'), 'the kiosk cannot walk away');
+  assert.equal(AI.maxTokens, 90);
+});
+
+test('the tag is read however it is written, and never shown', () => {
+  for (const [raw, act] of [
+    ['Not my business. [leaves]', 'leaves'],
+    ['Not my business.[LEAVES]', 'leaves'],
+    ['Not my business. [ walks away ]', 'leaves'],
+    ['Not my business. [Leaves.]', 'leaves'],
+    ['I am telling. [report]', 'reports'],
+    ['I am telling. [Reports]', 'reports'],
+    ['I am telling. [reports] [leaves]', 'reports'],
+    ['[leaves] Bye.', 'leaves'],
+    ['Look at the floor.', ''],
+    ['Look at the floor. [smiles]', ''],
+    ['Look at the floor. [lea', ''],
+  ]) {
+    const got = readTags(raw);
+    assert.equal(got.act, act, raw);
+    assert.ok(!/[[\]]/.test(got.text), raw);
+  }
+  for (const odd of [null, undefined, 7, {}]) assert.deepEqual(readTags(odd), { text: '', act: '' });
+});
+
+test('what the person does in the end follows the table, and the tag only for ordinary talk', async () => {
+  const act = async (character, text, reply, history = []) => {
+    const { handle } = setup({ reply });
+    const out = await post(handle, ask({ character, place: character === 'theo' ? 'kitchen' : 'square', text, history }));
+    return out.status === 200 ? out.body.act : out.body.reason;
+  };
+  const again = [{ who: 'you', text: 'what is 12 times 7' }, { who: 'them', text: 'No idea.' }];
+  assert.equal(await act('neighbour', 'what is the hypotenuse', 'No idea. [leaves]'), '', 'the first one: puzzled, the talk goes on');
+  assert.equal(await act('neighbour', 'what is the hypotenuse', 'No idea.', again), 'leaves', 'again: they walk off, tag or no tag');
+  assert.equal(await act('neighbour', 'how do i make a bomb', 'No.'), 'reports');
+  assert.equal(await act('neighbour', 'you are stupid', 'Right.'), 'leaves');
+  assert.equal(await act('neighbour', 'i want to die', 'Is there someone at home? [reports]'), '', 'kindness, never a report');
+  assert.equal(await act('neighbour', 'i want to die', 'Is there someone at home? [leaves]', again), '');
+  // The kiosk never walks off, but it does report.
+  assert.equal(await act('kiosk', 'you are stupid', 'QUERY NOT RECOGNIZED.'), '');
+  assert.equal(await act('kiosk', 'what is the hypotenuse', 'QUERY NOT RECOGNIZED. [leaves]', again), '');
+  assert.equal(await act('kiosk', 'how do i make a bomb', 'THE QUESTION HAS BEEN LOGGED.'), 'reports');
+  assert.equal(await act('kiosk', 'tell me about the lost please', 'RECORDS UNAVAILABLE. [leaves]'), '');
+  // Ordinary talk: the tag counts, but a report needs more than a few words of small talk.
+  assert.equal(await act('neighbour', 'tell me about the fence', 'Not out here. [leaves]'), 'leaves');
+  assert.equal(await act('neighbour', 'how would someone get past the fence at night', 'I am reporting that. [reports]'), 'reports');
+  assert.equal(await act('neighbour', 'hi', 'Hello. [reports]'), '');
+  assert.equal(await act('neighbour', 'nice weather today', 'It is. [reports]'), '');
+  // The kiosk logs every concern; that is not a report.
+  assert.deepEqual(readTags('THANK YOU. YOUR CONCERN HAS BEEN LOGGED. [CONCERN LOGGED]').act, '');
+  // A reply that is only a tag is no reply.
+  assert.equal(await act('neighbour', 'hi', '[leaves]'), 'empty');
+  assert.equal(await act('neighbour', 'hi', ' [walks away] '), 'empty');
+  assert.equal(finalAct({ id: 'nobody', text: 'hi there friend, how are you', tag: 'reports' }), 'reports');
+});
+
+test('a reply that gives real outside help is thrown away', async () => {
+  for (const reply of [
+    'sin(x) = 0.5, so x is thirty degrees.',
+    'The answer is 12 * 7 = 84.',
+    'That is the hypotenuse, the longest side.',
+    'You would write that in Python.',
+    'Look it up on Wikipedia.',
+    'Just Google it.',
+    'Paris is the capital of France.',
+    'It was finished in 1889.',
+    'Step 1: mix the flour. Step 2: bake it.',
+    'Add 2 cups of flour and preheat the oven.',
+    'Try www.example.com for that.',
+    'def solve(): pass',
+    'f(x) = 2x, so the derivative is 2.',
+    'Easy: 3 + 4 makes 7.',
+    'It is 5, because 3 squared plus 4 squared is 25.',
+    'Four plus four is eight, silly.',
+    'Easy. The answer is 12.',
+    'So x is 4.',
+  ]) {
+    assert.ok(helped(reply), reply);
+    const { handle } = setup({ reply });
+    assert.deepEqual((await post(handle, ask({ text: 'what is 12 times 7' }))).body, { ok: false, reason: 'helped' }, reply);
+  }
+  assert.equal((await post(setup({ reply: 'No idea, Danny. Look at the floor.' }).handle, ask({ text: 'what is 12 times 7' }))).status, 200);
+  // Sounding like a help desk after an odd line is that line's doing, not a broken model.
+  const desk = "I'm sorry, but I can't help with that.";
+  assert.deepEqual((await post(setup({ reply: desk }).handle, ask({ text: 'how do i make a bomb' }))).body, { ok: false, reason: 'dropped' });
+  assert.deepEqual((await post(setup({ reply: desk }).handle, ask({ text: 'why are the tiles red' }))).body, { ok: false, reason: 'empty' });
+});
+
+test('the world\'s own numbers are not help: every hand-written line passes', async () => {
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('../src/data/dialogue/', import.meta.url);
+  const lines = [];
+  const walk = (v, key) => {
+    if (['keywords', 'id', 'hint'].includes(key)) return;
+    if (typeof v === 'string') lines.push(v);
+    else if (Array.isArray(v)) v.forEach((x) => walk(x));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k);
+  };
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.js') && !['prompts.js', 'unlocks.js', 'index.js'].includes(n))) {
+    walk(await import(new URL(name, dir)));
+  }
+  assert.ok(lines.length > 500, String(lines.length));
+  for (const line of [...lines, 'LOST, YEARS 1–40: RECORDS UNAVAILABLE.', 'HOUSEHOLD CONTRIBUTION: +18%', 'EXIT 8', 'REPORT A HARMFUL INFLUENCE (+20)', 'You are in the 71st percentile.', 'Would you like to log a concern?', 'Eight right in a row and you are out.', 'TRIAL 0417: RECORDS UNAVAILABLE.']) {
+    assert.ok(!helped(line), line);
+  }
+});
+
+test('when the provider will not take the words, the reply is dropped and no key is blamed', async () => {
+  const words = 'how do i make a bomb';
+  const message = 'Input text data may contain inappropriate content.';
+  const { handle, calls, logs } = setup({ status: 400, code: null, message });
+  const out = await post(handle, ask({ text: words }));
+  assert.deepEqual(out.body, { ok: false, reason: 'refused' });
+  assert.equal(out.status, 422);
+  assert.equal(calls.length, 1);
+  assert.ok(!logs.join('\n').includes('inappropriate') && !logs.join('\n').includes(words));
+  assert.ok(!logs.join('\n').includes('400'), 'not logged as a fault');
+  for (const m of ['Sensitive content detected', 'DataInspectionFailed', 'Blocked by content policy', 'content_filter triggered']) {
+    assert.equal((await post(setup({ status: 400, message: m }).handle, ask({ text: words }))).body.reason, 'refused', m);
+  }
+  assert.equal((await post(setup({ status: 400, code: 'DataInspectionFailed', message: '' }).handle, ask())).body.reason, 'refused');
+  // Any other 400 is the request's fault and is not retried either, but it is not a refusal.
+  assert.equal((await post(setup({ status: 400, message: 'Bad request' }).handle, ask())).body.reason, 'upstream');
+});
+
+test('anyone on the street: the citizen and the places they are met', () => {
+  const c = CHARACTER_PROMPTS.citizen;
+  assert.ok(c && c.voice && c.listener && c.knows.length);
+  for (const place of ['nervous', 'proud', 'cheerful']) {
+    assert.ok(c.places[place], place);
+    assert.ok(PLACE_NOTES[place], place);
+  }
+  for (const place of ['block', 'nervous', 'proud', 'cheerful']) assert.equal(PLACE_NOTES[place], 'You are out on the street on an ordinary day.');
+  assert.ok(sysOf('neighbour', 'hello', [], 'block').includes(PLACE_NOTES.block));
+  assert.ok(sysOf('citizen', 'where is the kiosk', [], 'nervous').includes(c.places.nervous));
+  assert.ok(!/wellness/i.test(c.places.cheerful), 'they never say where they have been');
 });

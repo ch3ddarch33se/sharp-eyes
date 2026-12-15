@@ -1,0 +1,192 @@
+import './helpers/fakeCanvas.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createCrowd } from '../src/scenes/props/crowd.js';
+import { makePerson, PEOPLE } from '../src/scenes/props/people.js';
+
+const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}: ${a} vs ${b}`);
+const posOf = (mesh, i) => {
+  const m = new THREE.Matrix4();
+  mesh.getMatrixAt(i, m);
+  return new THREE.Vector3().setFromMatrixPosition(m);
+};
+const worldOf = (obj) => {
+  obj.updateWorldMatrix(true, false);
+  return new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld);
+};
+
+test('one instanced mesh per kind of piece, about 15 draw calls for everyone', () => {
+  const crowd = createCrowd({ max: 72 });
+  for (let i = 0; i < 72; i++) crowd.add({ ...PEOPLE.adult(i), hat: '#333333', scarf: '#555555', bag: '#444444' }).group.position.set(i % 9, 0, -Math.floor(i / 9));
+  crowd.sync({ x: 0, z: 0 });
+  const meshes = crowd.group.children.filter((c) => c.isInstancedMesh);
+  assert.ok(meshes.length <= 16, `${meshes.length} meshes`);
+  for (const m of meshes) assert.equal(m.frustumCulled, false, m.name);
+  assert.equal(crowd.meshes.torso.count, 72);
+  assert.equal(crowd.meshes.shadow.count, 72);
+  assert.equal(crowd.meshes.hat.count, 144);
+  // Only the band light and the shadow are unlit.
+  assert.ok(crowd.meshes.led.material.isMeshBasicMaterial);
+  assert.ok(crowd.meshes.shadow.material.isMeshBasicMaterial && crowd.meshes.shadow.material.transparent && !crowd.meshes.shadow.material.depthWrite);
+  assert.ok(crowd.meshes.torso.material.isMeshLambertMaterial);
+  crowd.dispose();
+});
+
+test('sync draws only the visible people near the eye', () => {
+  const crowd = createCrowd({ max: 10 });
+  const a = crowd.add(PEOPLE.adult(1));
+  const b = crowd.add(PEOPLE.adult(2));
+  const c = crowd.add(PEOPLE.child(3));
+  const d = crowd.add(PEOPLE.greyCoat); // no band
+  a.group.position.set(0, 0, -5);
+  b.group.position.set(2, 0, -5);
+  c.group.position.set(0, 0, -200); // far away
+  d.group.position.set(1, 0, -3);
+  crowd.sync({ x: 0, z: 0 }, 75);
+  assert.equal(crowd.meshes.torso.count, 3);
+  assert.equal(crowd.meshes.arms.count, 6);
+  assert.equal(crowd.meshes.legs.count, 6);
+  assert.equal(crowd.meshes.band.count, 2);
+  assert.equal(crowd.meshes.shadow.count, 3);
+  b.group.visible = false;
+  crowd.sync({ x: 0, z: 0 }, 75);
+  assert.equal(crowd.meshes.torso.count, 2);
+  crowd.sync({ x: 0, z: -200 }, 75);
+  assert.equal(crowd.meshes.torso.count, 1); // only the child
+  // The shadow lies on the ground under the feet, even when the body bobs.
+  c.setWalk(Math.PI / 2, 1);
+  crowd.sync({ x: 0, z: -200 }, 75);
+  const s = posOf(crowd.meshes.shadow, 0);
+  near(s.y, 0.012, 'shadow height');
+  near(s.z, -200, 'shadow z');
+  a.remove();
+  assert.equal(crowd.people.length, 3);
+  crowd.sync({ x: 0, z: 0 }, 75);
+  assert.equal(crowd.meshes.torso.count, 1);
+  crowd.dispose();
+});
+
+test('colours stay with their person when the drawn order changes', () => {
+  const crowd = createCrowd({ max: 4 });
+  const red = crowd.add({ coat: '#ff0000' });
+  const blue = crowd.add({ coat: '#0000ff' });
+  const c = new THREE.Color();
+  crowd.sync({ x: 0, z: 0 });
+  crowd.meshes.torso.getColorAt(0, c);
+  assert.equal(c.getHexString(), 'ff0000');
+  red.group.visible = false;
+  crowd.sync({ x: 0, z: 0 });
+  crowd.meshes.torso.getColorAt(0, c);
+  assert.equal(c.getHexString(), '0000ff');
+  red.group.visible = true;
+  crowd.sync({ x: 0, z: 0 });
+  crowd.meshes.torso.getColorAt(0, c);
+  assert.equal(c.getHexString(), 'ff0000');
+  crowd.meshes.torso.getColorAt(1, c);
+  assert.equal(c.getHexString(), '0000ff');
+  blue.setColours({ coat: '#00ff00' });
+  crowd.sync({ x: 0, z: 0 });
+  crowd.meshes.torso.getColorAt(1, c);
+  assert.equal(c.getHexString(), '00ff00');
+  red.setBandLight('#ffffff'); // no band: nothing changes, nothing breaks
+  crowd.dispose();
+});
+
+test('posed exactly like makePerson, adults and children', () => {
+  for (const opts of [PEOPLE.adult(4), PEOPLE.child(2), PEOPLE.greyCoat]) {
+    const crowd = createCrowd({ max: 2 });
+    const p = crowd.add(opts);
+    const q = makePerson(opts);
+    const pose = (x) => {
+      x.group.position.set(3, 0, -7);
+      x.group.rotation.y = 0.7;
+      x.setWalk(1.1, 0.8);
+      x.setHeadPitch(0.4);
+      x.setHeadYaw(-0.5);
+      x.setArmRaise('L', 1.2, 0.3);
+    };
+    pose(p);
+    pose(q);
+    assert.equal(p.height, q.height);
+    for (const k of ['armL', 'armR', 'legL', 'legR', 'head']) {
+      for (const ax of ['x', 'y', 'z']) near(p[k].rotation[ax], q[k].rotation[ax], `${k}.rotation.${ax}`);
+      const a = worldOf(p[k]);
+      const b = worldOf(q[k]);
+      near(a.distanceTo(b), 0, `${k} position`);
+    }
+    // The drawn pieces sit where makePerson's meshes are.
+    crowd.sync({ x: 0, z: 0 });
+    const skull = q.head.children[0];
+    near(posOf(crowd.meshes.head, 0).distanceTo(worldOf(skull)), 0, 'skull', 1e-5);
+    near(posOf(crowd.meshes.hands, 0).distanceTo(worldOf(q.armL.children[1])), 0, 'left hand', 1e-5);
+    near(posOf(crowd.meshes.hands, 1).distanceTo(worldOf(q.armR.children[1])), 0, 'right hand', 1e-5);
+    near(posOf(crowd.meshes.shoes, 1).distanceTo(worldOf(q.legR.children[1])), 0, 'right shoe', 1e-5);
+    near(posOf(crowd.meshes.torso, 0).distanceTo(worldOf(q.group.children[0].children[0])), 0, 'torso', 1e-5);
+    p.clearArm('L');
+    q.clearArm('L');
+    near(p.armL.rotation.x, q.armL.rotation.x, 'cleared arm');
+    crowd.dispose();
+    q.dispose();
+  }
+});
+
+test('carried things take the arms they need and give them back', () => {
+  const crowd = createCrowd({ max: 2 });
+  const p = crowd.add(PEOPLE.adult(0));
+  p.setWalk(0, 0);
+  const sync = () => crowd.sync({ x: 0, z: 0 });
+  p.setCarry('box');
+  sync();
+  assert.equal(crowd.meshes.carry.count, 1);
+  assert.ok(p.armL.rotation.x > 0.5 && p.armR.rotation.x > 0.5);
+  p.setCarry('broom');
+  sync();
+  assert.equal(crowd.meshes.carry.count, 2);
+  near(p.armL.rotation.x, 0, 'left arm put back');
+  p.setCarry('phone');
+  sync();
+  assert.equal(crowd.meshes.arms.count, 3); // left arm, and the right one bent up
+  assert.equal(crowd.meshes.hands.count, 2);
+  // The phone is by the right ear.
+  const phone = posOf(crowd.meshes.carry, 0);
+  p.group.updateWorldMatrix(true, true);
+  const ear = worldOf(p.head);
+  assert.ok(phone.x > ear.x && phone.y > ear.y && Math.abs(phone.z - ear.z) < 0.1, 'phone at the right ear');
+  p.setCarry('sheet');
+  sync();
+  assert.equal(crowd.meshes.carry.count, 1);
+  p.setCarry(null);
+  sync();
+  assert.equal(crowd.meshes.carry.count, 0);
+  assert.equal(crowd.meshes.arms.count, 2);
+  near(p.armL.rotation.x, 0, 'left arm');
+  near(p.armR.rotation.x, 0, 'right arm');
+  p.setCarry('a sword'); // anything unknown carries nothing
+  assert.equal(p.carry, null);
+  crowd.dispose();
+});
+
+test('sitting, height and extras', () => {
+  const crowd = createCrowd({ max: 2 });
+  const p = crowd.add({ ...PEOPLE.adult(5), hat: '#222222' });
+  crowd.sync({ x: 0, z: 0 });
+  assert.equal(crowd.meshes.hat.count, 2);
+  assert.equal(crowd.meshes.scarf.count, 0);
+  p.sit(true);
+  p.setWalk(1, 1);
+  crowd.sync({ x: 0, z: 0 });
+  assert.equal(crowd.meshes.legs.count, 4);
+  near(p.legL.rotation.x, 0, 'legs still while sitting');
+  assert.ok(p.seatDrop > 0.5 && p.seatDrop < 1);
+  p.sit(false);
+  p.setColours({ hat: null, scarf: '#777777' });
+  p.setHeight(1.2);
+  crowd.sync({ x: 0, z: 0 });
+  assert.equal(crowd.meshes.legs.count, 2);
+  assert.equal(crowd.meshes.hat.count, 0);
+  assert.equal(crowd.meshes.scarf.count, 2);
+  assert.equal(p.height, 1.2);
+  near(worldOf(p.head).y, makePerson({ height: 1.2 }).head.position.y, 'child head height');
+  crowd.dispose();
+});

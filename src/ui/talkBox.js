@@ -163,6 +163,7 @@ export function createTalkBox(root) {
         input.maxLength = maxLength;
         input.value = '';
         row.classList.remove('off');
+        input.disabled = false;
         updateCounter();
         updateSendable();
         render();
@@ -196,6 +197,8 @@ export function createTalkBox(root) {
     setInputEnabled(flag) {
       const on = flag !== false;
       row.classList.toggle('off', !on);
+      input.disabled = !on; // they have walked away: nothing more can be said
+      sayBtn.disabled = !on || busy;
       if (on && open) input.focus();
     },
     close,

@@ -1,42 +1,69 @@
-// First-person controls.
+// First-person controls, the way first-person games work.
 //
-// Look: the mouse, captured with pointer lock (click the view; Esc gives the cursor back).
-// Move: W A S D or the arrow keys. Shift: walk faster, where the scene allows it.
-// E or left click: interact. Enter: talk. Esc: pause.
+// Starting the game takes the mouse (pointer lock), and it stays taken: no button is held to
+// look round. Opening something that needs a cursor (typing, a menu, a close-up) gives the
+// mouse back, and closing it takes the mouse again without a click.
+//
+// Which key does what comes from src/game/bindings.js. Esc is never a movement key: it is
+// handed to the game as 'escape', which closes whatever is open or brings up the menu.
+//
+//   capture()   the game wants the mouse
+//   release()   something on screen needs the cursor
+//
+// Why the two are kept apart from the browser's own idea of "locked": a lock the page gives
+// back itself can be taken again at once, with no click. After the player leaves it with Esc
+// the browser refuses for about a second and wants a click or a key. So while the game wants
+// the mouse and does not have it, the view simply follows the pointer instead (free look), and
+// the lock is asked for again whenever there is a chance.
 //
 // Movement is a velocity that eases toward what the keys ask for, so starts and stops are
-// smooth. The scene owns its walls: `update(dt, constrain)` asks it where a step may end.
+// smooth. The scene owns its walls: update(dt, constrain) asks it where a step may end.
 
-import { stepVelocity, wishDirection, lookDelta, MAX_PITCH } from './movement.js';
+import { stepVelocity, wishDirection, lookDelta, stepJump, edgeTurn, EDGE_TURN, JUMP_SPEED, MAX_PITCH } from './movement.js';
 
 const WALK_SPEED = 3.0; // metres per second
 const EYE_HEIGHT = 1.6;
+const CROUCH_DROP = 0.62; // how far the eyes come down
+const CROUCH_SPEED = 0.5;
+const RETRY_MS = 1350; // just longer than the browser's wait after Esc
+const SAME_ESCAPE_MS = 280; // one press of Esc can arrive twice: as a key, and as a lost lock
 
-const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const RUN_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+const EVENTS = ['use', 'escape', 'map', 'notes', 'jump', 'land', 'lock', 'blur'];
+const PRESS = ['use', 'map', 'notes']; // actions that happen once, when the key goes down
 
-export function createControls(canvas, camera) {
-  const keys = new Set();
-  const handlers = { interact: new Set(), talk: new Set(), pause: new Set(), lock: new Set() };
+export function createControls(canvas, camera, { bindings, now = () => performance.now() } = {}) {
+  const down = new Set(); // every key and mouse button held, by code
+  const handlers = Object.fromEntries(EVENTS.map((e) => [e, new Set()]));
+  const emit = (event, arg) => handlers[event].forEach((fn) => fn(arg));
   const vel = { x: 0, z: 0 };
+  let wants = false; // the game wants the mouse
+  let givingBack = false; // the lock is being let go by us, not by the player
+  let lastEscape = -1e9;
+  let skipLookUntil = 0; // drop the bogus jump some browsers report right after capture
+  let retryTimer = 0;
+  let lastAsk = -1e9;
+  let pointerX = -1; // free look: where the pointer is, or -1 when it has left the window
+  let jumpY = 0;
+  let jumpV = 0;
+  let crouch = 0; // 0 standing, 1 down
+
   const c = {
     x: 0,
     z: 0,
     yaw: 0,
     pitch: 0,
-    eye: EYE_HEIGHT,
+    eye: EYE_HEIGHT, // standing eye height (a scene may change it: a bed, a flight of stairs)
     enabled: false, // movement and look
+    live: false, // the game has the keyboard (false in menus, where keys belong to the buttons)
     canMove: true, // false holds the player in place but still lets them look around
-    canRun: false, // Shift walks faster (outside the hallway)
-    lent: false, // true while a text box has the mouse: clicks on the view do nothing
+    canRun: false, // whether running is allowed here
+    canJump: true,
+    lent: false, // true while a text box has the mouse and keyboard
     frozen: false, // true ignores all input (the game is moving the camera itself)
     minPitch: -MAX_PITCH, // raise this to stop the player looking down
     locked: false,
-    // True where this browser (or the frame the game is in) will not capture the mouse
-    // at all: the game is then played by holding the mouse button and dragging to look.
-    lockUnavailable: typeof canvas.requestPointerLock !== 'function',
     speed: WALK_SPEED,
-    runFactor: 1.55,
+    runFactor: 1.6,
     sensitivity: 1, // multiplies mouse movement (settings)
     invertY: false,
     moving: false, // true while the player is actually walking this frame
@@ -66,37 +93,46 @@ export function createControls(canvas, camera) {
     stop() {
       vel.x = 0;
       vel.z = 0;
+      jumpY = 0;
+      jumpV = 0;
       c.moving = false;
       c.running = false;
     },
     get velocity() {
       return vel;
     },
-    requestLock() {
-      if (document.pointerLockElement === canvas) return;
-      try {
-        // Raw input where the browser offers it: no pointer acceleration, like any shooter.
-        let p = canvas.requestPointerLock && canvas.requestPointerLock({ unadjustedMovement: true });
-        if (p && p.catch) {
-          p.catch(() => {
-            // Not supported with that option (or refused): ask the plain way once.
-            try {
-              p = canvas.requestPointerLock();
-              if (p && p.catch) p.catch(() => {});
-            } catch {
-              /* drag-to-look still works */
-            }
-          });
-        }
-      } catch {
-        /* pointer lock unavailable: drag-to-look still works */
-      }
+    get airborne() {
+      return jumpY > 0;
     },
-    releaseLock() {
-      if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+    get crouching() {
+      return crouch > 0.5;
+    },
+    get wantsMouse() {
+      return wants;
+    },
+    // True while the view follows the pointer because the mouse is not captured.
+    get freeLook() {
+      return wants && !c.locked && c.enabled && !c.lent && !c.frozen;
+    },
+    held: (action) => isDown(action),
+    capture() {
+      wants = true;
+      c.lent = false;
+      ask(true);
+      showCursor();
+    },
+    release() {
+      wants = false;
+      clearTimeout(retryTimer);
+      pointerX = -1;
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        givingBack = true;
+        document.exitPointerLock();
+      }
+      showCursor();
     },
     clearKeys() {
-      keys.clear();
+      down.clear();
     },
     // `constrain(x, z, px, pz)` returns the allowed {x, z}; the scene owns its walls.
     update(dt, constrain) {
@@ -112,17 +148,34 @@ export function createControls(canvas, camera) {
         return;
       }
 
+      if (c.freeLook && pointerX >= 0) {
+        const t = edgeTurn(pointerX, window.innerWidth);
+        if (t) {
+          turn(-t * EDGE_TURN * dt, 0);
+          c.idleTime = 0;
+        }
+      }
+
+      const low = c.canMove && isDown('crouch');
+      crouch += ((low ? 1 : 0) - crouch) * Math.min(1, dt * 12);
+      if (jumpY > 0 || jumpV > 0) {
+        const j = stepJump(jumpY, jumpV, dt);
+        jumpY = j.y;
+        jumpV = j.vy;
+        if (j.landed) emit('land', j.landed);
+      }
+
       let f = 0;
       let s = 0;
       if (c.canMove) {
-        if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
-        if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
-        if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
-        if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+        if (isDown('forward')) f += 1;
+        if (isDown('back')) f -= 1;
+        if (isDown('right')) s += 1;
+        if (isDown('left')) s -= 1;
       }
       const wish = wishDirection(f, s, c.yaw);
-      const running = c.canRun && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && (f !== 0 || s !== 0);
-      const speed = c.speed * (running ? c.runFactor : 1);
+      const running = c.canRun && !low && isDown('run') && (f !== 0 || s !== 0);
+      const speed = c.speed * (running ? c.runFactor : low ? CROUCH_SPEED : 1);
       stepVelocity(vel, wish.x * speed, wish.z * speed, dt);
 
       if (vel.x !== 0 || vel.z !== 0) {
@@ -154,8 +207,81 @@ export function createControls(canvas, camera) {
     },
   };
 
+  const isDown = (action) => bindings.codes(action).some((code) => down.has(code));
+
+  function apply() {
+    camera.position.set(c.x, c.eye - crouch * CROUCH_DROP + jumpY, c.z);
+    camera.rotation.set(c.pitch, c.yaw, 0);
+  }
+
+  function turn(dYaw, dPitch) {
+    c.yaw = Math.atan2(Math.sin(c.yaw + dYaw), Math.cos(c.yaw + dYaw));
+    c.pitch = Math.max(c.minPitch, Math.min(MAX_PITCH, c.pitch + dPitch));
+  }
+
+  function look(dx, dy) {
+    if (!c.enabled || c.frozen || c.lent) return;
+    const d = lookDelta(dx, dy, c.sensitivity, c.invertY);
+    if (!d) return;
+    turn(d.yaw, d.pitch);
+    c.idleTime = 0;
+    c.lookTime = 0;
+    apply(); // the view follows the mouse at once, not on the next simulation step
+  }
+
+  // --- Having the mouse ---
+
+  // Ask the browser for the mouse. `again`: if it says no, ask once more when its wait is over.
+  function ask(again = false) {
+    if (!wants || c.locked || document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    lastAsk = now();
+    const refused = () => {
+      if (!again || !wants || c.locked) return;
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => ask(false), RETRY_MS);
+    };
+    try {
+      // Raw input where the browser offers it: no pointer acceleration, like any shooter.
+      const p = canvas.requestPointerLock({ unadjustedMovement: true });
+      if (p && p.catch) {
+        p.catch((err) => {
+          if (!err || err.name !== 'NotSupportedError') return refused();
+          // Not with that option on this computer: ask the plain way.
+          try {
+            const q = canvas.requestPointerLock();
+            if (q && q.catch) q.catch(refused);
+          } catch {
+            refused();
+          }
+          return undefined;
+        });
+      }
+    } catch {
+      refused();
+    }
+  }
+
+  // The pointer is hidden over the game even when it could not be captured.
+  function showCursor() {
+    canvas.style.cursor = wants && !c.lent ? 'none' : '';
+  }
+
+  // A key or a click is a chance to get the mouse back, if it was refused.
+  function chance() {
+    if (wants && !c.locked && !c.lent && now() - lastAsk > 300) ask(false);
+  }
+
+  function escape(source) {
+    const t = now();
+    if (t - lastEscape < SAME_ESCAPE_MS) return; // the same press, heard twice
+    lastEscape = t;
+    emit('escape', { source });
+  }
+
+  // --- Keys and buttons ---
+
   // Keys typed into a text field belong to the field. Sliders, buttons and checkboxes are
-  // not text: Esc and the movement keys still work with one of those focused.
+  // not text: Esc still works with one of those focused.
   function isTextEntry(el) {
     if (!el || !el.tagName) return false;
     if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
@@ -164,87 +290,89 @@ export function createControls(canvas, camera) {
     return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(type);
   }
 
-  function apply() {
-    camera.position.set(c.x, c.eye, c.z);
-    camera.rotation.set(c.pitch, c.yaw, 0);
+  // One input went down. Returns true if the game has a use for it.
+  function press(code, source) {
+    const actions = bindings.actionsFor(code);
+    if (!actions.length) return false;
+    down.add(code);
+    for (const id of actions) {
+      if (PRESS.includes(id)) emit(id, { source });
+      else if (id === 'jump' && c.enabled && c.canMove && c.canJump && !c.frozen && jumpY <= 0) {
+        jumpV = JUMP_SPEED;
+        jumpY = 1e-4;
+        emit('jump');
+      }
+    }
+    return true;
   }
-
-  function look(dx, dy) {
-    if (!c.enabled || c.frozen) return;
-    const d = lookDelta(dx, dy, c.sensitivity, c.invertY);
-    if (!d) return;
-    c.yaw = Math.atan2(Math.sin(c.yaw + d.yaw), Math.cos(c.yaw + d.yaw));
-    c.pitch = Math.max(c.minPitch, Math.min(MAX_PITCH, c.pitch + d.pitch));
-    c.idleTime = 0;
-    c.lookTime = 0;
-    apply(); // the view follows the mouse at once, not on the next simulation step
-  }
-
-  const emit = (event, arg) => handlers[event].forEach((fn) => fn(arg));
 
   window.addEventListener('keydown', (e) => {
-    if (isTextEntry(e.target)) return;
-    if (MOVE_KEYS.has(e.code) || RUN_KEYS.has(e.code)) {
-      keys.add(e.code);
-      if (e.code.startsWith('Arrow')) e.preventDefault(); // or the page scrolls
+    if (e.defaultPrevented || c.lent || isTextEntry(e.target)) return;
+    if (e.code === 'Escape') {
+      if (!e.repeat) escape('key');
       return;
     }
-    if (e.repeat) return;
-    if (e.code === 'KeyE' || e.code === 'Space') {
-      e.preventDefault();
-      emit('interact', { source: 'key' });
-    } else if (e.code === 'Enter') {
-      e.preventDefault();
-      emit('talk');
-    } else if (e.code === 'Escape') emit('pause', { source: 'key' });
-  });
-  window.addEventListener('keyup', (e) => keys.delete(e.code));
-  window.addEventListener('blur', () => keys.clear());
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) keys.clear();
-  });
-
-  let dragging = false;
-  let skipLookUntil = 0; // drop the bogus jump some browsers report right after capture
-  canvas.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    if (c.locked) {
-      emit('interact', { source: 'click' });
-    } else if (c.enabled && !c.lent) {
-      dragging = true; // where the mouse cannot be captured, hold and drag to look
-      c.requestLock();
+    if (!c.live) return;
+    if (e.metaKey) {
+      down.clear(); // a Mac sends no key-up while Cmd is held
+      return;
     }
+    if ((e.ctrlKey && !e.code.startsWith('Control')) || (e.altKey && !e.code.startsWith('Alt'))) return; // the browser's own shortcuts
+    if (e.repeat) {
+      if (bindings.actionsFor(e.code).length) e.preventDefault();
+      return;
+    }
+    chance();
+    if (press(e.code, 'key')) e.preventDefault(); // or the page scrolls, or Tab leaves the game
   });
+  window.addEventListener('keyup', (e) => down.delete(e.code));
+
+  window.addEventListener('mousedown', (e) => {
+    if (!c.live || c.lent) return;
+    if (!c.locked && e.target !== canvas) return; // a button or a close-up has it
+    chance();
+    if (press(`Mouse${e.button}`, 'click')) e.preventDefault();
+  });
+  window.addEventListener('mouseup', (e) => down.delete(`Mouse${e.button}`));
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  window.addEventListener('mouseup', () => {
-    dragging = false;
-  });
+
   window.addEventListener('mousemove', (e) => {
     if (c.locked) {
-      if (performance.now() < skipLookUntil) return;
+      if (now() >= skipLookUntil) look(e.movementX || 0, e.movementY || 0);
+    } else if (c.freeLook) {
+      pointerX = e.clientX;
       look(e.movementX || 0, e.movementY || 0);
-    } else if (dragging && !c.lent) look((e.movementX || 0) * 1.4, (e.movementY || 0) * 1.4);
+    }
+  });
+  document.addEventListener('mouseleave', () => {
+    pointerX = -1; // out of the window: stop turning
+  });
+
+  function away() {
+    down.clear();
+    pointerX = -1;
+    emit('blur');
+  }
+  window.addEventListener('blur', away);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) away();
   });
 
   document.addEventListener('pointerlockchange', () => {
     const was = c.locked;
+    const mine = givingBack;
     c.locked = document.pointerLockElement === canvas;
-    dragging = false;
+    if (!c.locked) givingBack = false;
     if (c.locked) {
-      everLocked = true;
-      c.lockUnavailable = false;
+      clearTimeout(retryTimer);
+      pointerX = -1;
+      if (!was) skipLookUntil = now() + 80;
+      // A lock that arrives late, after a menu or a text box has opened, would hide the cursor.
+      if (!wants || c.lent) c.release();
     }
-    if (c.locked && !was) skipLookUntil = performance.now() + 80;
     emit('lock', c.locked);
-    // Esc while locked only releases the lock (the browser swallows the key), so treat it as pause.
-    if (was && !c.locked) emit('pause', { source: 'unlock' });
-  });
-  let everLocked = false;
-  document.addEventListener('pointerlockerror', () => {
-    c.locked = false;
-    // A refusal after it has worked before is the browser's short wait after Esc; a
-    // refusal when it has never worked means it never will here.
-    if (!everLocked) c.lockUnavailable = true;
+    // Esc while the mouse is captured only lets it go: the browser keeps the key to itself.
+    if (was && !c.locked && !mine && wants) escape('unlock');
   });
 
   apply();

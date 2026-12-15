@@ -34,10 +34,17 @@ export const AI = {
   // And after any other refusal (wrong key, no access, unpaid account). Long, because each
   // return of a dead key costs a player time, and several at once would fail the request.
   keyRefusedMs: 6 * 60 * 60_000,
-  keySwitchMs: 1500, // no more switching once the player has waited this long
+  // And after no answer, no connection or a provider error (5xx): short, it may pass.
+  keyDownMs: 30_000,
+  // One rule for moving on: the next key is tried when this one is at fault or does not
+  // answer, up to keysPerRequest keys, while at least keyMinMs of timeoutMs is left. Each key
+  // gets keyTryMs to answer, or all the time left when it is the last that could be tried.
+  keyTryMs: 3000,
+  keyMinMs: 1500,
+  keysPerRequest: 3,
 
   timeoutMs: 6000, // then the hand-written line is used
-  maxTokens: 120, // fixed here; a request cannot ask for more
+  maxTokens: 90, // fixed here; a request cannot ask for more
   temperature: 0.8,
   // Provider-specific options, sent as they are. This model thinks before it answers unless
   // told not to, which is slow, costs more and is not covered by maxTokens.

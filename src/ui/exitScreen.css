@@ -16,6 +16,13 @@
   letter-spacing: 0.04em;
   cursor: default;
   user-select: none;
+  animation: exit-dark 0.9s ease-in both; /* out of the daylight at the top of the stairs */
+}
+
+@keyframes exit-dark {
+  from {
+    opacity: 0;
+  }
 }
 
 .exit-lines {

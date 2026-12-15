@@ -58,3 +58,31 @@ export function lookDelta(dx, dy, sensitivity = 1, invertY = false) {
   const k = MOUSE_RADIANS_PER_PIXEL * (Number.isFinite(sensitivity) && sensitivity > 0 ? sensitivity : 1);
   return { yaw: -dx * k, pitch: (invertY ? dy : -dy) * k };
 }
+
+// --- Jumping ---------------------------------------------------------------------------------
+
+export const JUMP_SPEED = 3.9; // metres a second, upward
+export const GRAVITY = 13; // a little stronger than real: a jump should feel quick, not floaty
+
+// One step of a jump. Returns the new height and speed; `landed` is how hard (0 = still up).
+export function stepJump(y, vy, dt) {
+  if (y <= 0 && vy <= 0) return { y: 0, vy: 0, landed: 0 };
+  const speed = vy - GRAVITY * dt;
+  const height = y + ((vy + speed) / 2) * dt;
+  if (height <= 0) return { y: 0, vy: 0, landed: Math.max(0.01, -speed / JUMP_SPEED) };
+  return { y: height, vy: speed, landed: 0 };
+}
+
+// --- Looking round where the browser will not capture the mouse ---------------------------------
+// The view follows the pointer with no button held. At the sides of the window the pointer has
+// nowhere left to go, so the view keeps turning: -1 (left) to 1 (right), 0 in the middle.
+export const EDGE_BAND = 0.12; // of the window's width, on each side
+export const EDGE_TURN = 1.9; // radians a second right at the edge
+
+export function edgeTurn(x, width, band = EDGE_BAND) {
+  if (!(width > 0) || !Number.isFinite(x)) return 0;
+  const t = Math.max(0, Math.min(1, x / width));
+  if (t < band) return -((band - t) / band);
+  if (t > 1 - band) return (t - (1 - band)) / band;
+  return 0;
+}

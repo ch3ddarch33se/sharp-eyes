@@ -1,11 +1,35 @@
 # Sharp Eyes
 
-A short first-person browser game for a dystopian story project. You are a citizen. Every
-morning is the Daily Walk: a looping hallway where you turn back if something has changed
-and keep walking if nothing has. Then the exit screen scores you, the rest of the day is
-yours to wander, and you go home and sleep. Day 1 takes three to five minutes.
+A first-person browser game for a dystopian story project. You are a citizen. You wake up at
+home, and the day is yours: walk the city, talk to anyone, try any door, read what people
+left behind. At the end of the street is the Daily Walk, a looping hallway where you turn
+back if something has changed and keep walking if nothing has. Eight right answers, one more
+at EXIT 8, and there are stairs up into the daylight. Walk it or don't. Go home and sleep
+when you like, and the next day is different.
 
 Mild horror and flickering lights.
+
+**Play it:** https://sharp-eyes.vercel.app
+
+## Controls
+
+| Key | Does |
+| --- | --- |
+| Mouse | look around |
+| W A S D | walk |
+| Left Shift | run (outdoors) |
+| Space | jump |
+| C | crouch |
+| E or click | use, talk, read |
+| M | map |
+| Tab | what you have noticed |
+| Esc | closes whatever is open; with nothing open, the menu |
+
+Every key but Esc can be changed under Controls, on the title screen or in the menu. The menu
+covers the whole screen, so stopping the game does not help in the hallway.
+
+At a showcase, **F9** (or Alt+Shift+R) puts everything back to the title screen for the next
+player, settings and changed keys included.
 
 ## Run it
 
@@ -20,10 +44,19 @@ internet. Tests: `npm test`.
 ## Layout
 
 - `src/data/` — every line of in-world text, dialogue and lore, kept apart from the code.
-  `days.js` is what each day contains and every number that tunes it (how long the walk
-  is, the clock, the scoring); `canon.js` is the story the world comes from (Draft 3 in
-  `docs/build-brief.md`), word for word; `anomalies.js` is what can change in the hallway.
-- `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/` — the game.
+  Lines written for the game, not taken from the story or the world bible, are marked `NEW`.
+  - `world.js`: things to notice in the city, street signs, hints, what happens if you are reported
+  - `streetLife.js`: what people say to each other, and the events of the day
+  - `doors.js`: what is behind every door
+  - `cityToys.js`, `eastSide.js`, `westSide.js`: things to use, the school and the wall, the old
+    station and Processing
+  - `home.js`: your own home
+  - `anomalies.js`: what can change in the hallway
+  - `days.js`: what each day contains and the numbers that tune it (the clock, the scoring)
+  - `dialogue/`: hand-written replies for everyone you can talk to, and how they react to odd lines
+  - `canon.js`: the story the world comes from (Draft 3 in `docs/build-brief.md`), word for word
+- `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/` — the game. Models,
+  textures, sounds and music are all made by this code; there are no asset files.
 - `api/` — one small server function, `/api/chat`, used for typed conversations.
 - `docs/` — the build brief and the world bible.
 
@@ -31,9 +64,24 @@ internet. Tests: `npm test`.
 
 Every character has hand-written replies, and the game is complete with only those.
 If a model is set up, `/api/chat` asks it for a reply first and falls back to the
-hand-written line on any error, timeout or limit. After the walk the model is also given the
-character's hand-written lines on whatever it is asked about, so that it tells the same story
-and does not make things up.
+hand-written line on any error, timeout or limit. The model is also given the character's
+hand-written lines on whatever it is asked about, so that it tells the same story and does
+not make things up.
+
+Nothing the player types is refused. People react to it the way people in this city would.
+`src/game/topicGuard.js` says what kind of line it is (homework, code, writing, a web search,
+a trick, something dangerous, something rude, or someone who is hurting), and the character
+is told how a real person takes it. The first odd question gets a puzzled laugh or a glance
+at a phone; the next one, an excuse and a walk away. Something dangerous gets you reported: people stare, and two officials in grey coats come
+looking for you.
+Rudeness ends the conversation. Someone who is hurting gets quiet kindness, never a report.
+The kiosk is a machine: it never walks away, but it logs and reports. The model ends its
+reply with `[leaves]` or `[reports]` when the person walks off or reports you; the server
+reads the tag, takes it off, and answers `{ ok: true, reply, act }`.
+
+Nobody ever gives real help from outside the world. A reply with a sum, code, numbered steps,
+a recipe, a web address or a school fact in it is thrown away, and so is one the provider
+would not write; the game then uses its hand-written line, and the model stays on.
 
 **The API key is never in this repository.** It is read from an environment variable on the
 server. In Vercel: open the project, then Environment Variables.
@@ -51,10 +99,13 @@ keys in the backend of an app: they are for coding tools only.) Keys from any ot
 OpenAI-compatible service need their own address next to them. If it is a private address,
 keep it out of this repository like the key.
 
-With several keys, each request uses the next one in the list. A key the provider refuses
-sits out for six hours (one minute after "too many requests"), and the next one is tried at
-once. Take refused keys out of the list: every new copy of the function has to find them
-again, and the player waits while it does. On your own computer the keys and the address can
+With several keys, each request uses the next one in the list. When a key fails, the next
+one is tried at once: up to three keys a request, each given three seconds to answer, while
+there is still time inside the six-second limit. A key the provider refuses sits out for six
+hours, one that gets "too many requests" for a minute, and one that does not answer, cannot
+be reached or gets a provider error for thirty seconds. When every key fails, the game uses
+its hand-written line. Take refused keys out of the list: every new copy of the function has
+to find them again, and the player waits while it does. On your own computer the keys and the address can
 be kept in `.env.local`, which git ignores; a test checks that neither is in any other file.
 
 The default address, the model, the timeout and the limits are in `api/_config.js`. With no

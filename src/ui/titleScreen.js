@@ -1,12 +1,18 @@
 import './titleScreen.css';
 import { RANGES } from '../game/settings.js';
+import { buildControlsList } from './controlsList.js';
 
-// Title sheet over the running corridor: rules, settings and credits. All text comes
-// from the caller; only the controls hint is HTML (ours, with <kbd> tags).
+// Title sheet over the running corridor: rules, controls, settings and credits. All text
+// comes from the caller; only the controls hint is HTML (ours, with <kbd> tags).
 
 const SWALLOW = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyE', 'Escape']);
 
-const SLIDERS = [{ key: 'sensitivity', label: 'Mouse sensitivity', show: (v) => `${v.toFixed(1)}×` }];
+const percent = (v) => `${Math.round(v * 100)}%`;
+const SLIDERS = [
+  { key: 'volume', label: 'Volume', show: percent },
+  { key: 'music', label: 'Music', show: percent },
+  { key: 'sensitivity', label: 'Mouse sensitivity', show: (v) => `${v.toFixed(1)}×` },
+];
 
 const CHOICES = [
   {
@@ -41,6 +47,14 @@ const CHOICES = [
     options: [
       [false, 'Normal'],
       [true, 'Inverted'],
+    ],
+  },
+  {
+    key: 'fullscreen',
+    label: 'Full screen while playing',
+    options: [
+      [true, 'On'],
+      [false, 'Off'],
     ],
   },
 ];
@@ -120,7 +134,7 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
     rows.push({ key: choice.key, buttons });
   }
 
-  // Sliders (mouse sensitivity).
+  // Sliders.
   const sliders = SLIDERS.map((def) => {
     const row = el('div', 'ts-row');
     const id = `ts-label-${++uid}`;
@@ -204,11 +218,14 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
 
 export function createTitleScreen(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, title, rules, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  const { settings, bindings, title, rules, warning, credits, controlsHint, onStart, onResetSave } = opts;
   let node = null;
   let content = null;
+  let hint = null;
   let view = 'main';
   let returnFocus = null;
+  let controlsList = null; // while the controls view is up
+  let offBindings = null;
 
   function startGame() {
     if (!node) return;
@@ -236,9 +253,14 @@ export function createTitleScreen(root, options = {}) {
 
     const actions = el('div', 'ts-actions');
     const start = button('ts-btn ts-primary', 'START', startGame);
+    actions.append(start);
+    if (bindings) {
+      const keys = button('ts-btn', 'CONTROLS', () => go('controls', keys));
+      actions.append(keys);
+    }
     const set = button('ts-btn', 'SETTINGS', () => go('settings', set));
     const cred = button('ts-btn', 'CREDITS', () => go('credits', cred));
-    actions.append(start, set, cred);
+    actions.append(set, cred);
     box.append(actions);
     return { box, focus: start };
   }
@@ -270,18 +292,29 @@ export function createTitleScreen(root, options = {}) {
     return wrap;
   }
 
+  function dropControlsList() {
+    if (controlsList) controlsList.dispose();
+    controlsList = null;
+  }
+
   function go(next, opener) {
     if (!node) return;
+    dropControlsList();
     let built;
-    if (next === 'settings') {
+    let nextView = next;
+    if (next === 'controls' && bindings) {
+      controlsList = buildControlsList(bindings);
+      built = buildSub('CONTROLS', controlsList.node, false);
+    } else if (next === 'settings') {
       built = buildSub('SETTINGS', buildSettingsControls(settings, { onResetSave }), false);
     } else if (next === 'credits') {
       built = buildSub('CREDITS', buildCredits(), true);
     } else {
       built = buildMain();
+      nextView = 'main';
     }
     const from = view;
-    view = next === 'settings' || next === 'credits' ? next : 'main';
+    view = nextView;
     if (opener) returnFocus = opener.textContent;
     content.replaceChildren(built.box);
     // Coming back to the main view, put focus on the button that left it.
@@ -293,13 +326,22 @@ export function createTitleScreen(root, options = {}) {
     target.focus({ preventScroll: true });
   }
 
+  // What Esc does here: stop waiting for a key, or go back from a sub view to the main one.
+  function back() {
+    if (!node) return;
+    if (controlsList && controlsList.cancelCapture()) return;
+    if (view !== 'main') go('main');
+  }
+
   function onKey(e) {
     if (!node || !SWALLOW.has(e.code)) return;
+    // The controls list is waiting for a key: that key is its own, Esc included.
+    if (controlsList && controlsList.capturing) return;
     // Capture phase on window: the game never sees these while the title is up.
     e.stopPropagation();
     if (e.code === 'Escape') {
       e.preventDefault();
-      if (view !== 'main' && !e.repeat) go('main');
+      if (!e.repeat) back();
       return;
     }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
@@ -312,11 +354,28 @@ export function createTitleScreen(root, options = {}) {
     }
   }
 
+  // The hint may be a function of the current bindings: drawn fresh each time.
+  function drawHint() {
+    if (!hint) return;
+    let html = '';
+    try {
+      html = typeof controlsHint === 'function' ? controlsHint() : controlsHint;
+    } catch (err) {
+      console.error('controls hint failed', err);
+    }
+    hint.innerHTML = String(html ?? ''); // trusted: written by us, holds <kbd> tags
+    hint.hidden = !html;
+  }
+
   function hide() {
     window.removeEventListener('keydown', onKey, true);
+    dropControlsList();
+    if (offBindings) offBindings();
+    offBindings = null;
     if (node) node.remove();
     node = null;
     content = null;
+    hint = null;
   }
 
   function show() {
@@ -328,9 +387,17 @@ export function createTitleScreen(root, options = {}) {
     content = el('div', 'ts-content');
     sheet.append(content);
     if (controlsHint) {
-      const hint = el('div', 'ts-hint');
-      hint.innerHTML = String(controlsHint); // trusted: written by us, holds <kbd> tags
+      hint = el('div', 'ts-hint');
       sheet.append(hint);
+      drawHint();
+      if (bindings && typeof bindings.onChange === 'function') {
+        try {
+          const off = bindings.onChange(drawHint);
+          offBindings = typeof off === 'function' ? off : null;
+        } catch {
+          // The hint just stays as first drawn.
+        }
+      }
     }
     node.append(sheet);
     (root || document.body).append(node);
@@ -343,6 +410,7 @@ export function createTitleScreen(root, options = {}) {
   return {
     show,
     hide,
+    back,
     get isOpen() {
       return node !== null;
     },

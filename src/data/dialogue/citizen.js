@@ -1,0 +1,298 @@
+// Anyone the player stops on the street.
+// Every line in this file is NEW (not from the story documents): the author should review it.
+// Voice: an ordinary, tired adult on the way to work. Eyes down, polite, in a hurry, and not keen
+// to be seen talking for long. Believes the official story and never explains anything away;
+// when a question gets close to something, they change the subject.
+// places.nervous: jumpy, sure they are being watched.
+// places.proud: a high percentile and pleased about it.
+// places.cheerful: back from the Wellness Centre. Bright, rested, word-perfect. They never say
+// where they have been.
+
+export default {
+  id: 'citizen',
+  name: 'Citizen',
+  hint: 'Ask about the walk, the way, the square…',
+  greeting: [
+    'Morning. Sorry, I\'m in a bit of a hurry.',
+    'Yes? Quickly, please.',
+    'Oh. Hello. Do I know you?',
+    'Morning. Sharp eyes keep us safe.',
+  ],
+  groups: [
+    {
+      id: 'marr',
+      keywords: ['marr', 'elias'],
+      lines: [
+        'Elias Marr. Forty days lost, one rule found. The little ones chant it every morning.',
+        'Resting now, I heard. He\'s earned it.',
+        'He proved it through scientific study. It\'s on the plaque.',
+      ],
+    },
+    {
+      id: 'okafor',
+      keywords: ['okafor', 'curtain', 'across the way', 'across the street', 'his house'],
+      lines: [
+        'Okafor? I don\'t really know the street. Have you done your walk yet?',
+        'The house without curtains? I wouldn\'t know. Lovely morning, isn\'t it?',
+        'I don\'t know anything about that. Is it going to rain, do you think?',
+        'I keep my eyes down. Speaking of which, I\'m late.',
+      ],
+    },
+    {
+      id: 'statue',
+      keywords: ['statue', 'bronze', 'plaque', 'hero', 'chant', 'forty', 'the square', 'town square', 'pointing'],
+      lines: [
+        'He points at the hallway entrance. Has done all my life.',
+        '"Forty days lost. One rule found. Sharp eyes keep us safe." You know it.',
+        'The children chant under him every morning. It\'s sweet.',
+      ],
+    },
+    {
+      id: 'lost',
+      keywords: ['lost', 'missing', 'disappear', 'gone', 'taken', 'never came back', 'vanish'],
+      lines: [
+        'Missing? I don\'t think so. People are just busy.',
+        'People move away. For work, I expect. I should get on.',
+        'I wouldn\'t know. You shouldn\'t ask people that, it worries them.',
+        'Someone at work stopped coming in. Getting support, I expect. That\'s what the Centre is for.',
+      ],
+    },
+    {
+      id: 'wellness',
+      keywords: ['wellness', 'centre', 'center', 'rehab', 'grey building', 'gray building', 'windowless'],
+      lines: [
+        'The new Centre? It\'s for people who need support. I\'m sure it\'s very calm in there.',
+        'COMING SOON, the fence said. Now it\'s here. Very clean building.',
+        'I hear people come back so rested. Not that I know anyone.',
+        'For your peace of mind. It says so.',
+      ],
+    },
+    {
+      id: 'help',
+      keywords: ['help', 'where', 'direction', 'which way', 'way to', 'get to', 'school', 'eastgate', 'elementary', 'station', 'east', 'west'],
+      lines: [
+        'The Daily Walk? End of the street, past the square.',
+        'The kiosk is in the square. It\'s the one that talks.',
+        'Eastgate Elementary is at the east end of the street.',
+        'The old station is at the west end. It\'s closed. Nothing down there.',
+        'Help? Do your walk and get to work on time. That\'s all anyone needs.',
+      ],
+    },
+    {
+      id: 'observers',
+      keywords: ['observer', 'informant', 'watching', 'watched', 'undercover', 'spy', 'spies'],
+      lines: [
+        'Civic Observers walk among us. Thank them for your safety. That\'s what the posters say.',
+        'I wouldn\'t know who they are. That\'s the point, I suppose.',
+        'Could be anyone. Could be me. It isn\'t. I mean, I wouldn\'t say.',
+      ],
+    },
+    {
+      id: 'kiosk',
+      keywords: ['kiosk', 'report', 'concern', 'complain', 'logged', 'terminal'],
+      lines: [
+        'The kiosk logs your concern and thanks you. Very polite.',
+        'I\'ve never reported anyone. I mean, I would. If I had to.',
+        'Complaints go to the kiosk. Mine never needed to.',
+      ],
+    },
+    {
+      id: 'cameras',
+      keywords: ['camera', 'lamppost', 'lamp post', 'sleep soundly', 'recording'],
+      lines: [
+        'INSTALLED FOR YOUR SAFETY. SLEEP SOUNDLY. And I do. Mostly.',
+        'Don\'t stare at it. I mean, you can. It\'s for safety.',
+        'One on every lamppost. You stop noticing them. That\'s the idea, I suppose.',
+      ],
+    },
+    {
+      id: 'taxes',
+      keywords: ['tax', 'bill', 'money', 'cutoff', 'threshold', 'household', 'bottom'],
+      lines: [
+        'The bill shows what each of us added. Nobody talks at dinner the day it comes.',
+        'Nobody knows where the line is. You do your walk and hope.',
+        'Ours went up a little. We\'ll do better. Everyone says that.',
+      ],
+    },
+    {
+      id: 'score',
+      keywords: ['score', 'percentile', 'rank', 'result'],
+      lines: [
+        'Middling. Middling is safe.',
+        'Mine\'s fine. I don\'t look at it too hard.',
+        'The exit screen tells you your percentile. I try not to think about it till the bill comes.',
+      ],
+    },
+    {
+      id: 'hallway',
+      keywords: ['hallway', 'corridor', 'loop', 'exit', 'door', 'anomal', 'face', 'turn back'],
+      lines: [
+        'Eyes down, find what\'s different, turn back if you must. Don\'t make a habit of turning back.',
+        'Never trust a face. That\'s the first thing they teach you.',
+        'Every walk begins clean. Don\'t go comparing it to yesterday.',
+      ],
+    },
+    {
+      id: 'walk',
+      keywords: ['walk', 'wristband', 'band', 'ding', 'locker', 'hesitat'],
+      lines: [
+        'Every morning, same as everyone. About eight minutes if you\'re clean.',
+        'Scan the band, bags in the locker, in you go.',
+        'The ding means you\'re doing it right. It dings a lot, so I must be.',
+      ],
+    },
+    {
+      id: 'tiles',
+      keywords: ['tile', 'floor', 'red', 'pink', 'colour', 'color', 'crosswalk', 'paint'],
+      lines: [
+        'Red? They\'re tiles. I don\'t look at the colour, I look for what\'s different.',
+        'The crosswalks went red. Everyone stops for red.',
+        'Compare it to yesterday? You\'re not meant to. Every walk begins clean.',
+      ],
+    },
+    {
+      id: 'notebook',
+      keywords: ['notebook', 'paper', 'pencil', 'write', 'writing', 'draw', 'diary'],
+      lines: [
+        'Paper? Put that away. Not out here.',
+        'Paper\'s banned in the walk. Keeps it fair.',
+        'I don\'t write anything down. Nothing to write.',
+      ],
+    },
+    {
+      id: 'smalltalk',
+      keywords: ['weather', 'rain', 'cold', 'sunny', 'tired', 'sleep', 'work', 'job', 'busy', 'how was your day', 'nice day'],
+      lines: [
+        'Grey again. It\'s usually grey.',
+        'Tired. Everyone\'s tired. Walk, then work.',
+        'Work\'s fine. Same as yesterday. Not that I compare.',
+        'Another day. Walk, work, home, sleep.',
+      ],
+    },
+    {
+      id: 'who',
+      keywords: ['who are you', 'your name', 'yourself', 'about you', 'live here', 'how are you'],
+      lines: [
+        'Nobody. Just on my way to work.',
+        'Just someone on the street. Like you.',
+        'Fine, thanks. Busy.',
+        'I\'d rather not give my name out here. Nothing personal.',
+      ],
+    },
+  ],
+  generic: [
+    'Sorry, I\'m in a bit of a hurry.',
+    'Mm. Yes. Sharp eyes keep us safe.',
+    'I don\'t really talk on the street. No offence.',
+    'Sorry? I wasn\'t listening. Long night.',
+    'I should get on. Lots to do before the walk.',
+    'That\'s nice. I\'m sure it\'s fine.',
+  ],
+  goodbye: [
+    'Have a good walk.',
+    'Sharp eyes.',
+    'Right. Mind how you go.',
+    'Off I go, then.',
+  ],
+  places: {
+    nervous: {
+      greeting: [
+        'Oh! You startled me. Morning.',
+        'Is something wrong? Did I do something?',
+        'Morning. Don\'t stand so close. The camera... never mind.',
+      ],
+      generic: [
+        'Sorry. I\'m not supposed to... I mean, I\'m busy.',
+        'Can we not stand here? Right under the lamppost?',
+        'I haven\'t done anything. I\'m just going to work.',
+        'Please keep your voice down.',
+      ],
+      groups: [
+        {
+          id: 'cameras',
+          keywords: ['camera', 'lamppost', 'lamp post', 'sleep soundly', 'recording'],
+          lines: [
+            'Don\'t point at it. Please.',
+            'It\'s for our safety. I\'m very grateful for it. Very.',
+            'I wave at it sometimes. So it knows I\'m friendly.',
+          ],
+        },
+        {
+          id: 'observers',
+          keywords: ['observer', 'informant', 'watching', 'watched', 'undercover', 'spy', 'spies'],
+          lines: [
+            'Are you one? You can tell me. I mean, you can\'t. I know.',
+            'I thank them every day. Out loud. Just in case.',
+            'I don\'t talk about that. I don\'t talk about anything.',
+          ],
+        },
+      ],
+    },
+    proud: {
+      greeting: [
+        'Morning! Lovely day for a clean walk.',
+        'Morning. Eyes sharp? Mine always are.',
+        'Hello! Our household got public praise again. Not that I\'m counting.',
+      ],
+      generic: [
+        'Eyes down, find it, turn back. It\'s not hard if you pay attention.',
+        'Sharp eyes keep us safe. Some of us take that seriously.',
+        'Our bill came to nothing this month. Nothing at all.',
+        'You just have to want it a bit more than the person next to you.',
+      ],
+      groups: [
+        {
+          id: 'score',
+          keywords: ['score', 'percentile', 'rank', 'result'],
+          lines: [
+            'High. Very high. I don\'t like to say exactly, it sounds like boasting.',
+            'I\'ve beaten my own score every week this month.',
+            'The secret is not hesitating. The band notices.',
+          ],
+        },
+        {
+          id: 'taxes',
+          keywords: ['tax', 'bill', 'money', 'cutoff', 'threshold', 'household', 'bottom'],
+          lines: [
+            'Our household pays nothing. We earned that.',
+            'The bottom? I\'ve never been near it. I couldn\'t tell you where it is.',
+            'If your bill\'s high, walk better. It really is that simple.',
+          ],
+        },
+      ],
+    },
+    cheerful: {
+      greeting: [
+        'Good morning! Isn\'t it a beautiful, tidy street?',
+        'Hello! I slept so well. Sharp eyes keep us safe!',
+        'Good morning! Have you done your walk? Mine was perfect.',
+      ],
+      generic: [
+        'Everything\'s just as it should be.',
+        'I feel wonderful. Rested. Really rested.',
+        'Sharp eyes keep us safe. I love saying it.',
+        'Isn\'t it nice how everything matches?',
+      ],
+      groups: [
+        {
+          id: 'wellness',
+          keywords: ['wellness', 'centre', 'center', 'rehab', 'grey building', 'gray building', 'windowless', 'where were you', 'where have you been', 'away'],
+          lines: [
+            'The Centre? It\'s a lovely building. Why do you ask?',
+            'Where have I been? Here, of course. Where else would I be?',
+            'For your peace of mind. Isn\'t that a lovely thing to build?',
+          ],
+        },
+        {
+          id: 'lost',
+          keywords: ['lost', 'missing', 'disappear', 'gone', 'taken', 'never came back', 'vanish'],
+          lines: [
+            'Lost? Nobody\'s lost. Everybody\'s exactly where they should be.',
+            'Forty days lost, one rule found! That\'s the only lost I know.',
+            'People come and go. It\'s nothing to worry about. I don\'t worry anymore.',
+          ],
+        },
+      ],
+    },
+  },
+};

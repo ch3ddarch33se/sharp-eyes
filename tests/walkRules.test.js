@@ -10,7 +10,7 @@ import {
   exitScreenLines,
   familyNote,
 } from '../src/game/walkRules.js';
-import { DAYS, CLOCK, SCORING, EXIT_LINES, BILL, CITIZEN, TILES_EXCHANGE, FAMILY_NOTES, NOTE_RULES, dayData } from '../src/data/days.js';
+import { DAYS, CLOCK, SCORING, EXIT_LINES, BILL, CITIZEN, FAMILY_NOTES, NOTE_RULES, dayData } from '../src/data/days.js';
 import { ANOMALY_BY_ID } from '../src/data/anomalies.js';
 import { SCREEN_TEXT } from '../src/data/canon.js';
 import { ordinal } from '../src/game/scoring.js';
@@ -120,7 +120,7 @@ test('the exit screen: the citizen line, only the flags that apply, then the tri
 
 test('day data: every anomaly named exists, Day 1 has the showcase beats, key lines are word for word', () => {
   for (const d of DAYS) {
-    for (const id of [...d.walk.first, ...d.walk.pool]) assert.ok(ANOMALY_BY_ID[id], `day ${d.day}: no anomaly "${id}"`);
+    for (const id of [...d.walk.first.flat(), ...d.walk.pool]) assert.ok(ANOMALY_BY_ID[id], `day ${d.day}: no anomaly "${id}"`);
     assert.ok(d.walk.pool.every((id) => !ANOMALY_BY_ID[id].story));
     assert.equal(d.walk.target, 8, 'the way out is always EXIT 8');
     assert.equal(d.walk.signStep, undefined, 'the sign counts one per right answer, nothing else');
@@ -128,12 +128,9 @@ test('day data: every anomaly named exists, Day 1 has the showcase beats, key li
   const one = dayData(1);
   assert.equal(one.trial.line, 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.');
   assert.ok(one.walk.first.length >= 1, 'one obvious anomaly early');
-  assert.equal(one.outside.tilesExchange, true);
-  assert.deepEqual(
-    TILES_EXCHANGE.map((l) => l.text),
-    ['Danny, why are the tiles red?', "Don't worry about the tiles. Just focus on the hair."],
-  );
-  assert.equal(dayData(99).day, DAYS[DAYS.length - 1].day);
+  // Later days are made as they are needed; the way out is still EXIT 8.
+  assert.equal(dayData(99).walk.target, 8);
+  assert.equal(dayData(0), DAYS[0]);
 });
 
 test('the note on the bill follows how the walk went', () => {

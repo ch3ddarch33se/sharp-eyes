@@ -1,14 +1,20 @@
 // Player settings, kept in one JSON value in localStorage. Storage may be missing or
 // throw (private windows, locked-down school laptops): then settings live in memory only.
 
+import { cleanBindings, sameBindings } from './bindings.js';
+
 const STORAGE_KEY = 'sharpEyes.settings.v1';
 
 const DEFAULTS = Object.freeze({
   muted: false,
+  volume: 1, // everything you hear
+  music: 0.8, // the music on its own, on top of the volume
   textSize: 'normal',
   graphics: 'auto',
   sensitivity: 1, // mouse look speed, as a multiple of the default
   invertY: false,
+  fullscreen: true, // the browser's full screen while a day is being played
+  bindings: Object.freeze({}), // only the changed controls; see bindings.js
 });
 
 const ALLOWED = {
@@ -16,21 +22,38 @@ const ALLOWED = {
   textSize: ['normal', 'large', 'xlarge'],
   graphics: ['auto', 'low', 'high'],
   invertY: [false, true],
+  fullscreen: [true, false],
 };
 
 // Settings that are a number within a range.
 export const RANGES = Object.freeze({
+  volume: Object.freeze({ min: 0, max: 1, step: 0.1 }),
+  music: Object.freeze({ min: 0, max: 1, step: 0.1 }),
   sensitivity: Object.freeze({ min: 0.3, max: 2.5, step: 0.1 }),
 });
 
 export const TEXT_SCALE = Object.freeze({ normal: 1, large: 1.2, xlarge: 1.45 });
 
 function isValid(key, value) {
+  if (key === 'bindings') return !!value && typeof value === 'object' && !Array.isArray(value);
   if (Object.prototype.hasOwnProperty.call(RANGES, key)) {
     const r = RANGES[key];
     return typeof value === 'number' && Number.isFinite(value) && value >= r.min && value <= r.max;
   }
   return Object.prototype.hasOwnProperty.call(ALLOWED, key) && ALLOWED[key].includes(value);
+}
+
+// Objects are copied in and out, so nobody can change a stored value behind our back.
+function copy(key, value) {
+  return key === 'bindings' ? cleanBindings(value) : value;
+}
+
+function same(key, a, b) {
+  return key === 'bindings' ? sameBindings(a, b) : a === b;
+}
+
+function copyAll(values) {
+  return { ...values, bindings: { ...values.bindings } };
 }
 
 function defaultStorage() {
@@ -42,14 +65,14 @@ function defaultStorage() {
 }
 
 function load(storage) {
-  const out = { ...DEFAULTS };
+  const out = copyAll(DEFAULTS);
   try {
     const raw = storage && storage.getItem(STORAGE_KEY);
     if (!raw) return out;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return out;
     for (const key of Object.keys(DEFAULTS)) {
-      if (isValid(key, parsed[key])) out[key] = parsed[key];
+      if (isValid(key, parsed[key])) out[key] = copy(key, parsed[key]);
     }
   } catch {
     // Corrupt or unreadable: keep defaults.
@@ -81,19 +104,19 @@ export function createSettings(storage) {
   }
 
   function get(key) {
-    return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
+    return Object.prototype.hasOwnProperty.call(values, key) ? copy(key, values[key]) : undefined;
   }
 
   function set(key, value) {
-    if (!isValid(key, value) || values[key] === value) return false;
-    values = { ...values, [key]: value };
+    if (!isValid(key, value) || same(key, values[key], value)) return false;
+    values = { ...values, [key]: copy(key, value) };
     save();
-    notify(key, value);
+    notify(key, copy(key, values[key]));
     return true;
   }
 
   function all() {
-    return { ...values };
+    return copyAll(values);
   }
 
   function onChange(fn) {
@@ -104,14 +127,14 @@ export function createSettings(storage) {
 
   function reset() {
     const before = values;
-    values = { ...DEFAULTS };
+    values = copyAll(DEFAULTS);
     try {
       if (store) store.removeItem(STORAGE_KEY);
     } catch {
       // Nothing more to do without storage.
     }
     for (const key of Object.keys(DEFAULTS)) {
-      if (before[key] !== values[key]) notify(key, values[key]);
+      if (!same(key, before[key], values[key])) notify(key, copy(key, values[key]));
     }
   }
 

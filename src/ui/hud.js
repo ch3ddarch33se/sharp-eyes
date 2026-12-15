@@ -11,10 +11,12 @@ function el(tag, className, html) {
   return node;
 }
 
-export function createHud(root) {
+const plain = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// `keyLabel(action)` names the key that does something now (the player can change them).
+export function createHud(root, { keyLabel = () => 'E' } = {}) {
   const blink = el('div', 'blink');
   const crosshair = el('div', 'crosshair');
-  const clickToPlay = el('div', 'click-to-play');
   const hint = el('div', 'hint');
   const toast = el('div', 'toast');
   const band = el(
@@ -27,23 +29,20 @@ export function createHud(root) {
   const bandMeter = band.querySelector('.band-meter');
   const bandMeterFill = band.querySelector('.band-meter-fill');
   const dim = el('div', 'dim'); // the hallway's lights going low
-  const theoBand = el('div', 'band-theo');
-  band.append(theoBand);
   const objective = el('div', 'objective');
   let promptText = '';
+  let promptKey = ''; // the key it names: the player may change it while it is up
   const prompt = el('div', 'prompt');
-  const choice = el('div', 'choice');
   const fade = el('div', 'fade');
   const centerText = el('div', 'center-text');
   const debug = el('div', 'debug');
   debug.style.display = 'none';
-  root.append(dim, blink, crosshair, objective, prompt, choice, hint, toast, band, fade, centerText, clickToPlay, debug);
+  root.append(dim, blink, crosshair, objective, prompt, hint, toast, band, fade, centerText, debug);
 
   const panels = new Map();
   let toastTimer = 0;
   let dingTimer = 0;
   let bandTimer = 0;
-  let theoTimer = 0;
 
   const hud = {
     root,
@@ -60,7 +59,7 @@ export function createHud(root) {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
     },
-    // The band dings on every turn, right or wrong.
+    // The band dings when an answer in the hallway was right, and only then.
     ding() {
       band.classList.add('ding');
       band.classList.remove('warn');
@@ -91,13 +90,6 @@ export function createHud(root) {
         bandLine.textContent = '';
       }, ms);
     },
-    // A second, smaller line for Theo's band (his hesitations are his own).
-    theoBand(text, ms = 3200) {
-      theoBand.textContent = text || '';
-      theoBand.classList.toggle('show', !!text);
-      clearTimeout(theoTimer);
-      if (text && ms) theoTimer = setTimeout(() => theoBand.classList.remove('show'), ms);
-    },
     // The time outside, on the band. Red once you are late.
     setClock(text, late = false) {
       bandClock.textContent = text || '';
@@ -115,14 +107,18 @@ export function createHud(root) {
     setDim(alpha) {
       dim.style.opacity = String(Math.max(0, Math.min(1, Number(alpha) || 0)));
     },
+    // With nothing to say it fades out with its words still on it, not as an empty box.
     setObjective(text) {
-      objective.textContent = text || '';
+      if (text) objective.textContent = text;
       objective.classList.toggle('show', !!text);
     },
-    // "[E] do the thing" under the crosshair.
+    // "[E] do the thing" under the crosshair, with whichever key does it now.
     setPrompt(text) {
+      const key = text ? keyLabel('use') : promptKey;
+      if ((text || '') === promptText && key === promptKey) return;
       promptText = text || '';
-      prompt.innerHTML = text ? `<kbd>E</kbd> ${text}` : '';
+      promptKey = key;
+      if (text) prompt.innerHTML = `<kbd>${plain(key)}</kbd> ${plain(text)}`;
       prompt.classList.toggle('show', !!text);
       crosshair.classList.toggle('on', !!text); // the reticle opens on anything you can use
     },
@@ -130,28 +126,11 @@ export function createHud(root) {
     setReticle(on) {
       crosshair.classList.toggle('on', !!on || !!promptText);
     },
-    // "Click to play": shown while the game is running but the mouse is not captured.
-    setClickToPlay(text) {
-      clickToPlay.textContent = text || '';
-      clickToPlay.classList.toggle('show', !!text);
-    },
     get promptText() {
       return promptText;
     },
     get bandVisible() {
       return band.style.visibility !== 'hidden';
-    },
-    // The loop-eight choice: two ways to walk, shown side by side. Pass null to hide.
-    setChoice(opts) {
-      choice.classList.toggle('show', !!opts);
-      if (!opts) return;
-      choice.innerHTML = '';
-      for (const side of [opts.back, opts.forward]) {
-        const card = el('div', 'choice-card');
-        card.append(el('div', 'choice-label', side.label), el('div', 'choice-note', side.note));
-        choice.append(card);
-      }
-      if (opts.reminder) choice.append(el('div', 'choice-reminder', opts.reminder));
     },
     // A flat colour over the whole view (white-out, fade to black).
     setFade(color, alpha) {
@@ -170,24 +149,19 @@ export function createHud(root) {
     setInGame(on) {
       const show = on ? '' : 'none';
       crosshair.style.display = show;
-      if (!on) clickToPlay.classList.remove('show');
       band.style.display = show;
       hint.style.display = show;
       objective.style.display = show;
       prompt.style.display = show;
-      choice.style.display = show;
     },
     // Clear everything a walk may have left on screen.
     resetWalkUi() {
       clearTimeout(bandTimer);
-      clearTimeout(theoTimer);
       clearTimeout(dingTimer);
       band.classList.remove('warn', 'ding');
       bandLine.textContent = '';
-      theoBand.classList.remove('show');
       hud.setObjective('');
       hud.setPrompt('');
-      hud.setChoice(null);
       hud.setFade('#000', 0);
       hud.setCenterText('');
       hud.setBlink(0);
@@ -246,5 +220,17 @@ export function createHud(root) {
   return hud;
 }
 
-export const CONTROL_HINT =
-  'Mouse to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · <kbd>Shift</kbd> faster outside · <kbd>E</kbd> or click to use · <kbd>Enter</kbd> talk · <kbd>Esc</kbd> pause';
+// One line that says how to play, with the keys as they are set now.
+export function controlHint(bindings) {
+  const k = (action) => `<kbd>${plain(bindings.label(action))}</kbd>`;
+  return [
+    'Mouse to look',
+    `${k('forward')}${k('left')}${k('back')}${k('right')} to move`,
+    `${k('run')} run`,
+    `${k('jump')} jump`,
+    `${k('use')} or click to use and talk`,
+    `${k('map')} map`,
+    `${k('notes')} noticed`,
+    '<kbd>Esc</kbd> close or menu',
+  ].join(' · ');
+}

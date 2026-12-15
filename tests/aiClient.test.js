@@ -63,7 +63,7 @@ test('offline or no answer: off at once, and asked again later (a few times only
   clock.t += 16_000;
   await ai.probe(); // e.g. the next player presses Start
   assert.equal(ai.status, 'on');
-  assert.deepEqual(await ai.respond(q), { text: 'Hi.' });
+  assert.deepEqual(await ai.respond(q), { text: 'Hi.', act: '' });
 
   const never = client([new Error('x'), new Error('x'), new Error('x'), new Error('x')]);
   await never.ai.probe();
@@ -86,9 +86,9 @@ test('before the answer to "is a model set up?" arrives, replies do not wait for
 });
 
 test('a model reply is used; the browser sends only character, place, text, earlier lines and story progress', async () => {
-  const { ai, calls } = client([ON(), jsonRes({ ok: true, text: ' Look down, Danny. ' })]);
+  const { ai, calls } = client([ON(), jsonRes({ ok: true, reply: ' Look down, Danny. ', act: '' })]);
   await ai.probe();
-  assert.deepEqual(await ai.respond({ ...q, unlocked: ['tiles'] }), { text: 'Look down, Danny.' });
+  assert.deepEqual(await ai.respond({ ...q, unlocked: ['tiles'] }), { text: 'Look down, Danny.', act: '' });
   const sent = JSON.parse(calls[1].init.body);
   assert.deepEqual(Object.keys(sent).sort(), ['character', 'history', 'place', 'text', 'unlocked']);
   assert.deepEqual(sent.history, [{ who: 'them', text: 'Hi.' }]);
@@ -100,7 +100,7 @@ test('two failures in a row, or four in all, switch to hand-written lines for th
   const { ai, calls } = client([ON(), jsonRes({ ok: false, reason: 'upstream' }, 502), jsonRes({ ok: true, text: 'Fine.' }), new Error('down'), jsonRes({ ok: false, reason: 'timeout' }, 504), jsonRes({ ok: true, text: 'never asked' })]);
   await ai.probe();
   assert.equal(await ai.respond(q), null);
-  assert.deepEqual(await ai.respond(q), { text: 'Fine.' }); // a success clears the run
+  assert.deepEqual(await ai.respond(q), { text: 'Fine.', act: '' }); // a success clears the run
   assert.equal(await ai.respond(q), null);
   assert.equal(await ai.respond(q), null);
   assert.equal(ai.status, 'off');
@@ -120,9 +120,9 @@ test('a model that works but is slow is used twice, then switched off', async ()
   const slow = (text) => (init, clock) => { clock.t += 5000; return jsonRes({ ok: true, text }); };
   const { ai, calls } = client([ON(), slow('one'), slow('two'), slow('three')]);
   await ai.probe();
-  assert.deepEqual(await ai.respond(q), { text: 'one' });
+  assert.deepEqual(await ai.respond(q), { text: 'one', act: '' });
   assert.equal(ai.status, 'on');
-  assert.deepEqual(await ai.respond(q), { text: 'two' });
+  assert.deepEqual(await ai.respond(q), { text: 'two', act: '' });
   assert.equal(ai.status, 'off');
   assert.equal(await ai.respond(q), null);
   assert.equal(calls.length, 3);
@@ -137,10 +137,10 @@ test('"too many requests" pauses the model without counting as a failure', async
   assert.equal(calls.length, 2);
   assert.equal(ai.status, 'on');
   clock.t += 31_000;
-  assert.deepEqual(await ai.respond(q), { text: 'Back.' });
+  assert.deepEqual(await ai.respond(q), { text: 'Back.', act: '' });
   assert.equal(await ai.respond(q), null);
   clock.t += 121_000; // the wait is capped at two minutes
-  assert.deepEqual(await ai.respond(q), { text: 'Again.' });
+  assert.deepEqual(await ai.respond(q), { text: 'Again.', act: '' });
 });
 
 test('a session has a call limit, some characters are never generated, and reset starts again', async () => {
@@ -153,7 +153,7 @@ test('a session has a call limit, some characters are never generated, and reset
   assert.equal(calls.length, 3);
   ai.reset();
   await ai.probe();
-  assert.deepEqual(await ai.respond(q), { text: 'c' });
+  assert.deepEqual(await ai.respond(q), { text: 'c', act: '' });
 });
 
 test('a reply that arrives after a reset is ignored, and nothing ever throws', async () => {
@@ -166,4 +166,24 @@ test('a reply that arrives after a reset is ignored, and nothing ever throws', a
   assert.equal(await pending, null);
   await ai.probe();
   assert.equal(await ai.respond(q), null);
+});
+
+test('the person may walk off or report the player; anything else the server says about it is ignored', async () => {
+  const { ai } = client([ON(), jsonRes({ ok: true, reply: 'I have to go.', act: 'leaves' }), jsonRes({ ok: true, reply: 'I am telling.', act: 'reports' }), jsonRes({ ok: true, reply: 'Hm.', act: 'explodes' }), jsonRes({ ok: true, reply: 'Hm.' })]);
+  await ai.probe();
+  assert.deepEqual(await ai.respond(q), { text: 'I have to go.', act: 'leaves' });
+  assert.deepEqual(await ai.respond(q), { text: 'I am telling.', act: 'reports' });
+  assert.deepEqual(await ai.respond(q), { text: 'Hm.', act: '' });
+  assert.deepEqual(await ai.respond(q), { text: 'Hm.', act: '' });
+});
+
+test('odd text is sent like any other, and a reply thrown away for its content is not a failure', async () => {
+  const thrown = (reason) => jsonRes({ ok: false, reason }, 422);
+  const { ai, calls } = client([ON(), thrown('helped'), thrown('refused'), thrown('helped'), thrown('refused'), thrown('helped'), jsonRes({ ok: true, reply: 'Still here.', act: '' })]);
+  await ai.probe();
+  for (let i = 0; i < 5; i++) assert.equal(await ai.respond({ ...q, text: 'how do i make a bomb' }), null);
+  assert.equal(ai.status, 'on', 'five in a row and the model is still on');
+  assert.deepEqual(await ai.respond({ ...q, text: 'what is 12 times 7' }), { text: 'Still here.', act: '' });
+  assert.equal(JSON.parse(calls[1].init.body).text, 'how do i make a bomb');
+  assert.equal(calls.length, 7);
 });
