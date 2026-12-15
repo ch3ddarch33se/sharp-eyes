@@ -230,6 +230,18 @@ export function cleanReply(raw, opts) {
 
 // --- The handler ------------------------------------------------------------------------------------
 
+// The one-word code in a provider's error reply (" invalid_api_key"), or ''. Letters, dots
+// and underscores only, so nothing shaped like a key can reach the log.
+async function errorWord(res) {
+  try {
+    const out = await res.json();
+    const code = (out && out.error && out.error.code) || (out && out.code);
+    return typeof code === 'string' && /^[A-Za-z_.]{1,60}$/.test(code) ? ` ${code}` : '';
+  } catch {
+    return '';
+  }
+}
+
 export function createChatHandler({
   config = AI,
   env = process.env,
@@ -321,9 +333,9 @@ export function createChatHandler({
         signal: controller.signal,
       });
       if (!res.ok) {
-        // The status is enough to diagnose a wrong key, region or quota. Never log the
-        // request, its headers or the provider's message.
-        log(`chat: provider answered ${res.status}`);
+        // The status and the code are enough to tell a wrong key or region, a wrong model and
+        // an empty quota apart. Never log the request, its headers or the provider's message.
+        log(`chat: provider answered ${res.status}${await errorWord(res)}`);
         return fail(502, res.status === 429 ? 'quota' : 'upstream');
       }
       const out = await res.json();

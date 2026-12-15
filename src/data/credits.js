@@ -18,7 +18,7 @@ export const CREDITS = [
     heading: 'AI use',
     lines: [
       'Built with Claude Code (Anthropic), an AI coding tool, from the author\'s story, world bible and design brief.',
-      'Character conversations use an AI language model on Alibaba Cloud Model Studio when online, and hand-written lines when it is not.',
+      'Character conversations use Qwen, an AI language model on Alibaba Cloud Model Studio, when online, and hand-written lines when it is not.',
     ],
   },
   {

@@ -41,9 +41,14 @@ server:
 | `ALIBABA_API_KEY` | for AI replies | The provider key. Set it in Vercel: Project → Settings → Environment Variables. |
 | `ALIBABA_MODEL` | optional | Model id. Overrides `model` in `api/_config.js`. |
 
-The base URL, model, timeout and limits are in `api/_config.js`. With no key, or with the
-model left as the placeholder, the function answers "not set up" and the game uses its own
-lines.
+The key must be an ordinary pay-as-you-go Alibaba Cloud Model Studio key from the Singapore
+region. Token Plan and Coding Plan keys are for coding tools only: Alibaba does not allow
+them in the backend of an app, and they do not work at the address used here.
+
+The base URL, model, timeout and limits are in `api/_config.js`. With no key the function
+answers "not set up" and the game uses its own lines. If replies stay hand-written with a key
+set, the function's log in Vercel says what the provider answered (for example
+`401 invalid_api_key`).
 
 `/api/chat` is public, so it is limited:
 

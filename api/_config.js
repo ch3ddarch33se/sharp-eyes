@@ -3,9 +3,13 @@
 // THE API KEY IS NOT HERE AND MUST NEVER BE. This repository is public. The key lives in a
 // Vercel environment variable named ALIBABA_API_KEY (Project -> Settings -> Environment
 // Variables) and is read only by the server function in api/chat.js. If the variable is
-// missing, or the model below is still the placeholder, the game uses its hand-written lines.
+// missing, or the model below is the placeholder, the game uses its hand-written lines.
 //
-// Any OpenAI-compatible provider can be swapped in by editing baseUrl and model.
+// Which key: an ordinary pay-as-you-go Model Studio key from the Singapore region. Alibaba
+// does not allow Token Plan or Coding Plan keys in the backend of an app (they are for coding
+// tools only, and can be banned for it), and they do not work at this address.
+//
+// Any OpenAI-compatible provider can be swapped in by editing baseUrl, model and extraBody.
 
 export const MODEL_PLACEHOLDER = 'PASTE_MODEL_ID_HERE';
 
@@ -13,12 +17,12 @@ export const AI = {
   enabled: true,
 
   // Alibaba keys only work with the base URL of the same plan and region (a mismatch
-  // returns 401 / 403). Confirm this on the key's console page.
-  baseUrl: 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
+  // returns 401). This is the one for pay-as-you-go keys from Singapore.
+  baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
 
-  // A text model the plan supports. Not a secret, so it may be written here; the optional
+  // A small, fast text model. Not a secret, so it may be written here; the optional
   // environment variable ALIBABA_MODEL overrides it without a new commit.
-  model: MODEL_PLACEHOLDER,
+  model: 'qwen3.8-flash',
 
   keyEnv: 'ALIBABA_API_KEY', // the NAME of the environment variable that holds the key
   modelEnv: 'ALIBABA_MODEL',
@@ -26,7 +30,9 @@ export const AI = {
   timeoutMs: 6000, // then the hand-written line is used
   maxTokens: 120, // fixed here; a request cannot ask for more
   temperature: 0.8,
-  extraBody: {}, // provider-specific options, sent as they are
+  // Provider-specific options, sent as they are. This model thinks before it answers unless
+  // told not to, which is slow, costs more and is not covered by maxTokens.
+  extraBody: { enable_thinking: false },
 
   // What one request may carry.
   maxInputChars: 200, // what the player typed

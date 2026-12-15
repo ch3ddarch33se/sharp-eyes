@@ -361,7 +361,7 @@ export function createStreet(ctx) {
         radius: 3.2,
         minDot: 0.75,
         label: PROMPTS.talkKid,
-        use: () => ctx.talkTo('secondGrader', { place: 'square' }),
+        use: () => ctx.talkTo('secondGrader', { place: 'day' }),
       });
       things.add({
         id: 'kiosk',

@@ -142,6 +142,7 @@ export const PLACE_NOTES = {
   kitchen: 'It is early morning in the kitchen, before the Daily Walk.',
   street: 'You are walking down the street toward the hallway entrance, before the Daily Walk.',
   square: 'It is morning in the square, before the Daily Walk.',
+  day: 'It is later in the day, in the square. The person talking to you has finished their Daily Walk.',
   hallway: 'You are inside the hallway, on the Daily Walk. You whisper. Keep it very short.',
   cheerful: 'It is morning on the street.',
   review: 'It is early morning in the kitchen.',
