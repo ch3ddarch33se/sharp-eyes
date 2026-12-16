@@ -303,7 +303,11 @@ test('the kiosk takes reports and concerns, and knows the time, the day, the bus
   assert.match(d.reply('kiosk', 'what time is it', { about: MORNING }).text, /08:20/);
   assert.match(d.reply('kiosk', 'what day is it', { about: { day: 6 } }).text, /Saturday/);
   assert.match(d.reply('kiosk', 'what is due today', { about: { day: 6 } }).text, /WALK/i);
-  assert.match(d.reply('kiosk', 'what is due today', { about: { day: 2 } }).text, /SCHOOL/i);
+  const dueFor = (me) => d.reply('kiosk', 'what is due today', { about: { day: 2, me } }).text;
+  assert.match(dueFor('child'), /SCHOOL/i);
+  assert.doesNotMatch(dueFor('child'), /work|shift/i);
+  assert.match(dueFor('adult'), /work|shift/i);
+  assert.doesNotMatch(dueFor('adult'), /school/i);
   assert.match(d.reply('kiosk', 'can i get a bus out of town').text, /SIXTY CREDITS/);
   assert.match(d.reply('kiosk', 'what is my contribution', { about: { percentile: '23RD' } }).text, /23RD PERCENTILE/);
   assert.doesNotMatch(d.reply('kiosk', 'what is my contribution').text, /\d|%/, 'no walk yet: no number');

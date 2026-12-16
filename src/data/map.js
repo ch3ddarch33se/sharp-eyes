@@ -131,6 +131,17 @@ export const WAY_PLACES = {
   department: { name: 'the Department of Works', x: 0, z: -165 }, // NEW
 };
 
+// The one of them nearest to a point, if it is near at all. -> id or ''
+export function nearPlace(x, z, within = 30) {
+  let best = '';
+  let d = within;
+  for (const [id, p] of Object.entries(WAY_PLACES)) {
+    const n = Math.hypot(p.x - x, p.z - z);
+    if (n < d) [best, d] = [id, n];
+  }
+  return best;
+}
+
 export const WAY_TEXT = {
   up: 'up', // NEW: going north
   down: 'down', // NEW: going south

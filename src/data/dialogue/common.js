@@ -30,6 +30,9 @@ export const COMMON = {
   age: ['Old enough to do my own walk.', 'Older than I was. That\'s the trouble.'], // NEW
   doing: ['Standing here, talking to you, apparently.', 'Nothing worth a percentile.'], // NEW
   going: ['Same place as yesterday.', 'Where I\'m expected.'], // NEW
+  onPhone: ['On the phone? No. Not at the moment.', 'No. Nobody rings me.'], // NEW
+  inLine: ['There\'s no queue here. Just me.', 'I\'m not waiting for anything.'], // NEW
+  busy: ['Not too busy for a word. What is it?', 'A little. Go on, though.'], // NEW
   bag: ['Cartons. Nothing interesting. They\'re never interesting.', 'Just my things. Same things as always.'], // NEW
   baby: ['Not mine. I wouldn\'t know what to do with one.', 'No. Just me today.'], // NEW
   likeHere: ['It\'s very clean. You have to give it that.', 'It\'s home. I don\'t have another one to compare.'], // NEW
@@ -596,6 +599,20 @@ export const CARRY = {
   briefcase: ['Papers. Somebody else\'s. I carry them from one desk to another.', 'Work. It never stays at work.'], // NEW
   flowers: ['Flowers. For a neighbour. They\'re not answering, but they\'ll like them.', 'For someone. Don\'t ask who, I\'m still deciding.'], // NEW
   umbrella: ['An umbrella. Hasn\'t rained in years. I carry it in case.', 'In case. You never know.'], // NEW
+};
+// What anybody can see for themselves, asked about: the phone, the queue, whether they have a minute.
+// Every line is NEW.
+export const RIGHT_NOW = {
+  phoneYes: ['I am, yes. It\'s home. They want to know when, and I keep saying soon.', 'Yes. One second. Not you, them. Go on.', 'I\'m on hold. There\'s music. It\'s the same four notes.'], // NEW
+  phoneNo: ['On the phone? No. Who would I ring?', 'No. Both hands free, look.'], // NEW
+  lineYes: ['It\'s the queue for the Daily Walk. I\'m not next.', 'The walk. One goes in, everybody shuffles up. That\'s the whole system.'], // NEW
+  lineNext: ['It\'s the queue for the walk, and I\'m next. Don\'t wish me luck, it\'s unlucky.', 'For the walk. I\'m at the front. I was hoping somebody would push in.'], // NEW
+  busYes: ['The bus. It comes when it comes.', 'For the bus. Ten minutes, it said. It said that ten minutes ago.'], // NEW
+  lineNo: ['I\'m not in a queue. Am I in a queue?', 'No queue here. It\'s just me, standing.'], // NEW
+  busyPhone: ['I\'m on a call, but go on. They\'re doing all the talking.', 'Half busy. This half can listen.'], // NEW
+  busyLine: ['I\'m standing in a line. I\'ve never been less busy.', 'No. I\'ve got until the person in front moves.'], // NEW
+  busyYes: ['A bit. I have to be somewhere. Quickly, though, what is it?', 'I am, sorry. One question. Then I\'m off.'], // NEW
+  busyNo: ['Not really. What is it?', 'No, no. Go on.'], // NEW
 };
 // "Is that your baby?" from a parent who has none with them today.
 export const NO_BABY = ['Not today. They\'re at school, counting things.', 'Mine are older. They don\'t let me push them anymore.']; // NEW

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildHome, drawPeephole, drawChildDrawing } from './props/homeSet.js';
 import { drawTaxBill } from './props/kitchenSet.js';
 import { createMom, createVisitors } from './props/homePeople.js';
+import { ALONE_WAKE, ALONE_BOX } from '../data/who.js';
 import {
   HOME_OBJECTIVE, HOME_PROMPTS, HOME_REMINDERS, HOME_LINES, HOME_CLOCK, LOW_LINES, MOM, MOM_WAKE, MOM_CHAT,
   MOM_SHOUT, MOM_NOTES, PHONE, SLIP, SLIP_ARRIVES, OUTSIDE, DOOR, BOX_LINES, JAR_LINES,
@@ -91,6 +92,7 @@ export function fill(text, { day = 1, n = 0 } = {}) {
 }
 
 export function createHome(ctx) {
+  const alone = () => life()?.role === 'adult'; // nobody else lives here
   const { view, controls, hud, captions } = ctx;
   const sound = ctx.sound || {};
   const reader = ctx.reader || null;
@@ -176,7 +178,10 @@ export function createHome(ctx) {
   const nextStopped = turns(PHONE.stopped);
   const nextGone = turns(DOOR.gone);
   const nextOutside = { dusk: turns(OUTSIDE.dusk), curfew: turns(OUTSIDE.curfew) };
+  const nextAlone = {};
+  for (const [key, list] of Object.entries(ALONE_WAKE)) nextAlone[key] = turns(list);
   const nextBox = turns(BOX_LINES);
+  const nextAloneBox = turns(ALONE_BOX);
   const nextJar = turns(JAR_LINES);
 
   // What is open, on or happening.
@@ -428,7 +433,7 @@ export function createHome(ctx) {
       radius: 2.0,
       minDot: 0.88,
       label: HOME_PROMPTS.momNote,
-      enabled: () => !mom.here,
+      enabled: () => !mom.here && !alone(),
       use() {
         if (!reader) return;
         sound.paper?.();
@@ -441,7 +446,7 @@ export function createHome(ctx) {
       minDot: 0.85,
       label: HOME_PROMPTS.box,
       enabled: () => strikesNow() >= 2,
-      use: () => say(nextBox()),
+      use: () => say(alone() ? nextAloneBox() : nextBox()),
     },
     jar: {
       pos: A.jar,
@@ -721,9 +726,9 @@ export function createHome(ctx) {
     set.setKitchenClock(m);
     set.setCalendar(weekdayName(day));
     applyLight();
-    const home = momHome(m, day);
+    const home = !alone() && momHome(m, day);
     if (home !== mom.here) mom.setHere(home, m >= NOON ? 'table' : 'sink');
-    set.setMomNote(!home);
+    set.setMomNote(!home && !alone());
     set.setBox(strikesNow() >= 2);
     set.setCredits(creditsNow());
   }
@@ -791,7 +796,7 @@ export function createHome(ctx) {
     sound.setAmbience?.('kitchen');
     mom.setHere(false);
     refreshHour(true);
-    wakeLine = mode === 'wake' ? nextWake[wakeKey(o.summary, { day, nap })]() : '';
+    wakeLine = mode === 'wake' ? (alone() ? nextAlone : nextWake)[wakeKey(o.summary, { day, nap })]() : '';
 
     if (mode === 'home') {
       hud.setBandVisible(true);
@@ -820,7 +825,8 @@ export function createHome(ctx) {
     steps.reset();
     emit('awake');
     // Mom, if she is in, says one thing from the kitchen.
-    if (wakeLine && mom.here) momSays(wakeLine);
+    if (wakeLine && alone()) say(fill(wakeLine, { day: dayNow() }));
+    else if (wakeLine && mom.here) momSays(wakeLine);
     wakeLine = '';
   }
 

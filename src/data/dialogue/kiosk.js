@@ -32,7 +32,8 @@ export default {
     time: ['THE TIME IS %clock%. Thank you for being punctual.', 'CURRENT TIME: %clock%. Sharp eyes keep us safe.'], // NEW
     day: ['TODAY IS %weekday%. Have a safe %weekday%.', 'IT IS %weekday%. Every day begins clean.'], // NEW
     unknown: ['TIME SERVICE TEMPORARILY UNAVAILABLE. THANK YOU FOR YOUR PATIENCE.'], // NEW
-    dueWork: ['TODAY, %weekday%: SCHOOL BY 09:00. THE DAILY WALK BY 09:00. WORK BY 15:30.', 'DUE TODAY: school, the Daily Walk, your evening shift. Punctuality is noted.'], // NEW
+    dueSchool: ['TODAY, %weekday%: SCHOOL BY 09:00. THE DAILY WALK BY 09:00.', 'DUE TODAY: school, the Daily Walk. Punctuality is noted.'], // NEW
+    dueWork: ['TODAY, %weekday%: THE DAILY WALK BY 09:00. WORK BY 09:30.', 'DUE TODAY: the Daily Walk, your shift. Punctuality is noted.'], // NEW
     dueWeekend: ['TODAY, %weekday%: THE DAILY WALK. School and work are closed. The walk is not.', 'DUE TODAY: the Daily Walk. Enjoy your %weekday%.'], // NEW
     walked: ['DAILY WALK: COMPLETE. THANK YOU.'], // NEW
     bus: ['BUS SERVICE: OUT OF TOWN. TICKET: SIXTY CREDITS. The stop is beside the square.', 'OUT OF TOWN: SIXTY CREDITS. Every journey is logged for your safety. Have a pleasant trip.'], // NEW
@@ -81,9 +82,9 @@ export default {
     lol: ['LAUGHTER HAS BEEN LOGGED.', 'This terminal is glad you are in good spirits.'], // NEW
     bag: ['This terminal carries records. Citizens may not leave bags in the square.', 'CONTENTS: RECORDS. All of them.'], // NEW
     baby: ['Every citizen six and older belongs in the Daily Walk. Younger citizens are welcome to watch.', 'INFANTS ARE REGISTERED AT BIRTH. THANK YOU.'], // NEW
-    late: ['PUNCTUALITY IS NOTED. School 09:00. The walk 09:00. Work 15:30.', 'This terminal is never late. Please check what is due today.'], // NEW
+    late: ['PUNCTUALITY IS NOTED. School 09:00. The walk 09:00. Work 09:30.', 'This terminal is never late. Please check what is due today.'], // NEW
     school: ['SCHOOL OPENS AT 07:30. The bell is at 09:00. Attendance is recorded.', 'Eastgate serves every child in the city. THANK YOU.'], // NEW
-    work: ['EVENING SHIFTS: 15:30 TO 19:30. FORTY CREDITS. Lateness is deducted.', 'Work is available to every citizen. A shift pays forty credits.'], // NEW
+    work: ['SHIFTS: 09:30 TO 17:00. FORTY CREDITS. Lateness is deducted.', 'Work is available to every grown citizen. A shift pays forty credits.'], // NEW
     helpOffer: ['This terminal requires no assistance. Reports are always welcome.', 'THANK YOU. You may help by reporting harmful influences.'], // NEW
     tellJoke: ['HUMOUR LOGGED. THANK YOU.', 'This terminal has recorded your joke.'], // NEW
     remember: ['THANK YOU FOR YOUR INTEREST IN THIS TERMINAL.'], // NEW
@@ -122,7 +123,7 @@ export default {
       id: 'way_work',
       keywords: ['work', 'my job', 'the job', 'shift', 'lost property', 'processing'],
       also: WAY,
-      lines: ['DIRECTIONS: your shift is at LOST PROPERTY, Civic Safety Processing. Go north of this square, then west along the road to its end. The staff door opens at 14:30.'],
+      lines: ['DIRECTIONS: your shift is at LOST PROPERTY, Civic Safety Processing. Go north of this square, then west along the road to its end. The staff door opens at 08:00.'],
     },
     {
       id: 'way_home',

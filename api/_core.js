@@ -27,7 +27,7 @@ import {
   TAG_RULE,
   MACHINE_TAG_RULE,
   FORBIDDEN_TALK,
-  RAVER_RULES,
+  WHO_THEY_ARE, HOLDING, ACTS, HEADING, THEY_ARE, RAVER_RULES,
   GO_PLACES,
   MOODS,
   TRUST_NOTES,
@@ -40,6 +40,7 @@ import {
   EARLIER_WHEN,
 } from '../src/data/dialogue/prompts.js';
 import { ROLES, ERRANDS } from '../src/data/routines.js';
+import { WAY_PLACES } from '../src/data/map.js';
 import { weekdayName, partOfDay, clockText } from '../src/game/week.js';
 import { plainHistory } from '../src/game/aiClient.js';
 
@@ -163,6 +164,13 @@ export function readAbout(raw) {
     role: pick(raw.role, ROLES),
     errand: pick(raw.errand, ERRANDS),
     mood: pick(raw.mood, MOODS),
+    me: pick(raw.me, WHO_THEY_ARE),
+    carrying: pick(raw.carrying, HOLDING),
+    act: pick(raw.act, ACTS),
+    to: pick(raw.to, HEADING),
+    at: pick(raw.at, WAY_PLACES),
+    on: pick(raw.on, THEY_ARE),
+    ahead: whole(raw.ahead, 0, 9),
     day: whole(raw.day, 1, 9999),
     minutes: typeof raw.minutes === 'number' && raw.minutes >= 0 && raw.minutes < 1440 ? Math.floor(raw.minutes) : undefined,
     walked: typeof raw.walked === 'boolean' ? raw.walked : undefined,
@@ -207,6 +215,11 @@ export function describeAbout(about = {}, { habit = true } = {}) {
   const lines = [];
   if (about.role) lines.push(ROLES[about.role].is);
   if (about.errand) lines.push(`Right now: ${ERRANDS[about.errand].doing}`);
+  if (about.errand === 'queue' && about.ahead !== undefined) lines.push(about.ahead ? `There ${about.ahead === 1 ? 'is one person' : `are ${about.ahead} people`} in front of you in the queue.` : 'You are at the front of the queue: you are next to go in.');
+  else if (about.act) lines.push(ACTS[about.act]);
+  if (about.to) lines.push(`You are heading for ${HEADING[about.to]}.`);
+  if (about.at) lines.push(`Where you are standing: at or near ${WAY_PLACES[about.at].name}.`);
+  if (about.carrying) lines.push(HOLDING[about.carrying]);
   if (about.mood) lines.push(MOODS[about.mood]);
   if (about.day !== undefined || about.minutes !== undefined) {
     const when = [];
@@ -214,7 +227,10 @@ export function describeAbout(about = {}, { habit = true } = {}) {
     if (about.minutes !== undefined) when.push(`${partOfDay(about.minutes)}, ${clockText(about.minutes)}`);
     lines.push(`It is ${when.join(', ')}${about.minutes === undefined ? '' : ' right now. Any other time said earlier has gone by'}.`);
   }
-  if (about.truant) lines.push('It is a school day, and the person talking to you should be at school right now.');
+  if (about.me) lines.push(WHO_THEY_ARE[about.me]);
+  if (about.on) lines.push(THEY_ARE[about.on]);
+  if (about.walked) lines.push('They have done their Daily Walk today.');
+  if (about.truant) lines.push(about.me === 'adult' ? 'It is a working day, and the person talking to you should be at work right now.' : 'It is a school day, and the person talking to you should be at school right now.');
   if (about.walked === false && about.minutes !== undefined && about.minutes >= 17 * 60) {
     lines.push('It is getting late, and they talk like someone who has not done their Daily Walk today.');
   }
@@ -262,7 +278,8 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
   // Their habit is mentioned for one reply in three, or it would be in every single one.
   const turn = plainHistory(history).filter((l) => l.who === 'you').length;
   const person = describeAbout(who.home ? { day: about.day, minutes: about.minutes, truant: about.truant, walked: about.walked } : about, { habit: (turn + (about.who || 0)) % 3 === 0 });
-  const where = (about.minutes !== undefined && PLACE_NOW[place]) || PLACE_NOTES[place] || null;
+  // Out in the city "where you are standing" above says it better.
+  const where = about.at && OPEN_PLACES.includes(place) ? null : (about.minutes !== undefined && PLACE_NOW[place]) || PLACE_NOTES[place] || null;
   const knownLines = who.home || who.machine ? [] : describeKnows(about.knows);
   const system = [
     WORLD_PROMPT,

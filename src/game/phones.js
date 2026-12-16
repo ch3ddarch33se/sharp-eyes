@@ -75,6 +75,7 @@ function momOpening(ctx) {
 }
 
 function homeCall(digits, ctx) {
+  if (ctx.status?.me === 'adult') return call(digits, { who: CALLS.nobody.who, nodes: { start: { say: CALLS.nobody.say } } }, { ring: 4 });
   const open = momOpening(ctx);
   const work = isWorkday(ctx.day);
   const nodes = { ...MOM.nodes };
@@ -100,6 +101,7 @@ function schoolCall(digits, ctx) {
   const S = CALLS.school;
   const n = dayMinutes(ctx.minutes);
   if (!isWorkday(ctx.day) || n < HOURS.schoolOpens || n >= at(16)) return call(digits, { who: S.who, nodes: { start: S.closed } }, { ring: 4 });
+  if (ctx.status?.me === 'adult') return call(digits, { who: S.who, nodes: { start: S.grown } }, { ring: 3 });
   const before = flagOf(ctx, 'calledInSick');
   const nodes = { ...S.nodes };
   if (before) {
@@ -200,7 +202,7 @@ export function effectsOf(node) {
 export function everyCall() {
   const out = [];
   const hours = [at(6), at(7, 45), at(10), at(13), at(15), at(19), at(21, 30), at(23)];
-  const statuses = [{}, { school: 'missed' }, { school: 'done', walk: 'missed' }];
+  const statuses = [{}, { school: 'missed' }, { school: 'done', walk: 'missed' }, { me: 'adult' }];
   const flagSets = [{}, { knows4001: true, calledInSick: 1, momSaidIll: 1 }];
   for (const digits of [...Object.keys(NUMBERS), ...Object.values(BOX_NUMBERS)]) {
     for (const minutes of hours) for (const day of [1, 2, 6]) for (const status of statuses) for (const fl of flagSets) for (const r of [0.1, 0.9]) {

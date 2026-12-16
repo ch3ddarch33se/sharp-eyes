@@ -126,15 +126,15 @@ export const TARP = [
   'More tarpaulin. Folded.', // NEW
 ];
 
-// --- The evening job: LOST PROPERTY, at the long processing building --------------------------------
+// --- The job: LOST PROPERTY, at the long processing building --------------------------------
 
 // Over the staff door.
-export const STAFF_SIGN = ['LOST PROPERTY', 'EVENING SHIFT', 'STAFF ONLY']; // NEW
+export const STAFF_SIGN = ['LOST PROPERTY', 'DAY SHIFT', 'STAFF ONLY']; // NEW
 
 // The staff door when it is not open for the shift. Which list depends on the time.
 export const STAFF_DOOR = {
   early: [
-    'Locked. A card in the window says the shift starts at half past three.', // NEW
+    'Locked. A card in the window says the shift starts at half past nine.', // NEW
     'Locked. Inside, somebody is wiping the tables down already.', // NEW
   ],
   closed: [

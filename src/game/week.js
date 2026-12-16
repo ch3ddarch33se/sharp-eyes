@@ -11,7 +11,7 @@ const whole = (day) => Math.max(1, Math.floor(Number(day)) || 1);
 // 0 for Monday to 6 for Sunday.
 export const weekday = (day) => (whole(day) - 1) % 7;
 export const weekdayName = (day) => WEEKDAYS[weekday(day)];
-// Monday to Friday: school and work. The Daily Walk is every day of the week.
+// Monday to Friday: school for a child, work for an adult. The Daily Walk is every day of the week.
 export const isWorkday = (day) => weekday(day) < 5;
 export const weekNumber = (day) => Math.floor((whole(day) - 1) / 7) + 1;
 
@@ -29,10 +29,10 @@ export const HOURS = Object.freeze({
   schoolBell: at(9), // after this you are late
   schoolCloses: at(12), // after this there is no point
   schoolDone: at(14, 30), // when it lets you out
-  workOpens: at(14, 30),
-  workBell: at(15, 30),
-  workCloses: at(17),
-  workDone: at(19, 30),
+  workOpens: at(8),
+  workBell: at(9, 30),
+  workCloses: at(13),
+  workDone: at(17),
   dusk: at(19),
   dark: at(20, 30),
   curfew: at(22), // nobody should be outside

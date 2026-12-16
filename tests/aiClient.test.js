@@ -194,7 +194,7 @@ import { aboutForServer, whoNumber, plainHistory, MAX_WAIT_MS } from '../src/gam
 test('about the person only ids and small numbers are sent, and the same person is the same number', async () => {
   const about = { person: { key: 'p-14' }, role: 'elder', errand: 'sit', carrying: 'bag', mood: 'tired', trust: 2.7, met: 1, day: 3, minutes: 600.4, weekday: 'WEDNESDAY', part: 'morning', clock: '10:00', walked: true, truant: false, watched: true, observerNear: false };
   const short = aboutForServer(about);
-  assert.deepEqual(Object.keys(short).sort(), ['day', 'errand', 'met', 'minutes', 'mood', 'role', 'truant', 'trust', 'walked', 'who']);
+  assert.deepEqual(Object.keys(short).sort(), ['carrying', 'day', 'errand', 'met', 'minutes', 'mood', 'role', 'truant', 'trust', 'walked', 'who']);
   assert.equal(short.trust, 2);
   assert.equal(short.minutes, 600);
   assert.equal(short.who, whoNumber('p-14'));

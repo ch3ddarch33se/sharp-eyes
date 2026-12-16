@@ -67,6 +67,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     z: 0,
     yaw: 0,
     pitch: 0,
+    short: 0, // 0 for a grown-up; a child's eyes are this share of the way down to a crawl
     eye: EYE_HEIGHT, // standing eye height (a scene may change it: a bed, a flight of stairs)
     enabled: false, // movement and look
     live: false, // the game has the keyboard (false in menus, where keys belong to the buttons)
@@ -403,8 +404,9 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   }
 
   // Sitting or lying is already lower than a crawl: then crawling changes nothing.
+  const toCrawl = () => Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE);
   const eyeHeight = () =>
-    ride ? rideOpts.eye + bob + ride.air + lift * 0.2 : c.eye - crouch * Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE) + jumpY;
+    ride ? rideOpts.eye - c.short * 0.6 + bob + ride.air + lift * 0.2 : c.eye - (crouch + (1 - crouch) * c.short) * toCrawl() + jumpY;
 
   function apply() {
     camera.position.set(c.x, eyeHeight(), c.z);

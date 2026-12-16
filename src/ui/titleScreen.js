@@ -218,7 +218,7 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
 
 export function createTitleScreen(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, bindings, title, rules, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  const { settings, bindings, title, rules, who, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
   let node = null;
   let content = null;
   let hint = null;
@@ -239,6 +239,37 @@ export function createTitleScreen(root, options = {}) {
     }
   }
 
+  // Who you are going to be: two cards, one of them chosen. Kept with the settings.
+  function buildWho() {
+    const s = safeSettings(settings);
+    const wrap = el('div', 'ts-who');
+    const head = el('div', 'ts-heading', who.heading);
+    head.id = `ts-label-${++uid}`;
+    const row = el('div', 'ts-who-row');
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-labelledby', head.id);
+    const cards = who.list.map((p) => {
+      const card = button('ts-who-card', '', () => {
+        s.set('me', p.id);
+        draw();
+      });
+      card.setAttribute('role', 'radio');
+      card.append(el('span', 'ts-who-name', p.label), el('span', 'ts-who-text', p.text));
+      row.append(card);
+      return { card, id: p.id };
+    });
+    function draw() {
+      const me = who.list.some((p) => p.id === s.get('me')) ? s.get('me') : who.list[0].id;
+      for (const c of cards) {
+        c.card.classList.toggle('on', c.id === me);
+        c.card.setAttribute('aria-checked', c.id === me ? 'true' : 'false');
+      }
+    }
+    draw();
+    wrap.append(head, row);
+    return wrap;
+  }
+
   function buildMain() {
     const box = el('div', 'ts-main');
     box.append(el('h1', 'ts-title', title ?? ''));
@@ -249,6 +280,7 @@ export function createTitleScreen(root, options = {}) {
       for (const rule of list) ol.append(el('li', '', rule));
       box.append(ol);
     }
+    if (who && Array.isArray(who.list)) box.append(buildWho());
     if (warning) box.append(el('p', 'ts-warning', warning));
 
     const actions = el('div', 'ts-actions');

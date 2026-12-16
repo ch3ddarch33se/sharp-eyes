@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENDINGS, isEnding } from '../data/endings.js';
+import { endingFor, isEnding } from '../data/endings.js';
 import { createCrowd } from './props/crowd.js';
 import { buildEndingSet } from './props/endingSets.js';
 import { freeGroup } from './props/endingKit.js';
@@ -45,6 +45,7 @@ export function createEndings(ctx) {
   const emit = (name, arg) => listeners[name].forEach((fn) => fn(arg));
 
   let id = null;
+  let me = '';
   let set = null;
   let lines = [];
   let nextLine = 0;
@@ -140,7 +141,8 @@ export function createEndings(ctx) {
     clearScreen();
     quietSounds();
     id = isEnding(which) ? which : 'walker';
-    const data = ENDINGS[id];
+    me = facts && facts.me;
+    const data = endingFor(id, me);
     lines = data.captions.slice().sort((a, b) => a.at - b.at);
     nextLine = 0;
     t = 0;
@@ -203,7 +205,7 @@ export function createEndings(ctx) {
     hud.setInGame?.(false); // again every frame: coming back from the pause menu shows it all
     t += step;
     const D = set.duration;
-    const data = ENDINGS[id];
+    const data = endingFor(id, me);
 
     // Captions at their times; a skip says nothing more.
     while (skipT < 0 && nextLine < lines.length && lines[nextLine].at <= t) {

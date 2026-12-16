@@ -26,7 +26,7 @@ export const BEG_LINES = {
   coinKind: [
     '"You remember me? Here." Two coins.', // NEW: somebody who knows the player
     '"You helped me the other day. Fair\'s fair." A coin.', // NEW
-    '"Your mother know you\'re out here?" A coin anyway.', // NEW
+    '"Does anybody know you\'re out here?" A coin anyway.', // NEW
   ],
   coinChild: [
     'A child drops in one coin, very seriously, and runs back to their parent.', // NEW

@@ -187,7 +187,7 @@ export const MOM_WAKE = {
     'Morning, love. It is {Day}. Shoes by the door.', // NEW
   ],
   weekday: [
-    'Morning. {Day}. School and the walk by nine. Work at half past three. All of them.', // NEW
+    'Morning. {Day}. School and the walk, both by nine. Both of them.', // NEW
     'There is bread. Eat it standing up if you have to.', // NEW
     'Morning, love. Your band was blinking. I did not look.', // NEW
   ],
@@ -199,10 +199,6 @@ export const MOM_WAKE = {
   late: [
     'You were late yesterday. Late is a number too, love.', // NEW
     'They wrote down that you were late. They write everything down.', // NEW
-  ],
-  missedWork: [
-    'The office telephoned. I said you were ill. Were you ill?', // NEW
-    'No pay for yesterday. I did the sums twice.', // NEW
   ],
   missedWalk: [
     'You did not walk yesterday. Please. I am asking nicely.', // NEW
@@ -270,8 +266,8 @@ export const PHONE = {
     school: 'School office', // NEW
   },
   work1: [
-    ['Your station is empty. It is half past three.'], // NEW
-    ['We start at half past three. We started.'], // NEW
+    ['Your station is empty. It is half past nine.'], // NEW
+    ['We start at half past nine. We started.'], // NEW
   ],
   schoolMissed: [
     ['This is the school office. You were not counted today.'], // NEW

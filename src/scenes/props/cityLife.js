@@ -1224,7 +1224,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   // Everybody's role (src/data/routines.js), for conversations and the model's instructions.
   const ROLE_OF = { kid: 'child', yard: 'child', teacher: 'teacher', sitter: 'elder', worker: 'worker', follower: 'official', official: 'official' };
   for (const a of people) if (!a.role) a.role = ROLE_OF[a.kind] || 'adult';
-  const ERRAND_OF = { kid: 'chant', yard: 'play', teacher: 'chant', sitter: 'sit', queue: 'shop_go', group: 'chat', neighbour: 'watch', wall: 'sit' };
+  const ERRAND_OF = { kid: 'chant', yard: 'play', teacher: 'chant', sitter: 'sit', queue: 'queue', group: 'chat', neighbour: 'watch', wall: 'sit' };
 
   // --- Places --------------------------------------------------------------------------------------
   // Group spots, off the route lines' middles and away from doors and benches.
@@ -3361,6 +3361,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       label: (ROLES[role] || ROLES.adult).label,
       errand: a.kind === 'walker' || a.adopted ? a.errand || '' : ERRAND_OF[a.kind] || '',
       carrying: a.carryK || '',
+      act: a.sitting ? 'sit' : a.kind === 'walker' && ['go', 'back', 'homeSoon', 'rejoin'].includes(a.doing) ? 'walk' : 'stand',
+      to: a.kind !== 'walker' ? '' : a.doing === 'go' && a.leg ? a.leg.to : ['back', 'homeSoon'].includes(a.doing) ? 'home' : '',
+      ahead: a.kind === 'queue' ? Math.max(0, queue.indexOf(a)) : undefined, // how many are in front
+      x: a.x,
+      z: a.z,
       mood: a.mood || '',
       observerNear: !!observerNear(a.x, a.z, a),
     };

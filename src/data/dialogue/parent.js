@@ -1,6 +1,6 @@
 // Mom, at home behind the blue door. Every line in this file is NEW: for the author to review.
 // Voice: loving, tired, frightened of the bill. Short sentences, always doing something with her
-// hands. Calls the player "love" or "you", never a name. School, work, the walk, breakfast, money
+// hands. Calls the player "love" or "you", never a name. School, the walk, breakfast, money
 // and her patience. Asked about the things nobody asks, she closes the window first, and then
 // says less than she means.
 
@@ -11,7 +11,7 @@ const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'how far'];
 export default {
   id: 'parent',
   name: 'Mom',
-  hint: 'Ask about school, work, the walk, breakfast…',
+  hint: 'Ask about school, the walk, breakfast…',
   home: true, // at home: nobody else hears, she never reports you and never walks out
   forbidden: 'own',
   greeting: [
@@ -35,7 +35,7 @@ export default {
   says: {
     greet: ['Hello, love.', 'Morning. Did you sleep?'], // NEW
     how: ['Tired. Fine. Tired.', 'I\'m alright. Don\'t worry about me. Worry about your walk.'], // NEW
-    who: ['I\'m your mother, last time I checked.', 'Who do you think? I made you breakfast for sixteen years.'], // NEW
+    who: ['I\'m your mother, last time I checked.', 'Who do you think? I made you breakfast for twelve years.'], // NEW
     name: ['You know what to call me.', 'Mom. Same as yesterday.'],
     age: ['Old enough to worry about you. Too old to do it quietly.', 'Don\'t ask a woman that before coffee.'], // NEW
     doing: ['The bill. Then the washing. Then the bill again.', 'Counting. Credits, mostly.'], // NEW
@@ -55,8 +55,8 @@ export default {
     day: ['It\'s %weekday%, love. Did you forget the days now?', '%weekday%. Bin day. Every day\'s bin day.'], // NEW
     late: ['If you\'re standing here asking, yes.', 'You will be. Go.'], // NEW
     skipping: ['Don\'t you dare. They phone. They phone me, and then I have to answer.', 'Skip school and you skip dinner. I mean it this time.'], // NEW
-    broke: ['So am I. Do your shift and we\'ll manage.', 'Welcome to the family, love.'], // NEW
-    beg: ['There\'s a jar. You know about the jar. It\'s empty.', 'Do your shift. Forty credits. That\'s how money happens.'], // NEW
+    broke: ['So am I. That\'s my worry, not yours.', 'Welcome to the family, love.'], // NEW
+    beg: ['There\'s a jar. You know about the jar. It\'s empty.', 'Go to school, do your walk, and there\'s pocket money in the morning. That\'s how money happens.'], // NEW
     lost: ['You\'re in the kitchen, love. Sit down. Drink some water.', 'Lost? In your own house? Come here.'], // NEW
     help: ['The walk, love, and whatever else your band says. Out the blue door, straight up the street.', 'Out the blue door. School\'s to the right, the walk\'s straight up. Your band knows what\'s due.'], // NEW
     helpOffer: ['You could dry. That would be a miracle.', 'Oh, love. Just be home on time. That\'s help.'], // NEW
@@ -68,7 +68,7 @@ export default {
     sad: ['Oh, love. Come here. You can tell me anything, you know that. Sit down, I\'ll make tea.', 'Hey. Hey. It\'s alright. You don\'t have to be fine in here. Sit with me.'], // NEW
     tellJoke: ['Ha! Where did you get that? That\'s terrible. Tell it again.', 'Oh, that\'s awful. Your father would have loved it.'], // NEW
     school: ['School starts at nine. Be there before. Before, love.', 'Do well at school. Every percentile counts. They all count.'], // NEW
-    work: ['Your shift starts at half past three. Don\'t be late, they phone here too.', 'Work pays forty. We need the forty.'], // NEW
+    work: ['Work? You\'re twelve. Work is my job.', 'I leave at half past nine and I\'m back by half past five. You know where the soup is.'], // NEW
     weather: ['Grey. Take a coat anyway.', 'Same as always. Take a coat.'], // NEW
     remember: ['You remembered. That\'s my good one.', 'Thank you for asking, love. I\'m managing.'], // NEW
     what: ['"%last%" That\'s what I said, love.', 'I said: "%last%" Are you listening?'], // NEW
@@ -87,9 +87,9 @@ export default {
     },
     {
       id: 'way_work',
-      keywords: ['work', 'my job', 'my shift', 'lost property'],
+      keywords: ['work', 'your job', 'your shift', 'lost property'],
       also: WAY,
-      lines: ['Lost Property, love. Past the square, left before the walk, right to the end of the road. Staff door\'s at the far end of the long building.'], // NEW
+      lines: ['Where I work? Lost Property, love. Past the square, left before the walk, right to the end of the road. Staff door\'s at the far end of the long building.'], // NEW
     },
     {
       id: 'school',
@@ -100,8 +100,8 @@ export default {
     {
       id: 'work',
       keywords: ['work', 'shift', 'job', 'pay', 'boss'],
-      lines: ['Your shift is half past three. Don\'t be late. They dock it.', 'Forty credits a shift. That\'s the bill, nearly.', 'Miss two shifts and they don\'t ask you back. Don\'t make me tell you twice.'], // NEW
-      weekend: ['No shift today. Rest. Rest is free.', 'Weekend, love. Work\'s shut. Thank goodness.', 'Nobody works today. Except me.'], // NEW
+      lines: ['I sort things. Gloves, umbrellas. Other people\'s.', 'Forty credits a shift. That\'s the bill, nearly.', 'You don\'t need a job. You need to be at school by nine.'], // NEW
+      weekend: ['No work today. I\'m going to sit down. Rest is free.', 'Weekend, love. Work\'s shut. Thank goodness.', 'Nobody works today. Except me, in here.'], // NEW
     },
     {
       id: 'notMe',
@@ -137,7 +137,7 @@ export default {
     {
       id: 'strikes',
       keywords: ['strike', 'kick me out', 'kicked out', 'in trouble', 'angry', 'mad at me', 'grounded', 'punish'],
-      lines: ['I\'m not angry. I\'m frightened. It looks the same from outside.', 'Three times, love. Three and I can\'t keep you. It\'s not me who decides.', 'Just do what\'s due. School, the walk, your shift. That\'s all I ask.'], // NEW
+      lines: ['I\'m not angry. I\'m frightened. It looks the same from outside.', 'Three times, love. Three and I can\'t keep you. It\'s not me who decides.', 'Just do what\'s due. School and the walk. That\'s all I ask.'], // NEW
     },
     {
       id: 'taxes',
@@ -180,7 +180,7 @@ export default {
     {
       id: 'help',
       keywords: ['help', 'what do i do', 'what should i do', 'supposed to do'],
-      lines: ['Go to school, do your walk, do your shift, come home. That\'s the whole list.', 'Help? Eat something. Then do what\'s due.', 'I\'m here, love. What do you need?'], // NEW
+      lines: ['Go to school, do your walk, come home. That\'s the whole list.', 'Help? Eat something. Then do what\'s due.', 'I\'m here, love. What do you need?'], // NEW
     },
     {
       id: 'who',

@@ -78,6 +78,55 @@
   color: #f0c4bf;
 }
 
+.ts-who {
+  margin: 0 0 0.9em;
+}
+
+.ts-who-row {
+  display: flex;
+  gap: 0.7em;
+}
+
+.ts-who-card {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  padding: 0.65em 0.9em;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 0.2em;
+  background: transparent;
+  color: #cfd3d5;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ts-who-card:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.ts-who-card.on {
+  border-color: var(--sign);
+  box-shadow: inset 0 0 0 1px var(--sign);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f4f5f3;
+}
+
+.ts-who-name {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.ts-who-card.on .ts-who-name {
+  color: var(--sign);
+}
+
+.ts-who-text {
+  font-size: 0.82em;
+  line-height: 1.4;
+}
+
 .ts-actions {
   display: flex;
   flex-wrap: wrap;
@@ -109,6 +158,7 @@
 }
 
 .ts-btn:focus-visible,
+.ts-who-card:focus-visible,
 .ts-opt:focus-visible {
   outline: 0.12em solid var(--sign);
   outline-offset: 0.18em;

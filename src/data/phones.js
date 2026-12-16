@@ -159,7 +159,10 @@ export const CALLS = {
     },
   },
 
+  // Your own number, when you live alone.
+  nobody: { who: 'YOUR NUMBER', say: ['(It is picked up on the second ring.)', '(Somebody breathes in, as if to say your name.)', '(They put it down very gently.)'] }, // NEW
   school: {
+    grown: { say: ['Eastgate Elementary, the office. Every child counts.', 'There is no child at your address.', '(You did not give an address.)'] }, // NEW
     who: 'EASTGATE ELEMENTARY', // NEW
     closed: { say: ['You have reached Eastgate Elementary.', 'The office is closed. If you are calling about an absence, you are absent.'] }, // NEW
     nodes: {

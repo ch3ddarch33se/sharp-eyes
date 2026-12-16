@@ -37,7 +37,7 @@ export const GREET_SELF = {
   kind: {
     kid: ['You\'re the nice one!', 'You were nice to me %when%. I told my teacher.'], // NEW
     grown: ['Ah, the polite one. Hello.', 'You were kind to me %when%. People aren\'t, much.'], // NEW
-    old: ['You were kind to me %when%. I\'ve been thinking about it since.', 'The nice young person. Hello again.'], // NEW
+    old: ['You were kind to me %when%. I\'ve been thinking about it since.', 'The kind one. Hello again.'], // NEW
     teen: ['You were weirdly nice %when%. Hi.'], // NEW
     official: ['You were very courteous %when%. It was noticed.'], // NEW
   },
@@ -329,7 +329,7 @@ export const OVERHEARD = {
   },
   worked: {
     grown: ['Did a shift at the yard. Kept up, mostly.', 'Works hard. Asks questions, though.', 'Turned up on time. That\'s half of it.', 'Too many questions for a shift.'], // NEW
-    kid: ['They had a job!', 'They work now. Like a grown-up.', 'They were carrying things.', 'They had dirty hands from work.'], // NEW
+    kid: ['They had a job!', 'They were working. I saw.', 'They were carrying things.', 'They had dirty hands from work.'], // NEW
   },
   stole: {
     grown: ['Saw them take it. Bold as anything.', 'Count your things.', 'Light fingers, that one.', 'Took it and walked off like nothing.'], // NEW

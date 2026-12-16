@@ -6,6 +6,7 @@ import { cleanBindings, sameBindings } from './bindings.js';
 const STORAGE_KEY = 'sharpEyes.settings.v1';
 
 const DEFAULTS = Object.freeze({
+  me: 'child', // who the player is: 'child' | 'adult' (src/data/who.js)
   muted: false,
   volume: 1, // everything you hear
   music: 0.8, // the music on its own, on top of the volume
@@ -18,6 +19,7 @@ const DEFAULTS = Object.freeze({
 });
 
 const ALLOWED = {
+  me: ['child', 'adult'],
   muted: [false, true],
   textSize: ['normal', 'large', 'xlarge'],
   graphics: ['auto', 'low', 'high'],

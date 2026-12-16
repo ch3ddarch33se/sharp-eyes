@@ -38,7 +38,7 @@ import { linkCast, KEEPERS } from '../game/memory.js';
 import { overheard, smallTalk } from '../data/memory.js';
 import { BEGGING } from '../data/begging.js';
 import { BUMPED } from '../data/bikes.js';
-import { LOT_TOAST } from '../data/map.js';
+import { LOT_TOAST, nearPlace } from '../data/map.js';
 import { ALL_CHARACTERS } from '../data/dialogue/index.js';
 import { CITY_CHARACTERS } from '../data/dialogue/city2.js';
 import { SCREEN_TEXT } from '../data/canon.js';
@@ -643,7 +643,7 @@ export function createCity(ctx) {
     controls.canMove = false;
     controls.stop();
     const inSquare = controls.z < CITY.SQUARE.z0 + 6 && controls.z > CITY.SQUARE.z1 - 6 && Math.abs(controls.x) < 14;
-    begging.start(minutes(), { place: inSquare ? 'square' : '' });
+    begging.start(minutes(), { place: inSquare ? 'square' : '', me: ctx.life?.role });
     cup.position.set(controls.x - Math.sin(controls.yaw) * 0.75, 0, controls.z - Math.cos(controls.yaw) * 0.75);
     cup.visible = true;
     io.say(BEGGING.sit);
@@ -711,7 +711,9 @@ export function createCity(ctx) {
   // Who this is, what they are out for, how well they know you, and what time it is.
   function aboutThem(key) {
     const who = life.about?.(key) || { person: key };
-    return { ...who, ...(ctx.moment ? ctx.moment(who.person || key) : {}), ...(ctx.topics ? ctx.topics() : {}) };
+    const { x = controls.x, z = controls.z, ...rest } = who;
+    const on = controls.riding ? 'bike' : controls.crouching ? 'crawl' : '';
+    return { ...rest, at: nearPlace(x, z), on, ...(ctx.moment ? ctx.moment(who.person || key) : {}), ...(ctx.topics ? ctx.topics() : {}) };
   }
 
   // The conversation is over. `act` is how it ended: '' (you left it), 'leaves', 'reports',
