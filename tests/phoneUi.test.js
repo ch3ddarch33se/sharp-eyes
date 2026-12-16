@@ -146,7 +146,7 @@ test('lifting it: a dial tone, four digits, it rings, somebody answers line by l
   assert.ok(p.shown(lines).includes('You are caller number one.'));
   assert.equal(p.findAll('ph-opt').length, 3);
   key('1');
-  assert.ok(p.shown(lines).includes('The tiles look redder.'));
+  assert.ok(p.shown(lines).includes('I have a comment.'));
   p.pass(20);
   assert.ok(has(p.log, 'flag', 'said0417', 'redder'));
   assert.equal(p.phone.mode, 'over');

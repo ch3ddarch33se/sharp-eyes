@@ -1,5 +1,6 @@
 import { QUESTIONS, CLUES, NOTEBOOK } from '../data/clues.js';
 import { BAG_TEXT, NOTE_TEXT } from '../data/items.js';
+import { LEAD_PAGE } from '../data/leads.js';
 
 // The notebook's pages, worked out from what the player has found. Pure: the screen is
 // src/ui/notebook.js. Also the list of clues found, in the order they were found.
@@ -7,10 +8,10 @@ import { BAG_TEXT, NOTE_TEXT } from '../data/items.js';
 const fill = (text, vals) => String(text).replace(/\{(\w+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
 const list = (v) => (Array.isArray(v) ? v : v && typeof v[Symbol.iterator] === 'function' ? [...v] : []);
 
-export const PAGE_IDS = ['questions', 'noticed', 'numbers', 'people', 'bag'];
+export const PAGE_IDS = ['questions', 'noticed', 'numbers', 'people', 'bag', 'leads'];
 
-// Questions in their own order. Each opens with its first clue; under it, the clues in the
-// order they were found, then a line saying whether there is more to find.
+// Headings in their own order. Each opens with its first clue; under it, the clues in the order
+// they were found. Nothing says whether there is more to find.
 function questionsPage(found, plan) {
   const seen = found.filter((id) => CLUES[id]);
   const planCount = Math.max(0, Math.floor(Number(plan && plan.count) || 0));
@@ -24,8 +25,7 @@ function questionsPage(found, plan) {
       notes.push({ key: `plan:${planCount}`, text: fill(NOTEBOOK.plan, { count: planCount, need: plan.need ?? '?' }), plan: true });
       if (plan.tomorrow) notes.push({ key: 'plan:tomorrow', text: NOTEBOOK.planTomorrow, plan: true });
     }
-    const left = Object.keys(CLUES).some((id) => CLUES[id].q === q.id && !mine.includes(id));
-    entries.push({ key: `q:${q.id}`, kind: 'question', ask: q.ask, notes, tail: left ? NOTEBOOK.more : NOTEBOOK.done, done: !left });
+    entries.push({ key: `q:${q.id}`, kind: 'question', ask: q.ask, notes });
   }
   // The newest is the last clue found (the plan only counts when there is no clue after it).
   const last = seen[seen.length - 1];
@@ -36,7 +36,7 @@ function simplePage(id, tab, entries, empty) {
   return { id, tab, entries, empty, newest: entries.length ? entries[entries.length - 1].key : '' };
 }
 
-export function buildNotebook({ clues = [], noticed = [], numbers = [], people = [], bag = [], plan = null, credits = null } = {}) {
+export function buildNotebook({ clues = [], noticed = [], numbers = [], people = [], bag = [], plan = null, credits = null, leads = [] } = {}) {
   const found = list(clues);
   const noticedEntries = list(noticed)
     .filter((n) => n && (n.name || n.text))
@@ -67,6 +67,7 @@ export function buildNotebook({ clues = [], noticed = [], numbers = [], people =
     simplePage('numbers', NOTEBOOK.numbers, numberEntries, NOTE_TEXT.noNumbers),
     simplePage('people', NOTEBOOK.people, peopleEntries, NOTE_TEXT.noPeople),
     bagPage,
+    simplePage('leads', LEAD_PAGE.tab, list(leads).map((l) => ({ key: `lead:${l.id}:${l.done ? 1 : 0}`, kind: 'lead', text: String(l.text || ''), done: !!l.done })), LEAD_PAGE.empty),
   ];
 }
 

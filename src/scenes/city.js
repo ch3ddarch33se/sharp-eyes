@@ -143,8 +143,10 @@ function withoutThings(me) {
     earn: (n) => me?.earn(n),
     status: () => ({}),
     jobAt: () => '',
+    leadAt: () => '',
+    leadState: () => 'new',
     agreed: () => 0,
-    clue: no, number: no, choose: no, remember: no, phone: no, doJob: no, jobs: no,
+    clue: no, number: no, choose: no, remember: no, phone: no, doJob: no, jobs: no, leadUse: no, leadStart: no, leadShop: no,
   };
 }
 
@@ -569,7 +571,7 @@ export function createCity(ctx) {
 
   // Everybody can be spoken to, by what they are: nobody out here gives a name.
   const roleOf = (p) => (ROLES[p.role] || ROLES.adult).label;
-  const nameOf = (p) => (KEEPERS.includes(p.character) && ALL_CHARACTERS[p.character]?.name) || roleOf(p);
+  const nameOf = (p) => p.called || (KEEPERS.includes(p.character) && ALL_CHARACTERS[p.character]?.name) || roleOf(p);
   // Where a conversation is, as the character knows it: the people of the new districts have
   // places of their own (src/data/dialogue/city2.js) or none.
   function placeOf(character, mood = '', atSchool = false) {

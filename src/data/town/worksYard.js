@@ -149,9 +149,9 @@ export const LINES = {
   // The paint store.
   shelfTitle: 'Sixty tins, one long shelf', // NEW
   shelf: [
-    'Sixty tins in one row. The first is white. The last is red. No two next to each other look different.', // NEW (Theo's sixty squares, as tins)
-    'You walk the length of it slowly. Each tin agrees with the one before it.', // NEW
-    'You hold your hand up against tin 1, then tin 60. Then you look at the backs of your hands for a while.', // NEW
+    'Sixty tins in one row, lids off. The shelf goes on longer than the room looks.', // NEW (Theo's sixty squares, as tins)
+    'You walk the length of it. A stir stick lies across tin 52, still wet.', // NEW
+    'Somebody has ticked the shelf edge in pencil under each one, as far as 52.', // NEW
   ],
   shelfSmall: 'Each lid: 0417/1, 0417/2 ... 0417/60.', // NEW
   tin52: 'The label comes off in one piece. 0417/52. It is still a bit sticky.', // NEW

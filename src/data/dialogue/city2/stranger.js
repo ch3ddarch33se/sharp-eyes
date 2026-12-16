@@ -88,7 +88,7 @@ export default {
     tiles: [
       // NEW
       'What colour is the floor of your box? Look down. Tell me exactly.',
-      'Everything looked pinker today. Did it? No. Never mind. Never mind.',
+      'I had something to tell somebody today. Never mind. Never mind.',
       'Colour\'s a hard thing to say on the phone. Say it anyway.',
     ],
     percentile: [

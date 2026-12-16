@@ -90,7 +90,7 @@ export default {
     tiles: [
       // NEW
       'Colour? My tomatoes go red because they\'re ready. Not everything has that excuse.',
-      'The crosswalks came up red in the spring. I thought, funny time to ripen.',
+      'Slugs don\'t care what colour a thing is, and nor do I.',
       'Don\'t ask me about paint. Ask me about blight.',
     ],
     percentile: [

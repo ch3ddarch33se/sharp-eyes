@@ -23,6 +23,8 @@ export const ITEMS = {
   busPass: { name: 'Bus pass', note: 'Good for today\'s rides. Punched with the date.', price: 8 }, // NEW
   key8: { name: 'Key', note: 'From the caretaker. A paper tag with an 8 on it.' }, // NEW
   tinLabel: { name: 'Tin label', note: 'Peeled off a paint tin. 0417/52.' }, // NEW
+  bracelet: { name: 'Paper bracelet', note: 'From a hospital. WARD 4. The name has been cut out.' }, // NEW
+  sealedBox: { name: 'Sealed box', note: 'String, wax, no address. It does not rattle.' }, // NEW
   // Three of our own that a district could sell.
   soap: { name: 'Soap', note: 'Unscented. Every bar in the city is unscented.', price: 2 }, // NEW
   pencil: { name: 'Pencil', note: 'Short, sharpened at both ends.', price: 1 }, // NEW
@@ -44,7 +46,7 @@ export const NOTE_TEXT = {
   noNoticed: 'Nothing written down yet. The city is full of small things.', // NEW
   noNumbers: 'No numbers yet. They are printed, scratched and spoken all over the city.', // NEW
   noPeople: 'Nobody knows me yet. Or nobody has said so.', // NEW
-  pages: '1–5 or ← → to turn the page', // NEW
+  pages: '1–6 or ← → to turn the page', // NEW
   isNew: 'new', // NEW: the soft mark beside the newest entry
   knows: 'knows', // NEW: "The grocer knows: ..."
 };

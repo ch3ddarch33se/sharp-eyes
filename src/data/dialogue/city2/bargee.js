@@ -90,7 +90,7 @@ export default {
       // NEW
       'The canal\'s brown. It\'s always been brown. I like that about it.',
       'Colour? Nobody\'s painted the water yet. Give them time.',
-      'The bridge railings went a bit pinker in the spring. The ducks didn\'t comment.',
+      'I\'ve got one tin of green aboard and I\'m not sharing.',
     ],
     percentile: [
       // NEW

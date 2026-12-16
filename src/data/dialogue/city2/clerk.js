@@ -91,7 +91,7 @@ export default {
       // NEW
       'Surfaces are scheduled. I file the schedule. I don\'t go out and look.',
       'The department calls it surface colour. It\'s a number, not a colour, as far as my desk goes.',
-      'Did something change? Per the chart, nothing anyone minded. That\'s what the chart is for.',
+      'I have a drawer for that. It\'s a very full drawer. It\'s shut.',
     ],
     percentile: [
       // NEW

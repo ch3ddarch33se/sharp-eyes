@@ -22,9 +22,11 @@ import foreman from './city2/foreman.js';
 import clerk from './city2/clerk.js';
 import operator from './city2/operator.js';
 import stranger from './city2/stranger.js';
+import raver from './city2/raver.js';
+import dealer from './city2/dealer.js';
 import { build } from './city2/topics.js';
 
-const SPECS = [grocer, cafe, barber, wife, gardener, bargee, guard, caretaker, foreman, clerk, operator, stranger];
+const SPECS = [grocer, cafe, barber, wife, gardener, bargee, guard, caretaker, foreman, clerk, operator, stranger, raver, dealer];
 
 export const CITY_CHARACTERS = Object.fromEntries(SPECS.map((s) => [s.id, build(s)]));
 export const CITY_PROMPTS = Object.fromEntries(SPECS.map((s) => [s.id, s.prompt]));

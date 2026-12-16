@@ -17,13 +17,14 @@ const TOW = [63.5, 68.3]; // the towpath (overlapping the pavement by a metre)
 const EDGE = [68.3, 68.6]; // the stone edge on the towpath side
 const WATER = [68.6, 82.0];
 const SOUTH = [82.0, 82.3]; // the stone edge on the far side
-const SPATH = { x0: -75, x1: 12, z0: 82.3, z1: 84.5 }; // the path on the far bank
+const SPATH = { x0: -75, x1: 56, z0: 82.3, z1: 84.5 }; // the path on the far bank
 // The water's surface: a hair above the ground, because the whole world is flat and the ground
 // under it is the lead's. The stone edges either side stand 0.3 m above it.
 const WY = 0.016;
 const XW = -124.8; // the face of the wall at the west end
 const XE = 111.6; // and at the east end
 const BRIDGE = { x0: -31.2, x1: -28.8, z0: 67.9, z1: 82.7 };
+const IRON = { x0: 31.8, x1: 34.2 }; // the second bridge, at the end of East Avenue
 const BARGE = { x0: -8, x1: 8, z0: 68.9, z1: 71.1, deck: 3.6, plank: [5.35, 6.15] };
 const SPLITS = [-125, -65, -5, 55, 112.5];
 const ARCH = { z0: 70.2, z1: 80.4, top: 1.5 };
@@ -82,20 +83,21 @@ export function buildCanal(kit, { io, tools: T } = {}) {
     const cut = (list, a, b) => list.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]].filter(([u, v]) => v - u > 0.05)));
     let n2 = cut(north, BRIDGE.x0 - 0.2, BRIDGE.x1 + 0.2);
     n2 = cut(n2, -33.4, BRIDGE.x0 - 0.2); // a railing here instead: see under the bridge
+    n2 = cut(n2, IRON.x0 - 0.2, IRON.x1 + 0.2);
     n2 = cut(n2, BARGE.plank[0] - 0.05, BARGE.plank[1] + 0.05);
     for (const [a, b] of n2) {
       T.box(P, 'stone', '#a9a497', b - a, 0.3, EDGE[1] - EDGE[0], (a + b) / 2, 0.15, (EDGE[0] + EDGE[1]) / 2);
       P.solid(a, b, EDGE[0], EDGE[1]);
     }
-    for (const [a, b] of cut([[x0, x1]], BRIDGE.x0 - 0.2, BRIDGE.x1 + 0.2)) {
+    for (const [a, b] of cut(cut([[x0, x1]], BRIDGE.x0 - 0.2, BRIDGE.x1 + 0.2), IRON.x0 - 0.2, IRON.x1 + 0.2)) {
       T.box(P, 'stone', '#a39e91', b - a, 0.3, SOUTH[1] - SOUTH[0], (a + b) / 2, 0.15, (SOUTH[0] + SOUTH[1]) / 2);
       P.solid(a, b, SOUTH[0], SOUTH[1]);
     }
     // Poplars in a row on the far bank, one every seven metres or so.
-    for (let x = Math.ceil((x0 + 2) / 7) * 7 + 1.5; x < x1 - 1; x += 7) T.tree(P, x + (rnd() - 0.5) * 1.2, 88 + (rnd() - 0.5) * 0.8, { kind: 'poplar', h: 10 + rnd() * 3, seed: Math.round(x) });
+    for (let x = Math.ceil((x0 + 2) / 7) * 7 + 1.5; x < x1 - 1; x += 7) if (x < SPATH.x0 - 2 || x > SPATH.x1 + 2) T.tree(P, x + (rnd() - 0.5) * 1.2, 88 + (rnd() - 0.5) * 0.8, { kind: 'poplar', h: 10 + rnd() * 3, seed: Math.round(x) });
     // Reeds, mostly along the far side.
-    for (let x = x0 + rnd() * 3; x < x1 - 1; x += 2 + rnd() * 5) if (Math.abs(x + 30) > 2.4 && Math.abs(x + 45) > 2.2 && Math.abs(x + 12) > 4) reeds(P, x, WATER[1] - 0.5 - rnd() * 0.6, 10 + Math.floor(rnd() * 8));
-    for (let x = x0 + 4 + rnd() * 10; x < x1 - 1; x += 14 + rnd() * 16) if (Math.abs(x) > 12 && Math.abs(x + 30) > 4) reeds(P, x, WATER[0] + 0.45, 6);
+    for (let x = x0 + rnd() * 3; x < x1 - 1; x += 2 + rnd() * 5) if (Math.abs(x + 30) > 2.4 && Math.abs(x - 33) > 2.4 && Math.abs(x + 45) > 2.2 && Math.abs(x + 12) > 4) reeds(P, x, WATER[1] - 0.5 - rnd() * 0.6, 10 + Math.floor(rnd() * 8));
+    for (let x = x0 + 4 + rnd() * 10; x < x1 - 1; x += 14 + rnd() * 16) if (Math.abs(x) > 12 && Math.abs(x + 30) > 4 && Math.abs(x - 33) > 4) reeds(P, x, WATER[0] + 0.45, 6);
     tufts(P, x0, x1, SOUTH[1] + 0.1, SOUTH[1] + 1.6, Math.round((x1 - x0) * 1.2), 0.45);
     // Grass in the cracks along the stone edge of the towpath.
     tufts(P, x0, x1, EDGE[0] - 0.12, EDGE[0] - 0.01, Math.round((x1 - x0) * 0.8), 0.22);
@@ -263,15 +265,31 @@ export function buildCanal(kit, { io, tools: T } = {}) {
     });
   }
 
+  // The other bridge: iron, flat, newer, and it hums. At the end of East Avenue.
+  {
+    const P = partAt(33);
+    T.box(P, 'metal', '#6d7276', IRON.x1 - IRON.x0, 0.05, 14.8, 33, 0.025, 75.3);
+    P.walk(IRON.x0, IRON.x1, 67, 83.6);
+    for (const x of [IRON.x0 - 0.06, IRON.x1 + 0.06]) {
+      T.box(P, 'metal', '#4f6b6a', 0.1, 0.08, 14.8, x, 1.02, 75.3);
+      T.box(P, 'metal', '#4f6b6a', 0.1, 0.16, 14.8, x, 0.12, 75.3);
+      for (let k = 0; k <= 10; k++) T.box(P, 'metal', '#4f6b6a', 0.08, 1.0, 0.08, x, 0.5, 67.98 + k * 1.464);
+      for (let k = 0; k < 10; k++) T.bar(P, 'metal', '#5a7675', 0.018, [x, 0.16, 68 + k * 1.464 + (k % 2) * 1.44], [x, 1.0, 68 + k * 1.464 + (1 - (k % 2)) * 1.44], null, 4);
+      P.solid(x - 0.06, x + 0.06, 67.9, 82.7);
+    }
+  }
+
   // --- The far bank: the path, the bench, the view back --------------------------------------------
   {
     const P = partAt(-30);
-    const Q = partAt(SPATH.x1);
-    for (const [R, a, b] of [[partAt(-70), SPATH.x0, -65], [P, -65, -5], [Q, -5, SPATH.x1]]) {
+    const Q = partAt(SPATH.x1 - 2);
+    const R5 = partAt(10);
+    for (const [R, a, b] of [[partAt(-70), SPATH.x0, -65], [P, -65, -5], [R5, -5, 55], [parts[3], 55, SPATH.x1]]) {
       T.flat(R, 'stone', '#a89c7e', a, b, SPATH.z0, SPATH.z1, 0.009);
-      R.walk(a, b, SPATH.z0, SPATH.z1);
-      rails(R, a, SPATH.z1 + 0.15, b, SPATH.z1 + 0.15);
+      R.walk(a, b, SPATH.z0, SPATH.z1 + 0.6);
     }
+    // A rail along the back of it, open where the lanes of the low bank come down to the water.
+    for (const [R, a, b] of [[partAt(-70), SPATH.x0, -65], [P, -65, -54.5], [P, -51.5, -32.5], [P, -27.5, -8], [R5, 8, 30.5], [R5, 35.5, 55], [parts[3], 55, SPATH.x1]]) rails(R, a, SPATH.z1 + 0.15, b, SPATH.z1 + 0.15);
     for (const [R, x] of [[partAt(-70), SPATH.x0 - 0.05], [Q, SPATH.x1 + 0.05]]) {
       rails(R, x, SPATH.z0, x, SPATH.z1 + 0.15);
       T.bush(R, x + (x < 0 ? -0.7 : 0.7), 83.5, { r: 0.8, colour: '#5d7a4a', seed: 4 });

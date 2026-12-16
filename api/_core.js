@@ -27,6 +27,7 @@ import {
   TAG_RULE,
   MACHINE_TAG_RULE,
   FORBIDDEN_TALK,
+  RAVER_RULES,
   GO_PLACES,
   MOODS,
   TRUST_NOTES,
@@ -280,9 +281,9 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
     ...(secrets.length ? secrets : ['- None yet.']),
     '',
     'Rules for your reply:',
-    ...REPLY_RULES.map((r) => `- ${r}`),
+    ...(who.raves ? RAVER_RULES : REPLY_RULES).map((r) => `- ${r}`),
     // Only for people met in the open city, who the game describes; never in the story's scenes.
-    who.machine || !person.length ? null : `- ${forbiddenTalk(about, who.home)}`,
+    who.machine || who.raves || !person.length ? null : `- ${forbiddenTalk(about, who.home)}`,
     `- ${who.machine ? MACHINE_TAG_RULE : TAG_RULE}`,
     ...(canon.length
       ? asked.talk
@@ -307,7 +308,7 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
 // A reply that steps outside the world is thrown away and the hand-written line is used.
 const OUT_OF_WORLD = new RegExp(
   [
-    String.raw`\b(a\.i\.|artificial intelligence|language model|llm|chat ?bot|chatgpt|openai|qwen|alibaba|tongyi)\b`,
+    String.raw`\b(a\.i\.|artificial intelligence|language model|llm|chat ?bot|chatgpt|openai|deepseek|qwen|alibaba|tongyi)\b`,
     String.raw`\bas an? (ai|model|assistant)\b`,
     String.raw`\b(an?|your|the) (ai|virtual|helpful|digital) assistant\b`,
     String.raw`\bi(?:'m| am) (just )?an? (ai|assistant|bot|program|model)\b`,

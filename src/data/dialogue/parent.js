@@ -148,9 +148,9 @@ export default {
       id: 'tiles',
       keywords: ['tile', 'floor', 'red', 'pink', 'colour', 'color', 'crosswalk', 'paint'],
       lines: [
-        'She shuts the window first. "The floor is the floor, love. Look at the details."', // NEW
-        'She closes the window. "I used to think so too. Then I stopped thinking so."', // NEW
-        'She shuts the window and runs the tap. "Don\'t say colours out loud. Just don\'t."', // NEW
+        'She shuts the window first. "The floor is the floor, love." She mops it anyway.', // NEW
+        'She closes the window. "Wipe your shoes. I\'ve just done it."', // NEW
+        'She shuts the window and runs the tap for longer than the glass needs. "Have you eaten?"', // NEW
       ],
     },
     {

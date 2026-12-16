@@ -9,7 +9,7 @@ import {
   CITY_CHARACTERS, CITY_PROMPTS, CITY_VOICES, CITY_MACHINES, CITY_CLUES, cityClueFor, STRANGER_KINDS,
 } from '../src/data/dialogue/city2.js';
 
-const IDS = ['grocer', 'cafe', 'barber', 'wife', 'gardener', 'bargee', 'guard', 'caretaker', 'foreman', 'clerk', 'operator', 'stranger'];
+const IDS = ['grocer', 'cafe', 'barber', 'wife', 'gardener', 'bargee', 'guard', 'caretaker', 'foreman', 'clerk', 'operator', 'stranger', 'raver', 'dealer'];
 const strings = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && s.trim());
 
 // Problems with a character's shape, as src/game/dialogue.js reads it ([] when there are none).
@@ -61,7 +61,7 @@ test('the checker passes the existing neighbour, and fails a broken one', () => 
   assert.ok(shapeProblems({ ...neighbour, groups: [{ id: 'x', keywords: [], lines: ['a'] }] }).length);
 });
 
-test('all twelve are there, in the shape the existing characters have', () => {
+test('all fourteen are there, in the shape the existing characters have', () => {
   assert.deepEqual(Object.keys(CITY_CHARACTERS).sort(), [...IDS].sort());
   for (const id of IDS) {
     const c = CITY_CHARACTERS[id];
@@ -170,9 +170,9 @@ test('prompts, voices and machines are in the form prompts.js has', () => {
     assert.equal(typeof p.listener, 'string', id);
     assert.equal(typeof p.voice, 'string', id);
     assert.ok(p.voice.length > 200 && p.voice.length < 900, `${id} voice ${p.voice.length}`);
-    assert.ok(strings(p.knows) && p.knows.length <= 4, id);
+    assert.ok(strings(p.knows) && p.knows.length <= (p.raves ? 7 : 4), id);
     if (p.places) for (const v of Object.values(p.places)) assert.equal(typeof v, 'string');
-    assert.ok(Object.keys(p).every((k) => ['listener', 'voice', 'knows', 'places', 'machine'].includes(k)), id);
+    assert.ok(Object.keys(p).every((k) => ['listener', 'voice', 'knows', 'places', 'machine', 'raves'].includes(k)), id);
     for (const t of CITY_VOICES[id]) assert.ok(CITY_CHARACTERS[id].groups.some((g) => g.id === t), `${id} voice ${t}`);
     // The model never sees the line that gives a clue away before it is asked for.
     for (const g of Object.keys(CITY_CLUES[id] || {})) assert.ok(!CITY_VOICES[id].includes(g));

@@ -88,7 +88,7 @@ export default {
     tiles: [
       // NEW
       'Colour? I\'m Gates. Colour is Works. Works is two streets over, nights only.',
-      'The barrier used to be red and white. Now it\'s red and slightly less white.',
+      'The barrier gets painted when the form says. I hold the form.',
       'If it\'s not on the form, I don\'t notice it. That\'s not a joke, it\'s a procedure.',
     ],
     percentile: [

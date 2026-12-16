@@ -341,8 +341,8 @@ export const OVERHEARD = {
     kid: ['They crashed! Into a man!', 'BIKE. Run.', 'They ride really fast. Cool.', 'They knocked my friend over.'], // NEW
   },
   tiles: {
-    grown: ['Asked me if the tiles were changing. The tiles.', 'Looking at the ground all the time. Like they dropped something.', 'Floor questions. Don\'t answer them.', 'Asked about the paving. I said it\'s paving.'], // NEW
-    kid: ['They think the floor is changing.', 'I looked at the tiles. They look normal. Do they?', 'Tile person!', 'They asked me what colour the floor is. It\'s floor colour.'], // NEW
+    grown: ['Looking at the ground all the time. Like they dropped something.', 'Floor questions. Don\'t answer them.', 'Asked about the paving. I said it\'s paving.', 'I told them I don\'t do floors.'], // NEW
+    kid: ['I looked at the tiles. They look normal. Do they?', 'Tile person!', 'They asked me what colour the floor is. It\'s floor colour.', 'They like the floor. I like the swings.'], // NEW
     old: ['Asked about the tiles. Sharp eyes, that one.', 'Somebody\'s finally looking down.', 'Tiles. Oh dear.', 'They noticed. Someone was always going to.'], // NEW
     official: ['Interest in the paving.', 'Asking about surface colour.', 'They look down a great deal.', 'Note: tiles.'], // NEW
   },
@@ -411,8 +411,8 @@ export const SMALL_TALK = [
   ['The bus was on time.', 'It\'s always on time. That\'s the worrying part.'], // NEW
   ['My wristband dinged twice this morning.', 'Showing off.'], // NEW
   ['How\'s the little one?', 'Asleep, finally. Lap nine.'], // NEW
-  ['Do you remember when the doors were different colours?', 'No.'], // NEW
-  ['Do you remember when the doors were different colours?', 'Shh.'], // NEW
+  ['Is that a new coat?', 'It\'s the coat.'], // NEW
+  ['I had the strangest dream.', 'Shh.'], // NEW
   ['Contribution went up.', 'Walk better, then.'], // NEW
   ['Another new house on the row.', 'Same as the last one?'], // NEW
   ['Another new house on the row.', 'Identical. Lovely.'], // NEW

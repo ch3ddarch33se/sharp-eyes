@@ -20,7 +20,7 @@ const BOX_OF = Object.fromEntries(Object.entries(BOX_NUMBERS).map(([id, n]) => [
 // Every number the city knows, and the script behind it.
 export const NUMBERS = Object.freeze({
   '0000': 'operator', '1111': 'clock', '2020': 'report', '0417': 'colour', '2217': 'okafor', '4060': 'wife',
-  '5505': 'bait', '6142': 'home', '7300': 'school', '8181': 'works', '9040': 'hospital', '4001': 'old',
+  '5505': 'bait', '6142': 'home', '7300': 'school', '8181': 'works', '9040': 'hospital', '4001': 'old', '3100': 'missing',
 });
 
 const at = (h, m = 0) => h * 60 + m;
@@ -151,6 +151,7 @@ export function dial(input, ctx = {}) {
     case 'colour': return call(digits, CALLS.colour, { ring: 4 });
     case 'okafor': return call(digits, CALLS.okafor, { ring: 0.6 });
     case 'wife': return call(digits, CALLS.wife, { ring: 6 });
+    case 'missing': return call(digits, CALLS.missing, { ring: 2 });
     case 'bait': return call(digits, CALLS.bait, { ring: 0.3 });
     case 'works':
       if (!isNight(m)) return call(digits, { who: CALLS.works.who, nodes: { start: CALLS.works.day } }, { ring: 3 });

@@ -50,7 +50,7 @@ export const GROUP_LINES = [
   'Ninety-first, she told me. Ninety-first.', // NEW (bible: percentiles)
   'I keep my eyes down and I sleep soundly.', // NEW (Draft 3: SLEEP SOUNDLY)
   'Have you done your walk yet? I\'m doing mine after this.', // NEW
-  'They painted the crossing again. Redder, I think.', // NEW (Draft 3: the red crosswalks; bible: a shade redder)
+  'The painters had us all walking round again.', // NEW
   'Is it Tuesday? It feels like a Tuesday.', // NEW
   'Our street has a new camera. Very reassuring.', // NEW (Draft 3: cameras on lampposts)
   'He used to live at the end. No, the other end.', // NEW

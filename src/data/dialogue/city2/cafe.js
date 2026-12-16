@@ -87,7 +87,7 @@ export default {
     ],
     tiles: [
       // NEW
-      'Tiles? I\'m on my knees scrubbing them every night. They come up a bit pinker each time. Must be the soap.',
+      'Tiles? I\'m on my knees scrubbing them every night. My knees could tell you about tiles.',
       'Don\'t look at the floor in here, it\'s been a week. Look at your tea.',
       'Colour of what? I see the bottom of cups all day. Brown, mostly.',
     ],

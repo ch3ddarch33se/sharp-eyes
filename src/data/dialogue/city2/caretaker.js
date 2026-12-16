@@ -90,7 +90,7 @@ export default {
       // NEW
       'Our tiles are green. Hospital green. Nobody\'s come to change them. Nobody remembers we\'re here.',
       'Colour? I\'ve only ever cared if it\'s clean.',
-      'The crosswalk out front came up red. I swept round it. Didn\'t seem my business.',
+      'There was wet paint out front one morning. I swept round it.',
     ],
     percentile: [
       // NEW

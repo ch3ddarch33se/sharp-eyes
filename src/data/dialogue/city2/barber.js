@@ -89,7 +89,7 @@ export default {
     tiles: [
       // NEW
       'Colour? I see hair. Grey, brown, grey, grey. Red if I\'m lucky.',
-      'The floor in here\'s pink now. Not my doing. Came in one morning and there it was, pinker.',
+      'They did my floor one night. I wasn\'t asked. I was left a card that said thank you.',
       'I\'ll sweep it, I won\'t look at it. That\'s my arrangement with the floor.',
     ],
     percentile: [

@@ -488,7 +488,8 @@ export function buildBlocks(kit, { things = {} } = {}) {
     // Along the roads.
     // The avenues go on to the south and to the north, so the houses stop at their corners.
     for (let i = 0; i < 2; i++) {
-      south.facade(frame(s * (11.5 + 8 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 8, h: H, floors: 3, doorX: 0 });
+      // (On the east the first of them is gone: the passage in ../town/cut.js.)
+      if (s < 0 || i > 0) south.facade(frame(s * (11.5 + 8 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 8, h: H, floors: 3, doorX: 0 });
       north.facade(frame(s * (12 + 7.75 * (i + 0.5)), C.NORTH_ROAD_N, 0), { w: 7.75, h: H, floors: 3, doorX: 0 });
     }
     if (s > 0) {

@@ -4,8 +4,10 @@ import { createPhone } from './phone.js';
 import { buildNotebook, trackClues } from '../game/notebook.js';
 import { createBag } from '../game/bag.js';
 import { createJobs } from '../game/jobs.js';
+import { createLeads } from '../game/leads.js';
 import { BOX_NUMBERS } from '../game/phones.js';
 import { CLUES, NOTEBOOK } from '../data/clues.js';
+import { CASE } from '../data/leads.js';
 import { NOTE_OF, NOTE_PEOPLE } from '../data/memory.js';
 import { STRANGER_KINDS } from '../data/dialogue/city2.js';
 import { BOX_IN_NOTEBOOK } from '../data/phones.js';
@@ -33,6 +35,7 @@ export function createThings(root, game) {
   const clues = trackClues();
   const bag = createBag();
   const jobs = createJobs({ rng });
+  const leads = createLeads();
   const numbers = new Map(); // digits -> whose it is ('' until it has been called)
   const flags = new Map();
   const agreed = new Set(); // who has promised to turn back tomorrow
@@ -54,7 +57,7 @@ export function createThings(root, game) {
     const r = clues.add(id);
     if (!r) return false;
     sound.pageTurn?.();
-    hud.toast(r.newQuestion ? `${NOTEBOOK.newQuestion}: ${r.question}` : NOTEBOOK.found, r.newQuestion ? 5200 : 3200);
+    hud.toast(NOTEBOOK.found, 2600);
     if (id === 'bronze.number') flag('knows4001', true);
     return true;
   }
@@ -126,6 +129,7 @@ export function createThings(root, game) {
         people: peoplePage(),
         bag: bag.list(),
         credits: my.credits,
+        leads: leads.list(),
         plan: { count: agreed.size, need: PLAN_NEEDS, tomorrow: agreed.size >= PLAN_NEEDS },
       }),
       page,
@@ -144,7 +148,10 @@ export function createThings(root, game) {
       status: () => game.status(),
       flag,
       clue,
-      number,
+      number(digits, name) {
+        if (name) leads.called(digits); // somebody answered
+        return number(digits, name);
+      },
       suspect: (n, why) => game.suspect(n, why),
       ringBox: (id) => game.ringBox?.(id),
       talk: (character, { place = 'phone', name = '' } = {}) =>
@@ -213,6 +220,50 @@ export function createThings(root, game) {
     });
   }
 
+  // --- Things to look into (src/data/leads.js) ---
+  // -> whether it began (it does not twice). `quiet`: whoever calls says the line themselves.
+  function leadStart(id, { quiet = false, speaker = '' } = {}) {
+    const r = leads.start(id);
+    if (!r) return false;
+    give(r.gives);
+    if (!quiet) say(r.line, speaker);
+    sound.paper?.();
+    if (r.number) number(r.number);
+    return true;
+  }
+  function leadUse(spot) {
+    const r = leads.at(spot, { bag });
+    if (!r) return false;
+    takeBack(r.takes);
+    give(r.gives);
+    if (r.pay) {
+      my.earn(r.pay);
+      sound.coins?.(3);
+    }
+    say(r.line);
+    return !!r.done;
+  }
+  // The case in the passage: what is left to buy.
+  function leadShop(from) {
+    const goods = leads.forSale(from);
+    if (goods.every((g) => g.sold)) return void say(CASE.none, CASE.speaker);
+    choose({
+      title: CASE.title,
+      lines: CASE.lines,
+      options: goods.map((g) => ({
+        id: g.id,
+        label: g.ask,
+        note: g.pays ? CASE.free : CASE.price.replace('{n}', String(g.price)),
+        off: g.sold ? CASE.had : my.credits < g.price ? CASE.poor : '',
+      })),
+      onPick(id) {
+        const g = goods.find((q) => q.id === id);
+        if (!g || g.sold || (g.price && !my.spend(g.price))) return;
+        leadStart(id, { speaker: CASE.speaker });
+      },
+    });
+  }
+
   // --- The plan: people who will turn back with you on the same clean loop ---
   function agree(person) {
     if (!person || agreed.has(person)) return agreed.size;
@@ -228,6 +279,8 @@ export function createThings(root, game) {
     bag,
     clues,
     jobs,
+    leads,
+    leadStart,
     phone,
     chooser,
     notebook,
@@ -279,6 +332,11 @@ export function createThings(root, game) {
       jobAt,
       doJob,
       jobs: openBoard,
+      leadAt: (spot) => leads.label(spot),
+      leadUse,
+      leadStart,
+      leadShop,
+      leadState: (id) => leads.state(id),
       agreed: () => agreed.size,
     },
     newDay(day) {
@@ -289,6 +347,7 @@ export function createThings(root, game) {
       clues.reset();
       bag.reset();
       jobs.reset();
+      leads.reset();
       numbers.clear();
       flags.clear();
       agreed.clear();

@@ -91,7 +91,7 @@ export default {
       // NEW
       'Colour? I only have sounds. Is red a loud one? It sounds loud.',
       'Describe something red to me. Slowly. I\'m writing it down.',
-      'People say "pinker" a lot, on the lines, late. Then they say "never mind". Then they hang up.',
+      'People ring me late and say "never mind". All night. Never mind, never mind.',
     ],
     percentile: [
       // NEW

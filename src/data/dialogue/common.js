@@ -224,7 +224,7 @@ export const ROLE_LINES = {
     name: ['I had a lovely name once. I still have it. Nobody uses it.', 'Names. We used to paint them on the doors.'], // NEW
     age: ['Older than the walk. No. Never mind. Very old.', 'Old enough to remember when the doors had... old. Very old.'], // NEW
     doing: ['Sitting. At my age it\'s a job.', 'Watching the street. It doesn\'t do much. Neither do I.'], // NEW
-    bag: ['My knitting. I knit the same scarf. Every year it\'s a different colour. Was.', 'Bread. They still let me have bread.'], // NEW
+    bag: ['My knitting. Don\'t touch it, I\'ll lose count.', 'Bread. They still let me have bread.'], // NEW
     baby: ['A baby? Not for fifty years. Mine are grown and gone. Grown, I mean.', 'No, dear. These are just my hands. They\'ve gone small.'], // NEW
     likeHere: ['It was greener. The park. Well. It\'s very tidy now.', 'I like it fine. I used to like it differently.'], // NEW
     happy: ['Happy is for the young. I\'m comfortable.', 'Some days. Today\'s a some day.'], // NEW
@@ -266,7 +266,7 @@ export const ROLE_LINES = {
     likeHere: ['Steady work. Always something to paint.', 'It\'s all right. You never run out of edges.'], // NEW
     happy: ['I get a lunch break. So yes.', 'Happy as anyone with a roller.'], // NEW
     real: ['Real as these blisters.', 'Ask the paint. It\'s been on me all week.'], // NEW
-    joke: ['How many of us does it take to paint a crosswalk? Same number as yesterday.', 'What\'s red and gets redder? No. Forget it. Not a joke.'], // NEW
+    joke: ['How many of us does it take to paint a crosswalk? Same number as yesterday.', 'Two painters walk into a lamppost. That\'s it. I watched it happen.'], // NEW
     love: ['Steady on. I\'m holding a roller.', 'Get away with you.'], // NEW
     rude: ['Fine. Paint yourself, then.', 'I\'ve been talked to worse by the foreman.'], // NEW
     bye: ['Mind the edges.', 'Go on, then. Don\'t step in it.'], // NEW
@@ -484,7 +484,7 @@ export const ADMISSIONS = [
   { who: ['student'], text: 'Low: "My desk had my initials scratched in it. Monday the desk was new. Same scratches. Wrong place."' }, // NEW
   { who: ['student'], text: 'Low: "My cousin\'s seat\'s still there in class. Nobody sits in it. Nobody says his name."' }, // NEW
   { who: ['student'], text: 'Low: "The bus goes out of town at six. I watched. It comes back in at six past. Same driver."' }, // NEW
-  { who: ['student'], text: 'Low: "I took a photo of the crosswalk last month. Phone says the file\'s corrupted. Only that one."' }, // NEW
+  { who: ['student'], text: 'Low: "Somebody in my year writes things down. On paper. I\'m not saying who."' }, // NEW
   { who: ['adult', 'parent', 'worker'], text: 'Low: "There was a chair outside number twelve. For years. It went the same night as the curtains."' }, // NEW
   { who: ['adult', 'parent'], text: 'Low: "Our street had seventy-one doors when I moved in. I counted for something to do. It has sixty-eight."' }, // NEW
   { who: ['adult'], text: 'Low: "I wrote my walk score on the back of a carton once. Next morning, a new carton. Same shelf."' }, // NEW
@@ -498,7 +498,7 @@ export const ADMISSIONS = [
   { who: ['elder'], text: 'Very quietly: "My sister had a letter from outside, once. Different stamp. They came for the letter. Only the letter."' }, // NEW
   { who: ['elder'], text: 'Very quietly: "The bronze man had a different face when they put him up. I was there. I clapped."' }, // NEW
   { who: ['elder', 'adult'], text: 'Very quietly: "There were trees where the lampposts are. Same spacing. Exactly the same."' }, // NEW
-  { who: ['worker'], text: 'Low: "We paint the crosswalks at night. Every tin is a touch darker than the last. They tell us it\'s the same tin."' }, // NEW
+  { who: ['worker'], text: 'Low: "They count our tins out and they count them back in. I\'ve worked with money that got counted less."' }, // NEW
   { who: ['worker'], text: 'Low: "The gap in the wall was meant to close last week. It\'s wider. We\'re told to work on the other end."' }, // NEW
   { who: ['worker'], text: 'Low: "We took the curtains down at number twelve. Folded them. Somebody signed for them. Nobody I knew."' }, // NEW
   { who: ['teacher'], text: 'Very low: "I have a register from three years ago. Every name crossed out in the same pen. Not mine."' }, // NEW

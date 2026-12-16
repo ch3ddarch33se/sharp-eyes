@@ -171,7 +171,7 @@ test('close() answers null once; opening again answers the old one first', () =>
 test('items: the agreed list, short notes, never the scarf', () => {
   const must = ['bun', 'apple', 'tea', 'newspaper', 'parcel', 'paperCup', 'torch', 'chalk', 'redPaint', 'hairRibbon', 'seeds', 'wateringCan', 'busPass', 'key8', 'tinLabel'];
   for (const id of must) assert.ok(ITEMS[id], id);
-  assert.ok(Object.keys(ITEMS).length <= must.length + 3);
+  assert.ok(Object.keys(ITEMS).length <= must.length + 5);
   for (const [id, it] of Object.entries(ITEMS)) {
     assert.ok(it.name && it.note && it.note.length < 90, id);
     assert.ok(!/scarf/i.test(id + it.name), id);

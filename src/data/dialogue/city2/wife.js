@@ -61,7 +61,7 @@ export default {
   topics: {
     okafor: [
       // NEW
-      'Another one gone, is it. They always go on a weekday. Have you noticed? Never a Sunday.',
+      'Another one gone, is it. It\'s never a Sunday, is it, dear.',
       'I don\'t know your neighbours, dear. I know the feeling, though.',
       'Somebody waiting for him? Then he\'s not gone, is he. Not while somebody\'s waiting.',
     ],

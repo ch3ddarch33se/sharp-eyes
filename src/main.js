@@ -193,6 +193,7 @@ function personName(key) {
   if (ALL_CHARACTERS[key]) return ALL_CHARACTERS[key].name;
   const p = scenes.city.life.people.find((q) => q.key === key);
   if (!p) return '';
+  if (p.called) return p.called;
   if (KEEPERS.includes(p.character)) return ALL_CHARACTERS[p.character].name;
   return (ROLES[p.role] || ROLES.adult).label;
 }
@@ -401,7 +402,8 @@ function updateBand(dt) {
   if (active !== scenes.home && active !== scenes.city) return; // the walk keeps its own clock on the band
   const due = my.due();
   hud.setClock(my.clock, due.some((d) => d.late));
-  hud.setDue(due.map((d) => ({ text: DUE[d.what], at: clockText(d.by), late: d.late })), fill(DUE.money, { credits: my.credits }));
+  const look = things.leads.band().map((text) => ({ text, at: '', late: false })); // what the player is looking into
+  hud.setDue([...due.map((d) => ({ text: DUE[d.what], at: clockText(d.by), late: d.late })), ...look], fill(DUE.money, { credits: my.credits }));
 }
 
 // Time goes by at home and outside; in the hallway it goes by the lap.
@@ -1251,10 +1253,16 @@ function updateFetch(dt) {
   else scenes.city.fetch?.();
 }
 
+const SLIP_AFTER = 15000; // milliseconds
 // The first time outside: what is due, and that there is no hurry. Said once.
 function tellStart() {
-  if (game.toldStart || active !== scenes.city || trans) return;
-  game.toldStart = true;
+  if (active !== scenes.city || trans) return;
+  if (game.toldStart) {
+    // A little later, the first thing to look into finds the player (src/data/leads.js).
+    if (!game.slip && performance.now() > game.toldStart) game.slip = things.leadStart('between') || true;
+    return;
+  }
+  game.toldStart = performance.now() + SLIP_AFTER;
   objective(FIRST_STEPS);
   if (view.chip === 'none') hud.toast(MENU.noChip, 8000); // seen better here than behind the title
 }

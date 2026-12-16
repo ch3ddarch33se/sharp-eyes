@@ -2874,11 +2874,12 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     distP,
     clear,
   };
-  function adopt({ kind = 'guest', opts = {}, character = 'citizen', role = 'adult', place = '', errand = '', talk = true, box = null, carry = null, drive = null, start: begin = null } = {}) {
+  function adopt({ kind = 'guest', opts = {}, character = 'citizen', role = 'adult', place = '', errand = '', talk = true, box = null, carry = null, drive = null, start: begin = null, called = '' } = {}) {
     const a = add(kind, opts || {}, { character, place, talk, box, carry });
     a.role = role;
     a.errand = errand;
     a.adopted = { drive, start: begin };
+    a.called = called;
     a.trail = [];
     a.think = 0;
     hide(a);

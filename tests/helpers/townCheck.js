@@ -14,7 +14,7 @@ import { createTownKit } from '../../src/scenes/town/townKit.js';
 import { LOTS } from '../../src/scenes/town/townPlan.js';
 import { CLUES } from '../../src/data/clues.js';
 
-export const TALKERS = ['citizen', 'kiosk', 'neighbour', 'secondGrader', 'parent', 'grocer', 'cafe', 'barber', 'wife', 'gardener', 'bargee', 'guard', 'caretaker', 'foreman', 'clerk', 'operator', 'stranger'];
+export const TALKERS = ['citizen', 'kiosk', 'neighbour', 'secondGrader', 'parent', 'grocer', 'cafe', 'barber', 'wife', 'gardener', 'bargee', 'guard', 'caretaker', 'foreman', 'clerk', 'operator', 'stranger', 'raver', 'dealer'];
 const KINDS = ['note', 'paper', 'old', 'plaque', 'poster', 'screen', 'sign', 'wall', 'look'];
 const R = 0.3;
 
@@ -110,6 +110,11 @@ export function fakeGame({ minutes = 600, day = 1, credits = 50 } = {}) {
     place: (p) => note('place', p),
     phone: (id) => note('phone', id),
     jobAt: () => '',
+    leadAt: () => 'Look',
+    leadState: () => 'open',
+    leadUse: (spot) => note('lead', spot),
+    leadStart: (id) => note('leadStart', id),
+    leadShop: (from) => note('leadShop', from),
     doJob: () => null,
     jobs: () => note('jobs'),
     placeSeen: () => {},
