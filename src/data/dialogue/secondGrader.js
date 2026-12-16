@@ -203,7 +203,7 @@ export default {
       id: 'tiles',
       keywords: ['tile', 'floor', 'pink', 'red', 'colour', 'color', 'crosswalk'],
       lines: [
-        'The tiles are pink! Like strawberry milk.',
+        'I can hop on only the ones in the middle. Watch!',
         'Floors never count, because they\'re the same every loop. My teacher says that.',
         'Crosswalks are for crossing. You hold a grown-up\'s hand and look straight ahead, like in the walk!',
         'On my first walk the floor was... I forget. You\'re supposed to forget! Every walk begins clean.',

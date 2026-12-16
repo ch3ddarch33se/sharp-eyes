@@ -30,9 +30,9 @@ const TAP_TWICE_MS = 300; // forward twice within this long is a sprint too
 const RETRY_MS = 1350; // just longer than the browser's wait after Esc
 const SAME_ESCAPE_MS = 280; // one press of Esc can arrive twice: as a key, and as a lost lock
 
-const EVENTS = ['use', 'escape', 'map', 'notes', 'jump', 'land', 'lock', 'blur', 'bell', 'bump', 'hop', 'skid', 'wheelDown'];
+const EVENTS = ['use', 'escape', 'map', 'notes', 'bag', 'jump', 'land', 'lock', 'blur', 'bell', 'bump', 'hop', 'skid', 'wheelDown'];
 const RIDE = { ...BIKE, eye: 1.62, radius: 0.35, reach: 0 }; // reach: how far ahead the front wheel is (0: not looked at)
-const PRESS = ['use', 'map', 'notes']; // actions that happen once, when the key goes down
+const PRESS = ['use', 'map', 'notes', 'bag']; // actions that happen once, when the key goes down
 
 export function createControls(canvas, camera, { bindings, now = () => performance.now() } = {}) {
   const down = new Set(); // every key and mouse button held, by code
@@ -67,6 +67,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     z: 0,
     yaw: 0,
     pitch: 0,
+    short: 0, // 0 for a grown-up; a child's eyes are this share of the way down to a crawl
     eye: EYE_HEIGHT, // standing eye height (a scene may change it: a bed, a flight of stairs)
     enabled: false, // movement and look
     live: false, // the game has the keyboard (false in menus, where keys belong to the buttons)
@@ -403,8 +404,9 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   }
 
   // Sitting or lying is already lower than a crawl: then crawling changes nothing.
+  const toCrawl = () => Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE);
   const eyeHeight = () =>
-    ride ? rideOpts.eye + bob + ride.air + lift * 0.2 : c.eye - crouch * Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE) + jumpY;
+    ride ? rideOpts.eye - c.short * 0.6 + bob + ride.air + lift * 0.2 : c.eye - (crouch + (1 - crouch) * c.short) * toCrawl() + jumpY;
 
   function apply() {
     camera.position.set(c.x, eyeHeight(), c.z);
@@ -515,7 +517,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
         if (t - tappedAt < TAP_TWICE_MS) dash = true;
         tappedAt = t;
       }
-      if (PRESS.includes(id)) emit(id, { source });
+      if (PRESS.includes(id)) emit(id, { source, code });
       else if (id === 'bell') {
         if (ride && c.enabled && !c.frozen) emit('bell');
       } else if (id === 'jump' && ride) {

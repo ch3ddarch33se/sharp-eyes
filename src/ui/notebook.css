@@ -365,3 +365,6 @@
     background-position: -1.4em 0, 0 0, 0 0, 0 0;
   }
 }
+
+/* Something looked into and finished, on the "To do" page. */
+.nb-over { opacity: 0.62; }

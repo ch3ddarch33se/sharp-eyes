@@ -747,6 +747,34 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
     if (n) flush();
     return n;
   }
+  // Pushed aside by a car: one left in the road, or the old green one.
+  function shove(b, x, z, lean) {
+    Object.assign(b, { x, z, lean });
+    if (b === old) placeOld();
+    else {
+      place(b);
+      flush();
+    }
+  }
+  // Those standing about (not in a rack, not ridden), and how deep a point is in one of them.
+  const standing = [];
+  function left() {
+    standing.length = 0;
+    for (const b of bikes) if (b.state === 'loose') standing.push(b);
+    if (old.state === 'parked') standing.push(old);
+    return standing;
+  }
+  function solidAt(x, z) {
+    let deep = 0;
+    for (const b of left()) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      if (dx * dx + dz * dz > 2) continue;
+      const along = Math.max(-0.6, Math.min(0.6, -dx * Math.sin(b.yaw) - dz * Math.cos(b.yaw)));
+      deep = Math.max(deep, 0.32 - Math.hypot(dx + Math.sin(b.yaw) * along, dz + Math.cos(b.yaw) * along));
+    }
+    return deep;
+  }
   // The bicycle being ridden goes into a rack's empty place. -> whether it did
   function shelve(rackId) {
     const info = rackInfo.find((r) => r.rack.id === rackId);
@@ -886,6 +914,9 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
     getOff,
     stray,
     shelve,
+    shove,
+    left,
+    solidAt,
     bikes,
     old,
     get riding() {

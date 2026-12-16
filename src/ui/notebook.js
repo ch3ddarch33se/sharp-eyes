@@ -2,13 +2,13 @@ import './notebook.css';
 import { NOTEBOOK } from '../data/clues.js';
 import { NOTE_TEXT } from '../data/items.js';
 
-// The notebook: five pages of what the player has found, with tabs down the side. The pages
+// The notebook: six pages of what the player has found, with tabs down the side. The pages
 // are worked out by src/game/notebook.js (buildNotebook); this only draws them. Words always
-// go in through textContent. It takes its own keys while open (1-5, arrows, Page Up/Down);
+// go in through textContent. It takes its own keys while open (1-6, arrows, Page Up/Down);
 // Esc is the caller's, who calls close(). A click outside the book closes it too.
 
 const CLICK_GRACE_MS = 200;
-const PAGE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
+const PAGE_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
 const PAD_KEYS = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5'];
 const LINE_PX = 48; // one press of an arrow key
 
@@ -36,7 +36,6 @@ function entryNode(e, mark, onMark) {
       ul.append(li);
     }
     box.append(ul);
-    box.append(el('p', e.done ? 'nb-tail nb-done' : 'nb-tail', e.tail));
     return box;
   }
   if (e.kind === 'number') {
@@ -61,7 +60,7 @@ function entryNode(e, mark, onMark) {
     if (e.note) box.append(el('p', 'nb-text', e.note));
     return box;
   }
-  const box = el('div', 'nb-item');
+  const box = el('div', e.done ? 'nb-item nb-over' : 'nb-item');
   if (e.name) box.append(el('h4', 'nb-name', e.name));
   if (e.text) box.append(el('p', 'nb-text', e.text));
   return box;

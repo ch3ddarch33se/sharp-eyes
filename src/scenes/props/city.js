@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HAIR, HAND, HEAD, LEG, LIMB, RBOX, ROUND, SHOE, SKIRT, TORSO } from './headShapes.js';
 import { sloganTexture } from '../../engine/textures.js';
 import { CITY } from './cityPlan.js';
 import { COLOURS, FONT, makeCanvas, toTexture, fitFont, wrapLines, signTexture, worldUV, clamp, num, colour } from './cityKit.js';
@@ -131,7 +132,8 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
     }
   }
 
-  // Statue: a blocky man facing +Z, right arm raised and pointing back toward -Z.
+  // Statue: a man in a long coat facing +Z, right arm raised and pointing back toward -Z. He is
+  // cast from the same shapes as everybody he looks down on (headShapes.js), turned about.
   const S = C.STATUE;
   box('stone', 1.6, S.plinthH - 0.12, 1.6, S.x, (S.plinthH - 0.12) / 2, S.z);
   box('stone', 1.8, 0.12, 1.8, S.x, S.plinthH - 0.06, S.z);
@@ -139,40 +141,49 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   box('plaque', 0.6, 0.34, 0.02, S.x, 0.62, S.z + 0.81);
   P.solid(S.x - 0.9, S.x + 0.9, S.z - 0.9, S.z + 0.9);
   const b = S.plinthH; // statue base
+  const about = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const cast = (shape, w, h, d, x, y, z, turn = null) => {
+    const g = shape.clone();
+    g.deleteAttribute('color');
+    const at = g.attributes.position;
+    const uv = new Float32Array(at.count * 2);
+    for (let i = 0; i < at.count; i++) {
+      uv[i * 2] = at.getX(i) + at.getZ(i) + 0.5;
+      uv[i * 2 + 1] = at.getY(i) + 0.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const q = turn ? turn.clone().multiply(about) : about;
+    push('bronze', g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(S.x + x, b + y, S.z + z), q, new THREE.Vector3(w, h, d))));
+  };
+  const tip = (rx, rz = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz));
   // Facing +Z, his right side is -X.
-  box('bronze', 0.3, 0.12, 0.46, S.x - 0.2, b + 0.06, S.z + 0.06); // feet
-  box('bronze', 0.3, 0.12, 0.46, S.x + 0.2, b + 0.06, S.z + 0.06);
-  box('bronze', 0.28, 1.3, 0.3, S.x - 0.19, b + 0.77, S.z); // legs
-  box('bronze', 0.28, 1.3, 0.3, S.x + 0.19, b + 0.77, S.z);
-  box('bronze', 0.78, 0.5, 0.44, S.x, b + 1.6, S.z); // coat skirt
-  box('bronze', 0.8, 0.95, 0.42, S.x, b + 2.3, S.z); // chest
-  box('bronze', 0.18, 0.16, 0.18, S.x, b + 2.84, S.z); // neck
-  push('bronze', new THREE.SphereGeometry(0.22, 10, 8).translate(S.x, b + 2.98, S.z));
-  // Left arm (+X) hangs by his side.
-  box('bronze', 0.2, 1.0, 0.22, S.x + 0.5, b + 2.2, S.z);
+  for (const sx of [-1, 1]) {
+    cast(SHOE, 0.28, 0.17, 0.56, sx * 0.2, 0.085, 0.1);
+    cast(LEG, 0.34, 1.15, 0.36, sx * 0.19, 0.7, 0);
+    cast(RBOX, 0.2, 0.62, 0.05, sx * 0.15, 2.32, 0.28, tip(-0.06, sx * -0.2)); // lapels
+    cast(RBOX, 0.22, 0.05, 0.05, sx * 0.24, 1.72, 0.33); // pocket flaps
+  }
+  cast(SKIRT, 1.0, 0.95, 0.72, 0, 1.28, 0); // the coat to the knee
+  cast(TORSO, 0.96, 1.25, 0.6, 0, 2.15, 0);
+  cast(RBOX, 0.9, 0.1, 0.56, 0, 1.93, 0); // belt
+  cast(RBOX, 0.13, 0.13, 0.05, 0, 1.93, 0.29);
+  for (const y of [1.45, 1.65, 2.1]) cast(ROUND, 0.06, 0.06, 0.04, 0.07, y, 0.33);
+  cast(TORSO, 0.6, 0.24, 0.46, 0, 2.76, -0.02); // a collar turned up
+  cast(HEAD, 0.44, 0.52, 0.48, 0, 3.02, 0.02);
+  cast(HAIR, 0.45, 0.53, 0.49, 0, 3.03, 0.01);
+  for (const sx of [-1, 1]) cast(ROUND, 0.12, 0.035, 0.05, sx * 0.075, 3.085, 0.245); // brows
+  // Left arm (+X) round a book held against his side.
+  cast(LIMB, 0.27, 1.1, 0.3, 0.5, 2.15, 0.02, tip(0, 0.07));
+  cast(HAND, 0.2, 0.24, 0.24, 0.55, 1.53, 0.03);
+  cast(RBOX, 0.1, 0.44, 0.32, 0.67, 1.78, 0.04);
   // Right arm: from the shoulder, up and back over his shoulder toward the entrance.
-  const shoulder = new THREE.Vector3(S.x - 0.48, b + 2.68, S.z);
+  const shoulder = new THREE.Vector3(-0.44, 2.6, 0);
   const dir = new THREE.Vector3(-0.18, 0.62, -0.76).normalize();
-  const armQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-  const armM = (len, w, along) =>
-    new THREE.Matrix4().compose(
-      shoulder.clone().addScaledVector(dir, along),
-      armQ,
-      new THREE.Vector3(w, len, w),
-    );
-  push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(1.0, 0.2, 0.5)));
-  push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(0.16, 0.15, 1.08))); // hand
-  push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(0.16, 0.05, 1.22))); // finger
-  // More of the man: shoulders, a collar turned up, lapels, a belt, the long coat to the
-  // knee, a book held against his side. His face looks over the square, not at you.
-  box('bronze', 0.96, 0.16, 0.46, S.x, b + 2.72, S.z); // shoulders
-  box('bronze', 0.4, 0.16, 0.34, S.x, b + 2.86, S.z - 0.02); // collar
-  for (const sx of [-1, 1]) box('bronze', 0.16, 0.7, 0.04, S.x + sx * 0.14, b + 2.4, S.z + 0.22); // lapels
-  box('bronze', 0.84, 0.1, 0.46, S.x, b + 1.86, S.z); // belt
-  box('bronze', 0.86, 0.55, 0.5, S.x, b + 1.15, S.z - 0.01); // coat to the knee
-  box('bronze', 0.1, 0.42, 0.3, S.x + 0.64, b + 1.95, S.z + 0.02); // the book
-  push('bronze', new THREE.SphereGeometry(0.235, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(S.x, b + 3.02, S.z - 0.02)); // hair
-  box('bronze', 0.08, 0.1, 0.08, S.x, b + 2.96, S.z + 0.22); // nose
+  const armQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  const along = (shape, w, len, d, k) => cast(shape, w, len, d, shoulder.x + dir.x * k, shoulder.y + dir.y * k, shoulder.z + dir.z * k, armQ);
+  along(LIMB, 0.28, 1.15, 0.3, 0.5);
+  along(HAND, 0.2, 0.24, 0.24, 1.16);
+  along(LIMB, 0.055, 0.24, 0.055, 1.36); // the finger
   // The plinth: a moulding round its top and foot, and slabs laid in rings round it.
   box('stone', 1.7, 0.08, 1.7, S.x, S.plinthH - 0.16, S.z);
   box('stone', 1.7, 0.16, 1.7, S.x, 0.18, S.z);
@@ -477,7 +488,8 @@ export function buildBlocks(kit, { things = {} } = {}) {
     // Along the roads.
     // The avenues go on to the south and to the north, so the houses stop at their corners.
     for (let i = 0; i < 2; i++) {
-      south.facade(frame(s * (11.5 + 8 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 8, h: H, floors: 3, doorX: 0 });
+      // (On the east the first of them is gone: the passage in ../town/cut.js.)
+      if (s < 0 || i > 0) south.facade(frame(s * (11.5 + 8 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 8, h: H, floors: 3, doorX: 0 });
       north.facade(frame(s * (12 + 7.75 * (i + 0.5)), C.NORTH_ROAD_N, 0), { w: 7.75, h: H, floors: 3, doorX: 0 });
     }
     if (s > 0) {

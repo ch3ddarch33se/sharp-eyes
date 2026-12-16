@@ -33,7 +33,7 @@ function lineBag(rng, list) {
 }
 
 // How likely each thing is from this person, now. Pure, exported for the tests.
-export function weights({ role = 'adult', trust = 0, heard = false } = {}, { earned = 0, minutes = 720 } = {}) {
+export function weights({ role = 'adult', trust = 0, heard = false } = {}, { earned = 0, minutes = 720, me = '' } = {}) {
   const t = clamp01(trust);
   const late = minutes >= 21 * 60 || minutes < 6 * 60;
   if (role === 'child') return { coin: 0.18, food: 0.04, look: 0.68, cross: 0.1, kick: 0 };
@@ -47,6 +47,11 @@ export function weights({ role = 'adult', trust = 0, heard = false } = {}, { ear
     coin *= 0.6;
     cross += 0.1;
   }
+  if (me === 'child') { // people stop for a child
+    coin *= 1.25;
+    food *= 1.6;
+    kick = 0;
+  }
   return { coin, food, look, cross, kick };
 }
 
@@ -59,6 +64,7 @@ export function createBegging({ rng = Math.random } = {}) {
   let earned = 0;
   let officialAt = Infinity;
   let recent = [];
+  let me = '';
 
   function choose(w) {
     const total = w.coin + w.food + w.look + w.cross + w.kick;
@@ -93,7 +99,8 @@ export function createBegging({ rng = Math.random } = {}) {
 
   return {
     // `place`: 'square' when sitting near the square, where officials come sooner.
-    start(_minutes, { place = '' } = {}) {
+    start(_minutes, { place = '', me: who = '' } = {}) {
+      me = who;
       on = true;
       t = 0;
       earned = 0;
@@ -129,7 +136,7 @@ export function createBegging({ rng = Math.random } = {}) {
       next = between(rng, GAP);
       recent.push(best.person);
       if (recent.length > RECENT) recent.shift();
-      return event(choose(weights(best, { earned, minutes })), best);
+      return event(choose(weights(best, { earned, minutes, me })), best);
     },
     get on() {
       return on;

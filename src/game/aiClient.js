@@ -46,9 +46,9 @@ export function whoNumber(person) {
 export function aboutForServer(about) {
   if (!about || typeof about !== 'object') return null;
   const out = {};
-  for (const k of ['role', 'errand', 'mood']) if (typeof about[k] === 'string' && about[k].length <= 24) out[k] = about[k];
+  for (const k of ['role', 'errand', 'mood', 'me', 'carrying', 'act', 'to', 'at', 'on']) if (typeof about[k] === 'string' && about[k].length <= 24) out[k] = about[k];
   const int = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : undefined);
-  const nums = { day: int(about.day, 1, 9999), minutes: int(about.minutes, 0, 1439), trust: int(about.trust, 0, 3), met: int(about.met, 0, 99) };
+  const nums = { day: int(about.day, 1, 9999), minutes: int(about.minutes, 0, 1439), trust: int(about.trust, 0, 3), met: int(about.met, 0, 99), ahead: int(about.ahead, 0, 9) };
   for (const [k, v] of Object.entries(nums)) if (v !== undefined) out[k] = v;
   for (const k of ['walked', 'truant']) if (typeof about[k] === 'boolean') out[k] = about[k];
   // What they know about the player: ids only, at most four, the server checks them again.

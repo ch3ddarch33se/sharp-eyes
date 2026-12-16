@@ -4,11 +4,16 @@ import { HOURS, MINUTES_PER_SECOND, isWorkday, weekdayName, partOfDay, clockText
 // city is watching. Pure (no screen, no sound), tested with `npm test`. main.js owns one and
 // tells it what happens; it answers with what that means.
 
-export const START_CREDITS = 20;
+// A child goes to school, lives with Mom and gets pocket money; an adult goes to work, lives alone
+// and pays rent. Both walk.
+export const PLAYERS = ['child', 'adult'];
+export const START_CREDITS = { child: 10, adult: 20 };
+export const POCKET_MONEY = 5; // in the morning after a day with nothing missed
+export const RENT = 20; // every morning
 export const PAY = 40; // for a shift; LATE_PAY for one begun late
 export const LATE_PAY = 25;
 export const TICKET = 60; // the bus
-export const STRIKES_OUT = 3; // Mom's third strike is the last
+export const STRIKES_OUT = 3; // the third is the last: Mom's patience, or rent not paid
 export const ABSENCES_OUT = 2; // and the second missed shift
 export const SUSPICION_MAX = 100;
 export const ALLIES_NEEDED = 5;
@@ -36,15 +41,17 @@ export const CALLS = Object.freeze([
   { id: 'blackout', at: BLACKOUT, about: '' },
 ].sort((a, b) => a.at - b.at));
 
-export function createLife({ rng = Math.random } = {}) {
+export function createLife({ rng = Math.random, role = 'child' } = {}) {
   let s;
   reset();
 
-  function reset() {
+  // A new life; `as` when it is somebody else's.
+  function reset(as = role) {
+    role = PLAYERS.includes(as) ? as : 'child';
     s = {
       day: 1,
       minutes: HOURS.wake, // past 1440 after midnight, until you sleep
-      credits: START_CREDITS,
+      credits: START_CREDITS[role],
       strikes: 0,
       absences: 0,
       fired: false,
@@ -67,9 +74,12 @@ export function createLife({ rng = Math.random } = {}) {
     s.called = new Set();
   }
 
+  // What the day is for: school or work.
+  const duty = () => (role === 'adult' ? 'work' : 'school');
   const needs = (what) => {
     if (what === 'walk') return !s.walk;
     if (!isWorkday(s.day)) return false;
+    if (what !== duty()) return false;
     if (what === 'work' && s.fired) return false;
     return !s[what] || s[what] === 'missed';
   };
@@ -99,6 +109,7 @@ export function createLife({ rng = Math.random } = {}) {
   };
 
   const api = {
+    get role() { return role; },
     get day() { return s.day; },
     get minutes() { return s.minutes; },
     get clock() { return clockText(s.minutes); },
@@ -142,16 +153,18 @@ export function createLife({ rng = Math.random } = {}) {
       if (needs('work') && s.minutes < HOURS.workCloses) list.push({ what: 'work', by: HOURS.workBell, late: s.minutes >= HOURS.workBell });
       return list.sort((a, b) => a.by - b.by);
     },
-    // Should be in class right now, and is not.
+    // Should be in class, or at work, right now, and is not.
     get truant() {
-      return isWorkday(s.day) && !['done', 'late', 'excused'].includes(s.school) && s.minutes >= HOURS.schoolBell && s.minutes < HOURS.schoolDone;
+      const T = TIMES[duty()];
+      return isWorkday(s.day) && !(role === 'adult' && s.fired) && !['done', 'late', 'excused'].includes(s[duty()]) && s.minutes >= T.bell && s.minutes < T.done;
     },
 
     // In at the door of the school or of work. -> { ok: true, late, from, to, pay } and the
-    // day has moved on, or { ok: false, why: 'weekend'|'done'|'early'|'closed'|'fired' }.
+    // day has moved on, or { ok: false, why: 'notYours'|'weekend'|'done'|'early'|'closed'|'fired' }.
     enter(what) {
       const T = TIMES[what];
       if (!T) return { ok: false, why: 'closed' };
+      if (what !== duty()) return { ok: false, why: 'notYours' };
       if (what === 'work' && s.fired) return { ok: false, why: 'fired' };
       if (!isWorkday(s.day)) return { ok: false, why: 'weekend' };
       if (s[what] === 'done' || s[what] === 'late') return { ok: false, why: 'done' };
@@ -207,14 +220,13 @@ export function createLife({ rng = Math.random } = {}) {
       if (!s.walk) missed.push('walk');
       else if (s.walk === 'late') late.push('walk');
       if (work) {
-        for (const what of ['school', 'work']) {
-          if (what === 'work' && s.fired) continue;
-          if (s[what] === 'late') late.push(what);
-          else if (s[what] !== 'done' && s[what] !== 'excused') missed.push(what);
-        }
+        const what = duty();
+        if (s[what] === 'late') late.push(what);
+        else if (s[what] !== 'done' && s[what] !== 'excused' && !s.fired) missed.push(what);
       }
       const wasFired = s.fired;
-      const strike = missed.includes('school') || (missed.includes('walk') && !missed.includes('school') && s.strikes > 0);
+      // Mom's patience. Nobody is waiting up for an adult: there it is the rent (payRent).
+      const strike = role === 'child' && (missed.includes('school') || (missed.includes('walk') && !missed.includes('school') && s.strikes > 0));
       if (strike) s.strikes = Math.min(STRIKES_OUT, s.strikes + 1);
       if (missed.includes('work')) s.absences += 1;
       if (s.absences >= ABSENCES_OUT) s.fired = true;
@@ -249,6 +261,16 @@ export function createLife({ rng = Math.random } = {}) {
       if (s.credits < cost) return false;
       s.credits -= cost;
       return true;
+    },
+
+    // The adult's rent, in the morning. Whatever there is goes; not enough is a strike.
+    // -> { cost, left, short, strikes, out }
+    payRent(extra = 0) {
+      const cost = RENT + Math.max(0, Math.round(extra) || 0);
+      const short = s.credits < cost;
+      s.credits = Math.max(0, s.credits - cost);
+      if (short) s.strikes = Math.min(STRIKES_OUT, s.strikes + 1);
+      return { cost, left: s.credits, short, strikes: s.strikes, out: s.strikes >= STRIKES_OUT };
     },
 
     // --- How closely they watch ---
@@ -297,7 +319,7 @@ export function createLife({ rng = Math.random } = {}) {
 
     // What somebody talking to the player can tell about the moment. Plain values only.
     moment() {
-      return { day: s.day, minutes: Math.floor(s.minutes), weekday: weekdayName(s.day), part: partOfDay(s.minutes), clock: clockText(s.minutes), walked: !!s.walk, truant: api.truant, watched: api.watched };
+      return { me: role, day: s.day, minutes: Math.floor(s.minutes), weekday: weekdayName(s.day), part: partOfDay(s.minutes), clock: clockText(s.minutes), walked: !!s.walk, truant: api.truant, watched: api.watched };
     },
   };
   return api;

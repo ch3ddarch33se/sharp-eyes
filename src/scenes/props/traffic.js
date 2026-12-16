@@ -130,7 +130,9 @@ const WINDOW_AT = 3.4; // and before the window comes down
 const NOTE_AT = 25; // and before the driver writes something down
 const STOP_SECS = 14; // the bus doors stay open this long
 
-export function createTraffic(kit, { io = {}, rng = null, people = null, parts = null } = {}) {
+export function createTraffic(kit, { io = {}, rng = null, people = null, parts = null, closed = null, things = null, shove = null } = {}) {
+  // `closed()`: the rectangles of road shut for work; `things(put)`: calls put(x, z, bike) for
+  // everything standing in the road that is nobody; `shove(bike, x, z, lean)` moves a bicycle.
   const rand = typeof rng === 'function' ? rng : typeof io.rng === 'function' ? io.rng : Math.random;
   const sound = () => io.sound || {};
   const say = (text, who = '') => io.say?.(text, who ? WHO[who] || '' : '');
@@ -159,7 +161,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     vehicles.push({ id: `parked${i}`, f: p, type: p.type, sh: vehicleSize(p.type), car: null, colour: p.colour, plate: p.plate, parked: true, here: true, x: p.x, z: p.z, yaw: p.yaw });
   });
   const busShape = vehicleSize('bus');
-  const busCar = makeCar(paths.bus, 0, { L: busShape.L, W: busShape.W, cruise: 4.2, rear: busShape.rear, front: busShape.front, swingOut: 0.3 });
+  const busCar = makeCar(paths.bus, 0, { L: busShape.L, W: busShape.W, cruise: 4.2, rear: busShape.rear, front: busShape.front, swingOut: 0.6 });
   const busVeh = { id: 'bus', f: { type: 'bus', job: 'bus' }, type: 'bus', sh: busShape, car: busCar, colour: '#e6e1cf', glass: '#2e3a40', plate: 13, parked: false, here: true, bus: true };
   vehicles.push(busVeh);
   cars.push(busCar);
@@ -362,10 +364,10 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   });
 
   // --- Who is near the roads, for the rules ---
-  const MAX_PEOPLE = 48;
-  const near = { n: 0, x: new Float32Array(MAX_PEOPLE), z: new Float32Array(MAX_PEOPLE) };
+  const MAX_PEOPLE = 64;
+  const near = { n: 0, x: new Float32Array(MAX_PEOPLE), z: new Float32Array(MAX_PEOPLE), thing: new Uint8Array(MAX_PEOPLE), ref: [] };
   const busy = new Array(ZEBRAS.length).fill(false);
-  const take = (x, z, moving = true) => {
+  const take = (x, z, moving = true, thing = 0, ref = null) => {
     if (near.n >= MAX_PEOPLE || !Number.isFinite(x) || !Number.isFinite(z)) return;
     let roadside = false;
     let inRoad = false;
@@ -376,6 +378,8 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     if (!roadside) return;
     near.x[near.n] = x;
     near.z[near.n] = z;
+    near.thing[near.n] = thing;
+    near.ref[near.n] = ref;
     near.n++;
     // At the kerb by a zebra: about to step onto it, if they are walking at all. (Anybody
     // already in the road is in the rules as a person.)
@@ -393,6 +397,8 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     FLEET.forEach((f, i) => {
       if (f.job) wantOn[i] = jobOut(f.job, mins, day) ? 1 : 0;
     });
+    // People hear that a lane is shut, and go another way. (The bus has the other lane.)
+    if ((closed?.() || []).some((r) => ROADS.some((q) => r.minX < q.maxX && r.maxX > q.minX && r.minZ < q.maxZ && r.maxZ > q.minZ))) cars.forEach((c, i) => c.path === paths.ring && (wantOn[i] = 0));
     wantOn[cars.length - 1] = jobOut('bus', mins, day) ? 1 : 0;
     parkedWant = parkedWanted(mins, PARKED.length, day);
   }
@@ -497,6 +503,54 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   }
 
   // --- Nobody stuck for ever ---
+  // A bicycle left in the road: they stop for it, sound the horn, and in the end push it aside
+  // with the bumper, at a walk. It lies down at the side of the road, and you can pick it up.
+  const bikeT = new Float32Array(cars.length);
+  const SHOVED = [];
+  function moveBikes(dt) {
+    SHOVED.length = 0;
+    for (let k = 1; k < near.n; k++) if (near.ref[k] && near.ref[k].letBy > clock && !SHOVED.includes(near.ref[k])) SHOVED.push(near.ref[k]);
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      const bike = c.on && c.v < 0.1 && c.forPerson > 0 && c.forPerson < near.n ? near.ref[c.forPerson] : null;
+      const was = bikeT[i];
+      bikeT[i] = bike ? was + dt : 0;
+      if (bike && was < HORN_AT && bikeT[i] >= HORN_AT && Math.hypot(c.x - near.x[0], c.z - near.z[0]) < 30) sound().horn?.();
+      if (bikeT[i] > 4) {
+        bike.letBy = clock + 15;
+        letBy.add(bike);
+        bikeT[i] = 0;
+      }
+    }
+    for (const b of letBy) {
+      if (b.letBy <= clock || b.state === 'ridden' || b.state === 'rack') {
+        letBy.delete(b);
+        continue;
+      }
+      for (const c of cars) {
+        if (!c.on || Math.hypot(c.x - b.x, c.z - b.z) > c.L) continue;
+        const sn = Math.sin(c.yaw);
+        const cs = Math.cos(c.yaw);
+        const f = (b.x - c.x) * sn + (b.z - c.z) * cs;
+        const l = (b.x - c.x) * cs - (b.z - c.z) * sn;
+        // How far its wheels reach along the car and across it, as it lies now.
+        const turn = b.yaw - c.yaw;
+        const along = 0.15 + 0.75 * Math.abs(Math.cos(turn));
+        const over = 0.15 + 0.75 * Math.abs(Math.sin(turn));
+        const deepF = c.L / 2 + along - Math.abs(f);
+        const deepL = c.W / 2 + over + 0.1 - Math.abs(l);
+        if (deepF <= -0.4 || deepL <= 0) continue;
+        c.v = Math.min(c.v, 0.9);
+        // To the kerb (its right), unless it is well over on the other side already.
+        const to = l > 0.5 ? 1 : -1;
+        const dl = to * Math.min(2.2 * dt, 0.1);
+        const df = f > 0 && deepF > 0 && deepL > 0.3 ? Math.min(deepF, 1.2 * dt) : 0;
+        shove?.(b, b.x + cs * dl + sn * df, b.z - sn * dl + cs * df, Math.min(1.3, (b.lean || 0) + dt * 1.6));
+      }
+    }
+  }
+  const letBy = new Set();
+
   // A car held up a while by somebody other than the player (people at work in the road, a knot
   // of cars at a corner) moves on along its road when the player cannot see it.
   const stuckT = new Float32Array(cars.length);
@@ -628,6 +682,10 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
       take(q.x, q.z, !(q.v < 0.05)); // somebody standing at the kerb is only standing there
     }
 
+    if (!quiet) things?.((x, z, bike = null, person = false) => {
+      if (!(bike && bike.letBy > clock)) take(x, z, false, person ? 0 : 1, bike);
+    });
+
     countT -= step;
     if (countT <= 0) {
       countT = 1;
@@ -636,6 +694,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     }
     updateBus(step, px, pz);
     stepCars(cars, step, near, busy);
+    moveBikes(step);
     unstick(step, px, pz, p ? p.yaw : NaN);
     updatePlayer(step, px, pz, havePlayer);
 

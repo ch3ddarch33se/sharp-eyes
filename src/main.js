@@ -16,7 +16,9 @@ import { createBindings } from './game/bindings.js';
 import { createDialogue } from './game/dialogue.js';
 import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
-import { createLife, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
+import { createLife, POCKET_MONEY, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
+import { CALM_MAX } from './game/comfort.js';
+import { CALM_TEXT } from './data/vendors.js';
 import { createEndingsSeen } from './game/endingsSeen.js';
 import { createMemory, KEEPERS } from './game/memory.js';
 import { BOX_NUMBERS } from './game/phones.js';
@@ -37,7 +39,8 @@ import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, FAMILY_NOTES, NOTE_RULES }
 import { RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
 import { THINGS, CITY_HINTS, MAP_TITLE, REPORTED, MISSED_WALK_NOTE } from './data/world.js';
 import { LOW_THINGS } from './data/lowDown.js';
-import { DUE, DUTY, CALLED, ESCORT, WATCHED, BLACKOUT, BILL_COST, FIRST_STEPS, ALLIES } from './data/duties.js';
+import { DUE, DUTY, CALLED, ESCORT, WATCHED, BLACKOUT, ALLIES } from './data/duties.js';
+import { WHO, WHO_HEADING, FIRST_STEPS, CALLED_FOR, RENT_LINES, ALONE_NOTES, ALONE_MISSED_WALK, ALONE_SHORT } from './data/who.js';
 import { ENDING_ORDER, endingList } from './data/endings.js';
 import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 
@@ -179,10 +182,29 @@ const things = createThings(uiRoot, {
   suspect,
   talkTo: (id, opts) => scenes.city.io.talk(id, opts),
   ringBox: (id) => scenes.city.phoneBoxes.ringAt(id),
-  status: () => ({ school: my.school, work: my.work, walk: my.walked ? 'done' : '', walkMissed: game.missedWalk }),
+  status: () => ({ me: my.role, school: my.school, work: my.work, walk: my.walked ? 'done' : '', walkMissed: game.missedWalk }),
   noticed: () => TO_NOTICE.filter((t) => game.noticed.has(t.id)).map((t) => ({ id: t.id, name: t.name, text: t.text })),
   nameOf: personName,
+  // Calmer, or less so (src/game/comfort.js).
+  calm(r) {
+    haze();
+    if (r.content) ending('content');
+  },
+  worn() {
+    haze();
+    applySetting('volume', settings.get('volume'));
+  },
+  // The last small thing noticed goes out of the player's head. It can be noticed again.
+  forget: () => game.noticed.delete([...game.noticed].pop()),
 });
+// Soft glasses, and a lot of calm: the world warmer and further off. One flat sheet, no filter.
+const hazeSheet = document.createElement('div');
+hazeSheet.className = 'comfort-haze';
+uiRoot.prepend(hazeSheet);
+function haze() {
+  const { calm, wearing } = things.comfort;
+  hazeSheet.style.opacity = String(Math.min(0.75, (wearing('eyes') ? 0.4 : 0) + (calm / 100) * 0.35));
+}
 // Ringing the school to say you are ill works, once (src/game/phones.js).
 things.onFlag((name, value) => {
   if (name === 'calledInSick' && value === my.day) my.excuse('school');
@@ -193,6 +215,7 @@ function personName(key) {
   if (ALL_CHARACTERS[key]) return ALL_CHARACTERS[key].name;
   const p = scenes.city.life.people.find((q) => q.key === key);
   if (!p) return '';
+  if (p.called) return p.called;
   if (KEEPERS.includes(p.character)) return ALL_CHARACTERS[p.character].name;
   return (ROLES[p.role] || ROLES.adult).label;
 }
@@ -234,8 +257,15 @@ const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, t
 
 const toggleNotes = () => things.openNotebook();
 
+let blurred = -1e9; // when soft glasses last hid something
 function notice(id) {
   if (game.noticed.has(id) || !TO_NOTICE.some((t) => t.id === id)) return;
+  if (things.comfort.wearing('eyes')) {
+    // Not through these.
+    if (performance.now() - blurred > 9000) captions.caption({ kind: 'narration', text: CALM_TEXT.nothingSeen });
+    blurred = performance.now();
+    return;
+  }
   game.noticed.add(id);
   sound.notice?.();
   // The two halves of the number on the missing man's notice: one at the old station, one in
@@ -401,7 +431,8 @@ function updateBand(dt) {
   if (active !== scenes.home && active !== scenes.city) return; // the walk keeps its own clock on the band
   const due = my.due();
   hud.setClock(my.clock, due.some((d) => d.late));
-  hud.setDue(due.map((d) => ({ text: DUE[d.what], at: clockText(d.by), late: d.late })), fill(DUE.money, { credits: my.credits }));
+  const look = things.leads.band().map((text) => ({ text, at: '', late: false })); // what the player is looking into
+  hud.setDue([...due.map((d) => ({ text: DUE[d.what], at: clockText(d.by), late: d.late })), ...look], fill(DUE.money, { credits: my.credits }));
 }
 
 // Time goes by at home and outside; in the hallway it goes by the lap.
@@ -415,9 +446,10 @@ function updateLife(dt) {
 function called(id) {
   if (id === 'blackout') return fallAsleep();
   if (active === scenes.home) return void scenes.home.call?.(id);
-  if (CALLED[id]) {
-    hud.bandWarn(CALLED[id], 6000);
-    const mom = /^MOM: (.+)$/.exec(CALLED[id]); // she remembers what she wrote to you
+  const text = CALLED_FOR[my.role][id] || CALLED[id];
+  if (text) {
+    hud.bandWarn(text, 6000);
+    const mom = /^MOM: (.+)$/.exec(text); // she remembers what she wrote to you
     if (mom) talk.said('mom', mom[1], { day: my.day });
   }
   if (id === 'walk3') scenes.city.fetch?.(); // this time somebody comes for you
@@ -445,7 +477,7 @@ function duty(what) {
 // The city takes an interest. One question too many and somebody comes.
 function suspect(amount) {
   const before = my.watched;
-  if (my.suspect(amount)) {
+  if (my.suspect(things.comfort.noticed(amount))) {
     if (active === scenes.city) scenes.city.reported();
     else game.hunted = true;
     return true;
@@ -477,7 +509,7 @@ function enterWalk({ dark = false } = {}) {
 
 function applySetting(key, value) {
   if (key === 'muted') sound.setMuted(!!value);
-  else if (key === 'volume') sound.setVolume(value);
+  else if (key === 'volume') sound.setVolume(things.comfort.wearing('ears') ? value * 0.3 : value);
   else if (key === 'music') sound.setMusicLevel(value);
   else if (key === 'sensitivity') controls.sensitivity = Number(value) || 1;
   else if (key === 'invertY') controls.invertY = !!value;
@@ -607,6 +639,7 @@ const title = createTitleScreen(uiRoot, {
   title: TITLE,
   rules: RULES,
   endings: () => endingList(endingsSeen.list()),
+  who: { heading: WHO_HEADING, list: WHO },
   warning: CONTENT_WARNING,
   credits: CREDITS,
   controlsHint: () => controlHint(bindings),
@@ -774,16 +807,19 @@ controls.on('blur', () => {
   if (mode === 'play' && !talkBox.isOpen && !calm()) openMenu();
 });
 
-controls.on('use', () => {
+controls.on('use', ({ source, code } = {}) => {
   if (mode !== 'play') return;
   if (reader.isOpen) return void reader.close();
   if (cityMap.isOpen) return void cityMap.close();
-  if (things.isOpen) return void things.use();
+  if (things.isOpen) return void things.use(code);
   if (trans) return void (trans.skip && trans.skip());
   if (talkBox.isOpen) return;
   if (captions.blocking) return void captions.advance();
-  if (active.interact) active.interact();
+  if (active.interact && active.interact()) return;
+  // Nothing there to use: what is in your pockets? (Never from a click, which is so easily a miss.)
+  if (source === 'key') things.openInventory();
 });
+controls.on('bag', () => things.openInventory());
 controls.on('map', toggleMap);
 controls.on('notes', toggleNotes);
 controls.on('jump', () => sound.jump?.());
@@ -901,9 +937,11 @@ function updateTransition(dt) {
 
 // --- A day ------------------------------------------------------------------------------------------------------------
 
+const CHILD_SHORT = 0.2; // how much lower a child's eyes are (src/engine/controls.js)
 function newGame() {
   endingScreen.hide();
-  my.reset();
+  my.reset(settings.get('me'));
+  controls.short = my.role === 'child' ? CHILD_SHORT : 0;
   dialogue.reset();
   minds.reset();
   things.reset();
@@ -918,19 +956,23 @@ function bill() {
   const r = game.result;
   if (!r) return null;
   const lines = [fill(BILL.line, { number: CITIZEN.number, percent: signed(r.percent) })];
-  if (game.bill) lines.push(fill(BILL_COST.taken, game.bill));
+  if (game.bill) lines.push(fill(RENT_LINES.taken, game.bill));
+  if (game.bill && game.bill.short) lines.push(fill(RENT_LINES.unpaid, game.bill));
   if (game.reports) lines.push(REPORTED.bill);
-  const note = game.bill && game.bill.short ? BILL_COST.short : game.missedWalk ? MISSED_WALK_NOTE : familyNote(r, FAMILY_NOTES, NOTE_RULES);
+  const alone = my.role === 'adult';
+  const note = alone && game.bill && game.bill.short ? ALONE_SHORT
+    : game.missedWalk ? (alone ? ALONE_MISSED_WALK : MISSED_WALK_NOTE)
+    : familyNote(r, alone ? ALONE_NOTES : FAMILY_NOTES, NOTE_RULES);
   return { line: lines.join('. '), note };
 }
 
-// The household pays every morning, and more after a bad walk than after a good one.
-function charge() {
-  if (!game.result) return;
-  const cost = 5 + Math.max(0, Math.round(game.result.percent / 2));
-  const paid = Math.min(cost, my.credits);
-  my.spend(paid);
-  game.bill = { cost, left: my.credits, short: paid < cost };
+// The morning's money. An adult pays the rent, and more after a bad walk than after a good one;
+// a child finds pocket money by the bread, if nothing was missed and the walk was not too bad.
+function charge(summary) {
+  const percent = game.result ? game.result.percent : 0;
+  game.bill = null;
+  if (my.role === 'adult') game.bill = my.payRent(percent / 2);
+  else if (!summary.missed.length && percent < NOTE_RULES.highPercent) my.earn(POCKET_MONEY);
 }
 
 // Waking up, at home, in bed: a new day (with a `summary` of the last one), or later the same
@@ -964,11 +1006,18 @@ function tomorrow(summary) {
   if (summary.out) return ending('evicted', { dark: true });
   if (summary.curtains) return ending('curtains', { dark: true });
   if (summary.promoted) return ending('observer', { dark: true });
-  charge();
+  charge(summary);
+  if (game.bill && game.bill.short) {
+    if (game.bill.out) return ending('evicted', { dark: true });
+    summary = { ...summary, strike: true, strikes: game.bill.strikes };
+  }
   // Over supper everybody tells everybody (src/game/memory.js).
   minds.overnight(my.day);
-  things.newDay(my.day);
-  return wake({ summary });
+  const morning = things.newDay(my.day);
+  if (things.comfort.calm >= CALM_MAX) return ending('content', { dark: true });
+  wake({ summary });
+  if (morning) setTimeout(() => mode === 'play' && captions.caption({ kind: 'narration', text: morning }), 9000);
+  return undefined;
 }
 
 // Half past one at night, wherever you are.
@@ -1021,6 +1070,7 @@ function ending(id, { dark = false } = {}) {
   objective('');
   sound.hush(1.2);
   const facts = {
+    me: my.role,
     weekday: my.weekday,
     day: my.day,
     clock: my.clock,
@@ -1251,11 +1301,17 @@ function updateFetch(dt) {
   else scenes.city.fetch?.();
 }
 
+const SLIP_AFTER = 15000; // milliseconds
 // The first time outside: what is due, and that there is no hurry. Said once.
 function tellStart() {
-  if (game.toldStart || active !== scenes.city || trans) return;
-  game.toldStart = true;
-  objective(FIRST_STEPS);
+  if (active !== scenes.city || trans) return;
+  if (game.toldStart) {
+    // A little later, the first thing to look into finds the player (src/data/leads.js).
+    if (!game.slip && performance.now() > game.toldStart) game.slip = things.leadStart('between') || true;
+    return;
+  }
+  game.toldStart = performance.now() + SLIP_AFTER;
+  objective(FIRST_STEPS[my.role]);
   if (view.chip === 'none') hud.toast(MENU.noChip, 8000); // seen better here than behind the title
 }
 

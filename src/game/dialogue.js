@@ -18,6 +18,7 @@
 //
 // reaction() is for lines that are not ordinary talk (homework, a search, something dangerous):
 // the person reacts the way someone in the city would, from src/data/dialogue/reactions.js.
+import { GREET_ME, IDLE } from '../data/who.js';
 import { offTopic } from './topicGuard.js';
 import { REACTIONS } from '../data/dialogue/reactions.js';
 import { understand } from './requests.js';
@@ -25,7 +26,7 @@ import { clockText, weekdayName, partOfDay } from './week.js';
 import { ERRANDS } from '../data/routines.js';
 import {
   ROLE_IDS, COMMON, ROLE_LINES, AGAIN, FED_UP, FORBIDDEN_LINES, WATCHERS, ADMISSIONS, SAID_ENOUGH,
-  REQUEST_LINES, PLACE_WORDS, CARRY, NO_BABY, TRUANT, GENERIC,
+  REQUEST_LINES, PLACE_WORDS, CARRY, NO_BABY, RIGHT_NOW, TRUANT, GENERIC,
 } from '../data/dialogue/common.js';
 import { voiceOf, WHEN, WHO, GREET_SELF, GREET_HEARD, GREET_VAGUE, TONE, MONEY, PLAN, SUGGEST } from '../data/memory.js';
 import { FACTS as MEMORY_FACTS, askForMoney } from './memory.js';
@@ -145,6 +146,9 @@ export const INTENTS = [
   ['sad', /\b(i am|i feel|i look|calls? me|called me|calling me|says? i am|said i am|thinks? i am)(?: (?:so|such|really|very|just|a|an|the|kind of|like|always|all|too|pretty|quite|honestly)){0,3} (ugly|stupid|dumb|loser|idiot|weirdo|weird|fat|useless|cringe|lame|boring|annoying|pathetic|creepy|failure|names)\b/],
   ['love', /\bi (love|like like|have a crush on|fancy) you\b|\bmarry me\b|\b(will|would) you (go out|date) with me\b|\bkiss me\b|\bdate me\b|\byou are (cute|hot|pretty|beautiful|gorgeous|handsome|fit)\b|\bi love you\b/],
   ['rude', /\bshut up\b|\b(you|your) (are |look |sound )?(so |very |really )?(boring|weird|dumb|stupid|annoying|ugly|useless|lame|creepy|a loser|an idiot|cringe|fat|old|a weirdo|a nerd|mean|rude)\b|\bi hate you\b|\byou suck\b|\byou smell\b|\bloser\b|\bboring\b|\bnobody (likes|cares about) you\b|^whatever$|\bidiot\b|\bdumb\b|\bstupid\b|\bugly\b|\bweirdo\b|\bcringe\b|\bget a life\b|\bwho asked\b|\bno one asked\b|\bnobody asked\b|\bmind your (own )?business\b/],
+  ['onPhone', /\b(are |is )?(you|u) (still )?(on|using|holding) (the|a|your|ur) (phone|call|telephone|mobile)\b|\bwho (are|is|r) (you|u|that) (talking|speaking|calling|on the phone)( to| with)?\b|\bwho is (that )?on (the|your) (phone|line)\b|\bon a call\b|\bis that (your|a) phone\b/],
+  ['inLine', /\b(is this|are you in|you in|you are in) (the|a) (line|queue)\b|\bwhat (are|is) (you|this|everyone|everybody|they) (all )?(waiting|queuing|queueing|lining up|standing in line|in line)( up)?( here)?( for)?\b|\bhow long is (the|this) (line|queue|wait)\b|\bhow long have you been (waiting|here|in line)\b|\bwhat is (the|this) (line|queue) for\b/],
+  ['busy', /\b(are |r )?(you|u) (busy|free right now)\b|\b(do you have|have you got|got|you got) (a|one) (minute|min|sec|second|moment)\b/],
   ['real', /\b(are|is) you (even )?(real|human|a person|alive|an npc|npc|a bot|a robot|a machine|fake|programmed|scripted|a program|code|an ai)\b|\bnpc\b|\bis this (a game|real|a simulation|a dream)\b|\bam i (in a game|dreaming|real|in a simulation)\b|\bsimulation\b|\bthis is a game\b|\bare we in a game\b|\bnot real\b/],
   ['name', /\b(your|you) name\b|\bwhat (are|do) (you|they) call(ed)? you\b|\bwhat are you called\b|\bwhat should i call you\b|\bwho are you called\b|\bname please\b|^name$/],
   ['how', /\bhow are you\b|\bhow (is|are) (it going|things|you doing|your day|life|you)\b|\bhow you doing\b|\bhow do you feel\b|\bare you (ok|alright|good|well|fine)\b|\bhow have you been\b|\bhow is your (day|morning|week)\b|\byou (ok|good|alright)\b|\bhow is it going\b|^what about you$|\bhow are things\b/],
@@ -231,7 +235,7 @@ const LANDS = new Set(['child', 'student', 'elder', 'parent', 'teacher', 'adult'
 const WATCHING = new Set(['official', 'observer']);
 // Small talk for which the model is shown how this person would put it (topicOn below).
 const SMALL_TALK = new Set([
-  'greet', 'how', 'who', 'name', 'age', 'doing', 'going', 'likeHere', 'happy', 'real', 'joke', 'love', 'rude', 'come', 'late', 'skipping',
+  'greet', 'how', 'who', 'name', 'age', 'doing', 'going', 'onPhone', 'inLine', 'busy', 'likeHere', 'happy', 'real', 'joke', 'love', 'rude', 'come', 'late', 'skipping',
   'beg', 'broke', 'lost', 'help', 'kind', 'tired', 'friend', 'school', 'work', 'weather',
 ]);
 const EASY = new Set(['child', 'student', 'observer']); // come along without being asked twice
@@ -239,7 +243,7 @@ const EASY = new Set(['child', 'student', 'observer']); // come along without be
 // Words that show somebody remembered what this person is out doing.
 const ERRAND_WORDS = {
   school_go: 'school|class|teacher|lesson', school_run: 'school|kid|kids|child|little one', school_home: 'school|class|day',
-  play: 'game|playing|recess|spot it', chant: 'chant|class', walk_go: 'walk', walk_back: 'walk', work_go: 'work|job|shift|forms',
+  play: 'game|playing|recess|spot it', chant: 'chant|class', walk_go: 'walk', queue: 'walk|queue|line|waiting', walk_back: 'walk', work_go: 'work|job|shift|forms',
   work_home: 'work|job|shift|day', shop_go: 'shopping|cartons|carton|groceries|food|dinner', shop_home: 'shopping|cartons|carton|dinner|food',
   stroller: 'baby|asleep|sleep|nap|lap', kiosk: 'kiosk|number|bill', visit: 'soup|neighbour|neighbor|visit|friend', deliver: 'box|delivery|parcel|package',
   sit: 'sit|rest|bench|break', bus: 'bus', sweep: 'sweeping|broom|street', paint: 'paint|painting|edges', build: 'wall|building|site',
@@ -555,7 +559,7 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     if (/\b(bus|buses|ticket|tickets|coach|travel|out of town|leave town|leave the city|another town|other towns?|leave this town|get out of town|next town)\b/.test(t)) return out(say('k:bus', K.bus, vars), 'bus');
     if (/\b(what is due|due today|what do i have (to do )?today|schedule|timetable|what is on today|what should i do today|what do i need to do|today s plan|what is today|plan for today|my day|what now)\b/.test(t)) {
       const weekend = ['Saturday', 'Sunday'].includes(vars.weekday);
-      const lines = [say(weekend ? 'k:dueWeekend' : 'k:dueWork', weekend ? K.dueWeekend : K.dueWork, vars)];
+      const lines = [say(weekend ? 'k:dueWeekend' : about.me === 'child' ? 'k:dueSchool' : 'k:dueWork', weekend ? K.dueWeekend : about.me === 'child' ? K.dueSchool : K.dueWork, vars)];
       if (about.walked) lines.push(say('k:walked', K.walked, vars));
       return out(lines.filter(Boolean).join(' '), 'due');
     }
@@ -804,6 +808,16 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     if ((intent === 'doing' || intent === 'going') && about.errand && ERRANDS[about.errand] && !char.machine && !char.home && !WATCHING.has(role)) {
       return done(`e:${about.errand}`, ERRANDS[about.errand].say);
     }
+    // What anybody can see: the phone at their ear, the queue they are in, whether they have a minute.
+    if (char.voiced && (intent === 'onPhone' || intent === 'inLine' || intent === 'busy')) {
+      const phone = about.carrying === 'phone';
+      const line = about.errand === 'queue' || about.errand === 'bus' ? about.errand : '';
+      const rush = /^(late|school_go|school_run|work_go|deliver)$/.test(about.errand || '');
+      const which = intent === 'onPhone' ? (phone ? 'phoneYes' : 'phoneNo')
+        : intent === 'inLine' ? (line === 'bus' ? 'busYes' : line ? (about.ahead === 0 ? 'lineNext' : 'lineYes') : 'lineNo')
+          : phone ? 'busyPhone' : line ? 'busyLine' : rush ? 'busyYes' : 'busyNo';
+      return done(`now:${which}`, RIGHT_NOW[which]);
+    }
     if (intent === 'bag' && !char.machine && !char.home) {
       const c = CARRY[about.carrying] || (/^shop/.test(about.errand || '') && CARRY.shopping) || (about.errand === 'deliver' && CARRY.box) || (about.errand === 'stroller' && CARRY.stroller);
       if (c) return done(`carry:${about.carrying || about.errand}`, c);
@@ -938,7 +952,11 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
         const line = met && say(`${char.id}/${role}/met`, met, vars);
         if (line) return line;
       }
-      if (about.truant && TRUANT[role]) return say(`truant:${role}`, TRUANT[role], vars);
+      const away = about.me === 'adult' ? IDLE : TRUANT;
+      if (about.truant && away[role]) return say(`truant:${about.me === 'adult' ? 'work:' : ''}${role}`, away[role], vars);
+      // Every other stranger starts with what they see: a child on their own, or a grown-up.
+      const seen = char.voiced && GREET_ME[about.me] && GREET_ME[about.me][role];
+      if (seen && (Number(about.who) || 0) % 2 === 0) return say(`me:${about.me}:${role}`, seen, vars);
       if (char.voiced && role && role !== 'adult' && ROLE_LINES[role] && ROLE_LINES[role].greet) return say(`r:${role}:greet`, ROLE_LINES[role].greet, vars);
       const { key, lines } = pickList(char, place, 'greeting');
       return say(key, lines, vars) || take(key, list(lines));

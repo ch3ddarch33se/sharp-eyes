@@ -241,9 +241,9 @@ export default {
       id: 'tiles',
       keywords: ['tile', 'floor', 'crosswalk', 'paint'],
       lines: [
-        'Red? They\'re tiles. I don\'t look at the colour, I look for what\'s different.',
-        'The crosswalks went red. Everyone stops for red.',
-        'Compare it to yesterday? You\'re not meant to. Every walk begins clean.',
+        'Tiles? What about them? They\'re tiles.',
+        'Is this a survey? I\'ve done the survey.',
+        'I look where I\'m going. That\'s about as far as me and floors go.',
       ],
     },
     {

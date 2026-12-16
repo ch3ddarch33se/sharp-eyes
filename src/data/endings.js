@@ -1,4 +1,4 @@
-// The fourteen endings. Each is a short scene (src/scenes/endings.js) and then a card
+// The twenty endings. Each is a short scene (src/scenes/endings.js) and then a card
 // (src/ui/endingScreen.js). Every line here was written for this version of the game and is
 // marked NEW so the author can check it against the world bible.
 //
@@ -16,9 +16,15 @@ export const ENDING_ORDER = [
   'walker',
   'forfeit',
   'slow',
+  'underfoot',
+  'handed',
+  'fell',
+  'instep',
+  'overhead',
   'centre',
   'driver',
   'evicted',
+  'content',
   'curtains',
   'bus',
   'lost',
@@ -86,6 +92,88 @@ export const ENDINGS = {
     hint: 'Hesitate in the hallway. Then hesitate again.', // NEW
   },
 
+  // --- The hallway's own: src/scenes/walk.js says how each happens. Nobody is hurt on screen;
+  // each scene is the hallway afterwards, from where you are now. ---
+  underfoot: {
+    title: 'UNDERFOOT', // NEW
+    kind: 'bad',
+    lines: [
+      'He looks at the floor all day.', // NEW
+      'He saw you perfectly well.', // NEW
+      'There is a new tile where you stood.', // NEW
+    ],
+    captions: [
+      say(1, 'You are very low down. The floor is warm.'), // NEW
+      say(6, 'Grey shoes go by. They do not go round.'), // NEW
+      talk(11, 'Somebody', 'Was that one always a different pink?'), // NEW
+    ],
+    hint: "Stand in somebody's way.", // NEW
+  },
+
+  handed: {
+    title: 'COME IN', // NEW
+    kind: 'bad',
+    lines: [
+      'The door was never locked.', // NEW
+      'It opens from your side now.', // NEW
+      'Your hand is on the edge of it. Somebody is coming.', // NEW
+    ],
+    captions: [
+      say(1, 'It is dark in here. There is more room than you would think.'), // NEW
+      say(6.5, 'Somebody is walking past. They have not seen your fingers.'), // NEW
+      say(12, 'You only want to ask them the time.'), // NEW
+    ],
+    hint: 'Get close enough to shake hands.', // NEW
+  },
+
+  fell: {
+    title: 'NO BOTTOM', // NEW
+    kind: 'bad',
+    lines: [
+      'It had no bottom. You checked.', // NEW
+      'They tiled it over before lunch.', // NEW
+      '{laps} laps, and one step to the left.', // NEW
+    ],
+    captions: [
+      say(1, 'There is a small square of light. It is a long way up.'), // NEW
+      talk(6, 'A painter', 'Does this one go anywhere?'), // NEW
+      talk(9.5, 'Another painter', 'Not any more.'), // NEW
+    ],
+    hint: 'Keep your eyes on the walls.', // NEW
+  },
+
+  instep: {
+    title: 'IN STEP', // NEW
+    kind: 'bad',
+    lines: [
+      'There was nobody behind you.', // NEW
+      'There is somebody in front of you now.', // NEW
+      'You walk when they walk.', // NEW
+    ],
+    captions: [
+      say(1, 'You are walking again. You do not remember starting.'), // NEW
+      say(6, 'When they stop, you stop. One step later.'), // NEW
+      say(12.5, 'They look round. There is nobody there.'), // NEW
+    ],
+    hint: 'Let somebody catch up with you.', // NEW
+  },
+
+  overhead: {
+    title: 'HEAD ROOM', // NEW
+    kind: 'bad',
+    lines: [
+      'It is quite comfortable, once you let go of the floor.', // NEW
+      'Nobody has looked up yet.', // NEW
+      'Somebody is coming. Keep very still.', // NEW
+    ],
+    captions: [
+      say(1, 'The ceiling is cool against your back.'), // NEW
+      say(6, 'From up here they all have the same hair.'), // NEW
+      say(12, 'This one walks slowly. This one is counting doors.'), // NEW
+    ],
+    hint: 'Walk under it.', // NEW
+  },
+
   centre: {
     title: 'RESTED', // NEW
     kind: 'bad',
@@ -105,6 +193,9 @@ export const ENDINGS = {
       say(17, 'Your street. The tiles are such a nice colour.'), // NEW
       say(20, 'Everything is lovely.'), // NEW
     ],
+    adult: {
+      lines: ['You came back rested.', 'You do not remember being tired.', 'Your supervisor says you seem much better.'], // NEW
+    },
     hint: 'Let the two grey coats catch you.', // NEW
   },
 
@@ -125,6 +216,7 @@ export const ENDINGS = {
       say(16.2, 'Locked. You keep both hands on the wheel.'), // NEW
       say(19.8, 'A blue door. A lamppost. A blue door.'), // NEW
     ],
+    child: { first: 'Nobody shouts. Somebody hands you the keys, and a cushion to sit on.' }, // NEW
     centre: 'THANK YOU FOR DRIVING', // NEW
     hint: 'What is in a parked car belongs to somebody.', // NEW
   },
@@ -143,7 +235,27 @@ export const ENDINGS = {
       say(10.5, 'Across the street, somebody is painting a door.'), // NEW
       say(15, 'Grey suits it. Grey suits everything.'), // NEW
     ],
-    hint: "Try your mother's patience. Three times.", // NEW
+    adult: {
+      lines: ['You were short three times.', 'The city has plenty of benches.', 'Your door is grey now. It always was.'], // NEW
+    },
+    hint: "A child can run out of chances at home. An adult can run out of rent.", // NEW
+  },
+
+  content: {
+    title: 'CONTENT', // NEW
+    kind: 'bad',
+    lines: [
+      'You are fine.', // NEW
+      'You have been fine for days.', // NEW
+      'Somebody asked what you used to worry about. You sold them a tablet.', // NEW
+    ],
+    captions: [
+      say(1, 'It is a lovely morning. They have all been lovely.'), // NEW
+      talk(5.5, 'Somebody', 'Better?'), // NEW
+      talk(8, 'You', 'Much better, thank you.'), // NEW
+      say(12.5, 'There is a cart. There is nobody behind it. It seems a shame.'), // NEW
+    ],
+    hint: 'Feel better. Then feel better again.', // NEW
   },
 
   curtains: {
@@ -160,6 +272,7 @@ export const ENDINGS = {
       say(9, 'The curtains are gone. The rails are still up.'), // NEW
       say(13.5, 'The kettle is still warm.'), // NEW
     ],
+    adult: { first: 'Hello?' }, // NEW
     hint: 'The kiosk takes concerns. Try two.', // NEW
   },
 
@@ -216,6 +329,10 @@ export const ENDINGS = {
       say(10, 'Screen fourteen: a blue door. Nobody has come out today.'), // NEW
       talk(15, 'A colleague', "You'll get used to it. We all did."), // NEW
     ],
+    child: {
+      lines: ['You were very helpful.', '{informed} names. Every one was written down.', 'Your new coat is grey. The sleeves are rolled up twice.'], // NEW
+      first: 'The coat is too big. You will grow into it, they say.', // NEW
+    },
     hint: 'Be very, very helpful.', // NEW
   },
 
@@ -314,6 +431,17 @@ export const ENDING_SCREEN = {
 };
 
 export const ENDING_IDS = ENDING_ORDER.slice();
+
+// An ending as it goes for whoever was playing: `me` is 'child' or 'adult'. Where an ending has
+// something of its own for them, its lines and its first caption are theirs.
+export function endingFor(id, me) {
+  const e = ENDINGS[id];
+  const own = e && (me === 'child' || me === 'adult') && e[me];
+  if (!own) return e;
+  const captions = own.first ? [{ ...e.captions[0], text: own.first }, ...e.captions.slice(1)] : e.captions;
+  return { ...e, lines: own.lines || e.lines, captions };
+}
+
 export const isEnding = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(ENDINGS, id);
 
 // Turn a fact into words for the card: numbers as numbers, words as they are.
@@ -325,7 +453,7 @@ function factText(v) {
 
 // The card's lines for this run: placeholders filled, lines with a missing fact left out.
 export function endingLines(id, facts = {}) {
-  const e = isEnding(id) ? ENDINGS[id] : null;
+  const e = isEnding(id) ? endingFor(id, facts && facts.me) : null;
   if (!e) return [];
   const f = facts && typeof facts === 'object' ? facts : {};
   const out = [];

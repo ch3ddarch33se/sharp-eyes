@@ -64,7 +64,7 @@ export function buildFill(kit, T) {
   // --- Round the block you live in ---
   const home = part('homeBlock');
   for (const s of [-1, 1]) {
-    houseRow(home, T, kit, { axis: 'x', at: 13.5, from: s * 11.5, to: s * 27.5, face: S, style: 'turning', w: 8, seed: 4 + s });
+    houseRow(home, T, kit, { axis: 'x', at: 13.5, from: s > 0 ? 19.5 : -11.5, to: s * 27.5, face: S, style: 'turning', w: 8, seed: 4 + s });
     houseRow(home, T, kit, { axis: 'z', at: s * 27.5, from: -13.5, to: 5.5, face: s > 0 ? E : W, style: 'white', w: 6.3, seed: 7 + s });
   }
   // The garden behind your house: a hedge, two trees, a washing line nobody uses any more.

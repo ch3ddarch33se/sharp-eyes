@@ -37,7 +37,7 @@ export const GREET_SELF = {
   kind: {
     kid: ['You\'re the nice one!', 'You were nice to me %when%. I told my teacher.'], // NEW
     grown: ['Ah, the polite one. Hello.', 'You were kind to me %when%. People aren\'t, much.'], // NEW
-    old: ['You were kind to me %when%. I\'ve been thinking about it since.', 'The nice young person. Hello again.'], // NEW
+    old: ['You were kind to me %when%. I\'ve been thinking about it since.', 'The kind one. Hello again.'], // NEW
     teen: ['You were weirdly nice %when%. Hi.'], // NEW
     official: ['You were very courteous %when%. It was noticed.'], // NEW
   },
@@ -329,7 +329,7 @@ export const OVERHEARD = {
   },
   worked: {
     grown: ['Did a shift at the yard. Kept up, mostly.', 'Works hard. Asks questions, though.', 'Turned up on time. That\'s half of it.', 'Too many questions for a shift.'], // NEW
-    kid: ['They had a job!', 'They work now. Like a grown-up.', 'They were carrying things.', 'They had dirty hands from work.'], // NEW
+    kid: ['They had a job!', 'They were working. I saw.', 'They were carrying things.', 'They had dirty hands from work.'], // NEW
   },
   stole: {
     grown: ['Saw them take it. Bold as anything.', 'Count your things.', 'Light fingers, that one.', 'Took it and walked off like nothing.'], // NEW
@@ -341,8 +341,8 @@ export const OVERHEARD = {
     kid: ['They crashed! Into a man!', 'BIKE. Run.', 'They ride really fast. Cool.', 'They knocked my friend over.'], // NEW
   },
   tiles: {
-    grown: ['Asked me if the tiles were changing. The tiles.', 'Looking at the ground all the time. Like they dropped something.', 'Floor questions. Don\'t answer them.', 'Asked about the paving. I said it\'s paving.'], // NEW
-    kid: ['They think the floor is changing.', 'I looked at the tiles. They look normal. Do they?', 'Tile person!', 'They asked me what colour the floor is. It\'s floor colour.'], // NEW
+    grown: ['Looking at the ground all the time. Like they dropped something.', 'Floor questions. Don\'t answer them.', 'Asked about the paving. I said it\'s paving.', 'I told them I don\'t do floors.'], // NEW
+    kid: ['I looked at the tiles. They look normal. Do they?', 'Tile person!', 'They asked me what colour the floor is. It\'s floor colour.', 'They like the floor. I like the swings.'], // NEW
     old: ['Asked about the tiles. Sharp eyes, that one.', 'Somebody\'s finally looking down.', 'Tiles. Oh dear.', 'They noticed. Someone was always going to.'], // NEW
     official: ['Interest in the paving.', 'Asking about surface colour.', 'They look down a great deal.', 'Note: tiles.'], // NEW
   },
@@ -411,8 +411,8 @@ export const SMALL_TALK = [
   ['The bus was on time.', 'It\'s always on time. That\'s the worrying part.'], // NEW
   ['My wristband dinged twice this morning.', 'Showing off.'], // NEW
   ['How\'s the little one?', 'Asleep, finally. Lap nine.'], // NEW
-  ['Do you remember when the doors were different colours?', 'No.'], // NEW
-  ['Do you remember when the doors were different colours?', 'Shh.'], // NEW
+  ['Is that a new coat?', 'It\'s the coat.'], // NEW
+  ['I had the strangest dream.', 'Shh.'], // NEW
   ['Contribution went up.', 'Walk better, then.'], // NEW
   ['Another new house on the row.', 'Same as the last one?'], // NEW
   ['Another new house on the row.', 'Identical. Lovely.'], // NEW

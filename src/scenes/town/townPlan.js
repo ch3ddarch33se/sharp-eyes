@@ -21,6 +21,8 @@
 //        | Old Quarter    | market         | allotments |         |
 //    59  +-- lower road --+----------------+------------+         |
 //        ~~~~~~~~~~~~~~~~~~~ the canal ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+//    84         | the low bank: old houses, a fair, a market |
+//   146         ======= the old railway on its arches ========
 
 export const HALF = 3; // half of every road: two lanes of three metres
 export const PAVE = 2.5; // the pavement on both sides of every road
@@ -53,6 +55,8 @@ export const ROAD_NAMES = {
 // The ground between the pavements: one entry for each district, with the side its way in is on.
 // { x0, x1, z0, z1 }, x0 < x1 and z0 > z1 (from south to north), like everything in the plan.
 export const LOTS = {
+  southBank: { x0: -75, x1: 56, z0: 154, z1: 84.5 }, // over the canal (inside the canal's own plot as far as z 105)
+  cut: { x0: 11.5, x1: 19.5, z0: 13.5, z1: -21.5 }, // the passage beside the block you live in
   market: { x0: -27.5, x1: 27.5, z0: 53.5, z1: 24.5 },
   oldQuarter: { x0: -103.5, x1: -38.5, z0: 53.5, z1: 24.5 },
   allotments: { x0: 38.5, x1: 89.5, z0: 53.5, z1: 24.5 },
@@ -73,10 +77,10 @@ export const LOTS = {
 
 // The wall at the city's edge, corner to corner, and the other edges of the world.
 export const WALL_LINE = [
-  [112, 105], [112, -41], [66, -41], [66, -205], [-125, -205],
+  [112, 168], [112, -41], [66, -41], [66, -205], [-125, -205],
 ];
 export const WALL_HEIGHT = 12;
-export const WORLD = { x0: -125, x1: 112, z0: 105, z1: -205 }; // nobody goes beyond this
+export const WORLD = { x0: -125, x1: 112, z0: 168, z1: -205 }; // nobody goes beyond this
 
 // Where the city bus stops, in the order it calls there (it only ever goes one way round).
 // The pole stands here; `yaw` is the way somebody waiting looks (at the road).

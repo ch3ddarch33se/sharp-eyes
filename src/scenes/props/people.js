@@ -83,7 +83,7 @@ export function bodySizes(o = {}) {
     shoeL: H * 0.15,
     legLen: hipY - shoeH,
     shoulderY: hipY + torsoH - armT * 0.5,
-    shoulderX: torsoW / 2 + armT / 2,
+    shoulderX: torsoW / 2 + armT * 0.28, // the sleeve sits into the shoulder
     hipX: torsoW / 4,
     headY: neck + headH / 2,
     lean,

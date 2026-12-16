@@ -101,7 +101,7 @@ export const GROCER = {
 // --- The shop that has closed ---
 export const CLOSED = [
   'In the window: hats on stands, every one a different colour. Green. Mustard. Blue. A red one with a feather. Nobody has moved them since.', // NEW
-  'A card leans against the red hat: ONE OF A KIND. Somebody has added, in pencil, WAS.', // NEW
+  'A card leans against the red hat: ONE OF A KIND. The card has been dusted round.', // NEW
   'The shop goes back into the dark. A row of empty stands, waiting for heads.', // NEW
   'Your own reflection in the glass, over the hats. You look like you are wearing all of them.', // NEW
 ];

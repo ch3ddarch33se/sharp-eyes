@@ -23,7 +23,7 @@ function throwingStorage() {
 
 test('defaults', () => {
   const s = createSettings(fakeStorage());
-  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.deepEqual(TEXT_SCALE, { normal: 1, large: 1.2, xlarge: 1.45 });
 });
 
@@ -41,9 +41,9 @@ test('set/get round trip through storage', () => {
   assert.equal(a.set('textSize', 'xlarge'), true);
   assert.equal(a.set('graphics', 'low'), true);
   assert.equal(a.set('graphics', 'low'), false, 'same value is not a change');
-  assert.deepEqual(JSON.parse(store.data.get(KEY)), { muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(JSON.parse(store.data.get(KEY)), { me: 'child', muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   const b = createSettings(store);
-  assert.deepEqual(b.all(), { muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(b.all(), { me: 'child', muted: true, volume: 1, music: 0.8, textSize: 'xlarge', graphics: 'low', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('invalid values and unknown keys are rejected', () => {
@@ -55,25 +55,25 @@ test('invalid values and unknown keys are rejected', () => {
   assert.equal(s.get('volume'), 1);
   assert.equal(s.set('loudness', 1), false);
   assert.equal(s.get('loudness'), undefined);
-  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('invalid stored values are ignored on load', () => {
   const store = fakeStorage({ [KEY]: JSON.stringify({ muted: 1, textSize: 'large', graphics: 'ultra', extra: 1 }) });
   const s = createSettings(store);
-  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'large', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'large', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
 });
 
 test('corrupt JSON falls back to defaults', () => {
   for (const raw of ['{not json', 'null', '42', '"text"']) {
     const s = createSettings(fakeStorage({ [KEY]: raw }));
-    assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+    assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   }
 });
 
 test('storage that always throws still works in memory', () => {
   const s = createSettings(throwingStorage());
-  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.equal(s.set('muted', true), true);
   assert.equal(s.get('muted'), true);
   assert.doesNotThrow(() => s.reset());
@@ -88,7 +88,7 @@ test('reset restores defaults, clears storage and notifies', () => {
   const seen = [];
   s.onChange((k, v) => seen.push([k, v]));
   s.reset();
-  assert.deepEqual(s.all(), { muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
+  assert.deepEqual(s.all(), { me: 'child', muted: false, volume: 1, music: 0.8, textSize: 'normal', graphics: 'auto', sensitivity: 1, invertY: false, fullscreen: true, bindings: {} });
   assert.equal(store.data.has(KEY), false);
   assert.deepEqual(seen, [
     ['muted', false],

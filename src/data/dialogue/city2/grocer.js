@@ -87,7 +87,7 @@ export default {
     ],
     tiles: [
       // NEW
-      'Apples used to be red. Now everything else is having a go.',
+      'You are asking a grocer about floors. I have onions. Ask me about onions.',
       'I do not look at the ground. I look at what falls on it. Mostly onion skins.',
       'Colour is for fruit. Fruit knows what it is doing with colour.',
     ],

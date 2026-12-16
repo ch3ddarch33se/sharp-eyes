@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CORRIDOR, corridorLayout } from './corridor.js';
 import * as PROPS from './anomalyProps.js';
 import * as MORE from './anomalyProps2.js';
+import * as LETHAL from './anomalyProps3.js';
 import { makePerson, PEOPLE } from './people.js';
 
 // Shows and hides planted anomalies in the loop being walked.
@@ -11,6 +12,8 @@ import { makePerson, PEOPLE } from './people.js';
 // is eased into place over a moment (k from 0 to 1) rather than snapped. It may also return
 //   update(dt, player)  called every frame while it shows; player is loop-local { x, s } or null
 //   solids              [{ x, s, r }] loop-local circles nobody can walk through
+//   caught()            the id of an ending (src/data/endings.js) once it has got the player,
+//                       until then ''; and take(k), k 0..1, what it does with them
 // The things added to the corridor are built in ./anomalyProps.js and ./anomalyProps2.js.
 // Entries of type 'walker' (the man in the grey coat, changed) are not shown here:
 // src/scenes/walk.js sets him off. canShow() is false for them and set() ignores them.
@@ -168,7 +171,18 @@ const TYPES = {
   eyes: (ctx, a) => added(ctx, a, MORE.wallEyes(a.s)),
   cameras: (ctx, a) => added(ctx, a, MORE.cameraBunch(a.side, a.s)),
   handprints: (ctx, a) => added(ctx, a, MORE.handprints(a.side, a.s)),
-  floorHole: (ctx, a) => added(ctx, a, MORE.floorHole(a.x, a.s)),
+  floorHole(ctx, a) {
+    // As deep as it looks.
+    let got = false;
+    return {
+      ...added(ctx, a, MORE.floorHole(a.x, a.s)),
+      update(dt, p) {
+        if (p && Math.hypot(p.x - a.x, p.s - a.s) < EDGE) got = true;
+      },
+      caught: () => (got ? 'fell' : ''),
+      at: () => ({ x: a.x, s: a.s }),
+    };
+  },
   facingWall: (ctx, a) => added(ctx, a, MORE.facingWall(facingSpots(a), a.notice)),
   caution: (ctx, a) => added(ctx, a, MORE.cautionSign(a.x, a.s, a.lines)),
 
@@ -254,24 +268,179 @@ const TYPES = {
   },
 
   fingers(ctx, a) {
-    // Open a crack, and fingers round its edge. They slip back inside when the player
-    // comes within `notice` metres, and stay inside.
+    // Open a crack, and fingers round its edge. They slip back inside when the player comes
+    // within `notice` metres. Come within REACH of the gap and the door opens. (Along the far
+    // wall nobody is within reach.)
     const leaf = openLeaf(ctx, a);
     const hand = MORE.fingers(LEAF.width, a.y);
     leaf.pivot.add(hand.group);
     const door = doorOf(ctx.view, a);
+    const arms = LETHAL.reach(); // put in the doorway only when they are needed
     const at = { x: wallX(door.side, 0.2), s: door.s - LEAF.half };
     let going = false;
+    let got = false;
     return {
       update(dt, player) {
-        if (!going && player && Math.hypot(player.x - at.x, player.s - at.s) < a.notice) going = true;
+        const far = player ? Math.hypot(player.x - at.x, player.s - at.s) : Infinity;
+        if (far < a.notice) going = true;
+        if (far < REACH) got = true;
         if (going && hand.out > 0) hand.setOut(hand.out - dt / 0.35);
       },
+      caught: () => (got ? 'handed' : ''),
+      take(k) {
+        if (!arms.group.parent) door.group.add(arms.group);
+        hand.setOut(0);
+        leaf.pivot.rotation.y = deg(a.degrees + (85 - a.degrees) * Math.min(1, k * 4));
+        arms.setOut(k < 0.2 ? 0 : k < 0.5 ? (k - 0.2) / 0.3 : 1 - (k - 0.5) * 1.6); // out, and back with you
+      },
+      at: () => ({ x: door.side * (CORRIDOR.W / 2 + 0.2), s: door.s }),
       off() {
         leaf.pivot.remove(hand.group);
+        door.group.remove(arms.group);
         hand.dispose();
+        arms.dispose();
         leaf.off();
       },
+    };
+  },
+
+  // Nothing to look at but the prints: the sound of somebody a few metres behind, a moment
+  // after each of your own steps. Every step you take further in, they are a little nearer;
+  // stand still and they come on. Turn back and they stop.
+  stepsBehind({ frame }, a) {
+    const trail = LETHAL.printTrail();
+    frame.add(trail.group);
+    let gap = STEPS.far;
+    let deepest = a.from;
+    let walked = 0; // since their last step
+    let wait = -1; // seconds to their next step
+    let still = 0;
+    let right = false;
+    let last = null;
+    let got = false;
+    let heard = [];
+    const step = (p) => {
+      right = !right;
+      const s = p.s - gap;
+      if (s > 0.3) trail.put(p.x * 0.8, s, true, right);
+      heard.push(clamp(1 - gap / (STEPS.far + 1), 0.15, 1));
+    };
+    return {
+      update(dt, p) {
+        if (!p || got) return;
+        const on = last ? p.s - last.s : 0;
+        last = { ...p };
+        if (Math.abs(p.x) > CORRIDOR.W / 2 || Math.abs(on) > 1) return; // round a corner, or moved by the hallway
+        if (wait >= 0) {
+          wait -= dt;
+          if (wait < 0) step(p);
+        }
+        if (p.s < deepest - STEPS.giveUp) return; // on the way back out: they let you
+        if (p.s > deepest) {
+          gap -= (p.s - deepest) * STEPS.gain;
+          deepest = p.s;
+        }
+        if (deepest <= a.from) return;
+        if (on > 0.0005) {
+          still = 0;
+          walked += on;
+          if (walked > STEPS.stride) {
+            walked = 0;
+            wait = 0.22;
+          }
+        } else {
+          still += dt;
+          if (still > 0.6) {
+            still = 0;
+            gap -= STEPS.creep;
+            step(p);
+          }
+        }
+        if (gap < 0.45) got = true;
+      },
+      caught: () => (got ? 'instep' : ''),
+      at: () => (last ? { x: last.x, s: last.s - 2 } : null),
+      // The steps since the last time it was asked: how near each was, 0..1.
+      sounds() {
+        const out = heard;
+        heard = [];
+        return out;
+      },
+      off() {
+        frame.remove(trail.group);
+        trail.dispose();
+      },
+    };
+  },
+
+  crawler(ctx, a) {
+    const thing = LETHAL.crawler(a.x, a.s);
+    const made = added(ctx, a, thing);
+    let got = false;
+    const look = made.update;
+    made.update = (dt, p) => {
+      look(dt, p);
+      if (p && Math.abs(p.x) < CORRIDOR.W / 2 && Math.abs(p.s - (a.s - 0.35)) < 0.75) got = true;
+    };
+    made.caught = () => (got ? 'overhead' : '');
+    made.take = (k) => thing.setDrop(Math.min(1, k * 3));
+    made.at = () => ({ x: a.x, s: a.s, up: true });
+    return made;
+  },
+
+  // --- Whole things about the corridor that are not as they were at EXIT 0 ---
+  handleGone({ view }, a) {
+    const door = view.doors[a.door - 1];
+    door.handle.visible = false;
+    return () => {
+      door.handle.visible = true;
+    };
+  },
+  handleOther({ view }, a) {
+    const { handle } = view.doors[a.door - 1];
+    const z = handle.position.z;
+    handle.position.z = -z;
+    handle.scale.z = -1;
+    return () => {
+      handle.position.z = z;
+      handle.scale.z = 1;
+    };
+  },
+  posterFlip({ view }, a) {
+    const { picture } = view.posters[a.poster - 1];
+    picture.rotation.x = Math.PI;
+    return () => {
+      picture.rotation.x = 0;
+    };
+  },
+  posterEmpty({ view }, a) {
+    const { picture } = view.posters[a.poster - 1];
+    picture.visible = false;
+    return () => {
+      picture.visible = true;
+    };
+  },
+  frameLow({ view }, a) {
+    const { group } = view.posters[a.poster - 1];
+    const y = group.position.y;
+    group.position.y = y - a.drop;
+    return () => {
+      group.position.y = y;
+    };
+  },
+  cameraWall({ view }, a) {
+    const { head } = view.cameras[a.camera - 1];
+    const y = head.rotation.y;
+    head.rotation.y = y - 1.75;
+    return () => {
+      head.rotation.y = y;
+    };
+  },
+  cameraGone({ view }, a) {
+    const { group } = view.cameras[a.camera - 1];
+    group.visible = false;
+    return () => {
+      group.visible = true;
     };
   },
 
@@ -392,6 +561,13 @@ const TYPES = {
 
 // The door leaf, as corridor.js builds it: how far its corridor face stands out of the
 // wall, its thickness, and half its width.
+// How near the gap of a door with fingers round it is near enough.
+const REACH = 1.32;
+// How near the middle of the hole your feet have to be.
+const EDGE = 0.46;
+// Somebody behind you: metres at first, how much nearer for each metre you go on, and for each
+// step they take while you stand; how far they let you come back before they give up.
+const STEPS = { far: 4.6, gain: 0.27, creep: 0.5, stride: 1.15, giveUp: 0.5 };
 const LEAF = { out: 0.065, thick: 0.05, half: 0.46, width: 0.92 };
 // The poster frame hangs from its hook: its top this far below the hook, and its height.
 const POSTER = { top: 0.02, h: 0.8 };
@@ -519,6 +695,15 @@ const WHERE = {
   cameras: (v, a) => [wallX(a.side, 0.2), 2.3, a.s, 1.1],
   handprints: (v, a) => [wallX(a.side, 0), 1.25, a.s, 1.15],
   floorHole: placed(0, 0.85),
+  stepsBehind: placed(0, 1),
+  crawler: placed(CORRIDOR.H - 0.1, 1.25),
+  handleGone: (v, a) => [wallX(doorOf(v, a).side, 0.09), 1.0, doorOf(v, a).s - 0.3],
+  handleOther: (v, a) => [wallX(doorOf(v, a).side, 0.09), 1.0, doorOf(v, a).s],
+  posterFlip: (v, a) => [wallX(v.posters[a.poster - 1].side, 0.03), 1.55, v.posters[a.poster - 1].s],
+  posterEmpty: (v, a) => WHERE.posterFlip(v, a),
+  frameLow: (v, a) => [wallX(v.posters[a.poster - 1].side, 0.03), 1.55 - a.drop, v.posters[a.poster - 1].s],
+  cameraWall: (v, a) => WHERE.cameraDroop(v, a),
+  cameraGone: (v, a) => WHERE.cameraDroop(v, a),
   facingWall: placed(1.6, 0.52 + 0.4),
   sidewaysDoor: (v, a) => [wallX(-1, 0), a.y, a.s, 1.15],
   caution: placed(0.5, 0.4),
@@ -549,6 +734,13 @@ const TARGETS = {
   fingers: ['door', 'doors'],
   posterMissing: ['poster', 'posters'],
   posterEyes: ['poster', 'posters'],
+  handleGone: ['door', 'doors'],
+  handleOther: ['door', 'doors'],
+  posterFlip: ['poster', 'posters'],
+  posterEmpty: ['poster', 'posters'],
+  frameLow: ['poster', 'posters'],
+  cameraWall: ['camera', 'cameras'],
+  cameraGone: ['camera', 'cameras'],
 };
 
 // What nobody can walk through, as loop-local circles { x, s, r }. From data alone.
@@ -559,7 +751,6 @@ const SOLIDS = {
   suitcase: (v, a) => [{ x: a.x, s: a.s, r: 0.36 }],
   plant: (v, a) => [{ x: a.x, s: a.s, r: 0.32 }],
   child: (v, a) => [{ x: a.x, s: a.s, r: 0.25 }],
-  floorHole: (v, a) => [{ x: a.x, s: a.s, r: 0.62 }],
   facingWall: (v, a) => facingSpots(a).map((p) => ({ ...p, r: 0.27 })),
   caution: (v, a) => [{ x: a.x, s: a.s, r: 0.34 }],
   doorAjar: (v, a) => SOLIDS.openDoor(v, a),
@@ -603,6 +794,7 @@ export function createAnomalyFx(corridor, anomaliesById) {
   let ease = null;
   let tick = null; // the current anomaly's own update(dt, player), if it moves
   let solids = [];
+  let one = null; // what the current anomaly's builder returned, if it can do more than show
   let easeT = 1; // 0..1 through easing the current anomaly into place
   let currentId = null;
   let shown = null; // { view, frame } the current anomaly was placed in
@@ -632,6 +824,7 @@ export function createAnomalyFx(corridor, anomaliesById) {
     ease = null;
     tick = null;
     solids = [];
+    one = null;
     easeT = 1;
     currentId = null;
     shown = null;
@@ -670,7 +863,8 @@ export function createAnomalyFx(corridor, anomaliesById) {
         off = typeof made === 'function' ? made : made.off;
         ease = typeof made === 'function' ? null : made.ease || null;
         tick = typeof made === 'function' ? null : made.update || null;
-        solids = (typeof made !== 'function' && made.solids) || [];
+        one = typeof made === 'function' ? null : made;
+        solids = (one && one.solids) || [];
         easeT = ease && !instant ? 0 : 1;
         if (ease) ease(easeT);
         currentId = id;
@@ -698,6 +892,19 @@ export function createAnomalyFx(corridor, anomaliesById) {
         tick = null; // a broken effect stands still rather than stop the walk
       }
     },
+    // The ending it has for the player once it has got them, or ''.
+    get caught() {
+      return one && one.caught ? one.caught() : '';
+    },
+    // Where it has them by then: loop-local { x, s, up }.
+    get grip() {
+      return one && one.at ? one.at() : null;
+    },
+    take(k) {
+      if (one && one.take) one.take(k);
+    },
+    // Steps that are not the player's, since it was last asked: how near each was, 0..1.
+    steps: () => (one && one.sounds ? one.sounds() : []),
     // What of the current anomaly nobody can walk through: [{ x, s, r }], loop-local.
     get solids() {
       return solids;

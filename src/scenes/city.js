@@ -11,6 +11,7 @@ import { buildToys } from './props/cityToys.js';
 import { createLowDown } from './props/lowDown.js';
 import { createTraffic } from './props/traffic.js';
 import { createPainters, cityCrossings } from './props/painters.js';
+import { createAnimals } from './props/animals.js';
 import { createCrowd } from './props/crowd.js';
 import { cityRoutes } from './props/cityRoutes.js';
 import { createCityLife } from './props/cityLife.js';
@@ -37,7 +38,7 @@ import { linkCast, KEEPERS } from '../game/memory.js';
 import { overheard, smallTalk } from '../data/memory.js';
 import { BEGGING } from '../data/begging.js';
 import { BUMPED } from '../data/bikes.js';
-import { LOT_TOAST } from '../data/map.js';
+import { LOT_TOAST, nearPlace } from '../data/map.js';
 import { ALL_CHARACTERS } from '../data/dialogue/index.js';
 import { CITY_CHARACTERS } from '../data/dialogue/city2.js';
 import { SCREEN_TEXT } from '../data/canon.js';
@@ -64,6 +65,7 @@ import { ROLES } from '../data/routines.js';
 const SKY = '#dfe6ea';
 const RED = '#b0563f'; // the crosswalks, once the trial is approved
 const PERSON_ROOM = 0.6; // metres between the player's middle and anybody else's
+const ANIMAL_ROOM = 0.42;
 const SEAT_EYE = 1.12;
 const GRADE = { exposure: 1, contrast: 1.06, warmth: 0.25 }; // the city's colours, a little warmer
 // Parts that are moved or put away as a whole, by the district they belong to.
@@ -141,10 +143,14 @@ function withoutThings(me) {
     earn: (n) => me?.earn(n),
     status: () => ({}),
     jobAt: () => '',
+    leadAt: () => '',
+    leadState: () => 'new',
     agreed: () => 0,
-    clue: no, number: no, choose: no, remember: no, phone: no, doJob: no, jobs: no,
+    clue: no, number: no, choose: no, remember: no, phone: no, doJob: no, jobs: no, leadUse: no, leadStart: no, leadShop: no,
   };
 }
+
+const WHEELS = [-0.65, 0, 0.65]; // where a bicycle is, along it
 
 export function createCity(ctx) {
   const { view, controls, hud, captions, sound } = ctx;
@@ -305,11 +311,24 @@ export function createCity(ctx) {
   const phoneBoxes = createPhoneBoxes(kit, { boxes: PHONES, io, rng, busy: () => !!ctx.busy?.() });
   const bikes = createBikes(kit, { racks: BIKE_RACKS, io, rng, controls });
   const parts = [...built, toys.part, lowDown.part, ...town.parts, ...phoneBoxes.parts, ...bikes.parts];
+  let animals = null; // dogs, cats and pigeons; the same
+  let painters = null; // the two who paint the crossings; made below, once there is a crowd
   // The cars and the bus. (The people are made further down; nobody asks for them before that.)
   const traffic = createTraffic(kit, {
     io, rng, people: () => life.people, parts,
     bays: town.bays, // where the cars of the people at work stand by day
     closed: () => (painters ? painters.closed : NOTHING), // the half of a crossing that is wet
+    things: (put) => {
+      if (painters) {
+        for (const c of painters.cones) put(c.x, c.z);
+        if (painters.sign.on) put(painters.sign.x, painters.sign.z);
+        if (painters.cart.on) put(painters.cart.x, painters.cart.z);
+      }
+      for (const b of bikes.left()) for (const q of WHEELS) put(b.x - Math.sin(b.yaw) * q, b.z - Math.cos(b.yaw) * q, b);
+      // The bicycle under you has a front and a back, too.
+      if (bikes.riding) for (const q of WHEELS) put(player.x - Math.sin(player.yaw) * q, player.z - Math.cos(player.yaw) * q, null, true);
+    },
+    shove: (b, x, z, lean) => bikes.shove(b, x, z, lean),
     blocked: (ax, az, bx, bz) => through(ax, az, bx, bz), // a building between two places
   });
   for (const p of parts) scene.add(p.group);
@@ -342,7 +361,6 @@ export function createCity(ctx) {
   // --- The people ---
   const crowd = createCrowd({ max: 200 });
   scene.add(crowd.group);
-  let painters = null; // the two who paint the crossings; made below, once there is a crowd
   const life = createCityLife({
     crowd,
     routes: cityRoutes(),
@@ -350,7 +368,7 @@ export function createCity(ctx) {
     lampHeads: kit.lampHeads,
     clear: (ax, az, bx, bz) => !through(ax, az, bx, bz),
     // How deep inside a car, the bus or a parked van, or the painters' cart and cones.
-    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0),
+    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0, bikes.solidAt(x, z), animals ? animals.solidAt(x, z) : 0),
     road: (x, z) => traffic.inRoad(x, z),
     swept: (x, z) => traffic.sweeps(x, z),
     way: createWayfinder({ open: mover.allowed }),
@@ -364,6 +382,8 @@ export function createCity(ctx) {
   });
   painters = createPainters(kit, { life, crossings: cityCrossings(), rng, io, colour: '#f2f2ee' });
   scene.add(painters.group);
+  animals = createAnimals({ life, open: mover.allowed, sound, say: io.say, rng });
+  scene.add(animals.group);
   // The people who belong to a district: the grocer, the guard, whoever sleeps in the carriage.
   const keepers = {};
   for (const p of town.people) {
@@ -389,7 +409,9 @@ export function createCity(ctx) {
       else p = mover.constrain(px, painters.solidAt(px, p.z) <= was ? p.z : pz, px, pz);
     }
     const round = slipPast(p.x, p.z, px, pz, shown(), PERSON_ROOM);
-    return round ? mover.constrain(round.x, round.z, px, pz) : p;
+    if (round) p = mover.constrain(round.x, round.z, px, pz);
+    const past = slipPast(p.x, p.z, px, pz, animals.near, ANIMAL_ROOM);
+    return past ? mover.constrain(past.x, past.z, px, pz) : p;
   }
   // Everybody who can be bumped into.
   const nearby = [];
@@ -541,7 +563,7 @@ export function createCity(ctx) {
 
   for (const spot of [
     ...east.spots, ...west.spots, ...toys.spots, ...doors.spots, ...lowDown.spots, ...traffic.spots, ...painters.spots,
-    ...town.spots, ...phoneBoxes.spots, ...bikes.spots,
+    ...town.spots, ...phoneBoxes.spots, ...bikes.spots, ...animals.spots,
   ]) items.add(spot);
   // Nobody sits down on top of somebody.
   const taken = (at) => life.people.some((p) => p.sitting && p.person.group.visible && Math.hypot(p.x - at.x, p.z - at.z) < 0.7);
@@ -549,7 +571,7 @@ export function createCity(ctx) {
 
   // Everybody can be spoken to, by what they are: nobody out here gives a name.
   const roleOf = (p) => (ROLES[p.role] || ROLES.adult).label;
-  const nameOf = (p) => (KEEPERS.includes(p.character) && ALL_CHARACTERS[p.character]?.name) || roleOf(p);
+  const nameOf = (p) => p.called || (KEEPERS.includes(p.character) && ALL_CHARACTERS[p.character]?.name) || roleOf(p);
   // Where a conversation is, as the character knows it: the people of the new districts have
   // places of their own (src/data/dialogue/city2.js) or none.
   function placeOf(character, mood = '', atSchool = false) {
@@ -621,7 +643,7 @@ export function createCity(ctx) {
     controls.canMove = false;
     controls.stop();
     const inSquare = controls.z < CITY.SQUARE.z0 + 6 && controls.z > CITY.SQUARE.z1 - 6 && Math.abs(controls.x) < 14;
-    begging.start(minutes(), { place: inSquare ? 'square' : '' });
+    begging.start(minutes(), { place: inSquare ? 'square' : '', me: ctx.life?.role });
     cup.position.set(controls.x - Math.sin(controls.yaw) * 0.75, 0, controls.z - Math.cos(controls.yaw) * 0.75);
     cup.visible = true;
     io.say(BEGGING.sit);
@@ -689,7 +711,9 @@ export function createCity(ctx) {
   // Who this is, what they are out for, how well they know you, and what time it is.
   function aboutThem(key) {
     const who = life.about?.(key) || { person: key };
-    return { ...who, ...(ctx.moment ? ctx.moment(who.person || key) : {}), ...(ctx.topics ? ctx.topics() : {}) };
+    const { x = controls.x, z = controls.z, ...rest } = who;
+    const on = controls.riding ? 'bike' : controls.crouching ? 'crawl' : '';
+    return { ...rest, at: nearPlace(x, z), on, ...(ctx.moment ? ctx.moment(who.person || key) : {}), ...(ctx.topics ? ctx.topics() : {}) };
   }
 
   // The conversation is over. `act` is how it ended: '' (you left it), 'leaves', 'reports',
@@ -918,6 +942,7 @@ export function createCity(ctx) {
     life.update(dt, player);
     painters.update(dt, player, hourNow.minutes);
     crowd.sync(player);
+    animals.update(dt, player, hourNow);
     cameras.update(dt, watched.set(player.x, controls.eye, player.z), alert > 0);
     doors.update(dt, player);
     toys.update(dt, player);
@@ -1207,6 +1232,7 @@ export function createCity(ctx) {
     doors,
     traffic,
     painters,
+    animals,
     town,
     phoneBoxes,
     bikes,

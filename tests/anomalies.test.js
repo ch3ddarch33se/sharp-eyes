@@ -8,7 +8,8 @@ import { anomalyPlace, anomalySolids, createAnomalyFx } from '../src/scenes/prop
 import * as PROPS from '../src/scenes/props/anomalyProps.js';
 import { threeSignsLayout, footprintTrail } from '../src/scenes/props/anomalyProps.js';
 import { ANOMALIES, RANDOM_POOL, ANOMALY_BY_ID } from '../src/data/anomalies.js';
-import { DAYS, dayData } from '../src/data/days.js';
+import { DAYS, dayData, LOOKS, weightOf } from '../src/data/days.js';
+import { ENDINGS } from '../src/data/endings.js';
 import { buildCorridor } from '../src/scenes/props/corridor.js';
 import { makePerson } from '../src/scenes/props/people.js';
 import { createLoopSpace, hiddenFromLines } from '../src/game/loopSpace.js';
@@ -166,17 +167,51 @@ test('the footprints stay on the floor and the left wall, and stop under the cei
   assert.ok(top > 2.2, 'it should end near the ceiling');
 });
 
-test('day 1 draws only big, plain differences, and the walker ones', () => {
-  const day = DAYS[0].walk;
+test('every anomaly has one kind, and it gets harder to spot on the way to EXIT 8', () => {
+  const all = [...LOOKS.plain, ...LOOKS.close, ...LOOKS.fine];
+  assert.equal(new Set(all).size, all.length, 'none in two lists');
   const pool = new Set(RANDOM_POOL.map((a) => a.id));
-  for (const id of day.pool) assert.ok(pool.has(id), `${id} is not in the random pool`);
-  for (const id of ['hair', 'hairFar', 'looseHandle', 'handle4', 'handle6', 'cameraDroop4', 'cameraDroop5', 'lightOut4']) {
-    assert.ok(!day.pool.includes(id), `${id} is too subtle for day 1`);
+  for (const id of all) assert.ok(pool.has(id), `${id} is not in the random pool`);
+  const share = (look, exit) => LOOKS[look].reduce((sum, id) => sum + weightOf(id, exit), 0);
+  for (const exit of [1, 4, 8]) assert.ok(Math.abs(share('plain', exit) + share('close', exit) + share('fine', exit) - 1) < 1e-9);
+  assert.ok(share('plain', 1) <= 0.3 && share('plain', 8) < 0.1, 'mostly not the ones you see from the far end');
+  assert.ok(share('fine', 8) > share('fine', 4) && share('fine', 4) > share('fine', 1));
+  // What can kill is never one of the two laps straight after EXIT 0.
+  for (let n = 1; n <= 8; n++) {
+    for (const id of dayData(n).walk.first.flat()) assert.ok(!['fingers', 'floorHole', 'crawler', 'stepsBehind'].includes(id), `day ${n}: ${id}`);
   }
-  assert.equal(day.pool.filter((id) => ANOMALY_BY_ID[id].type === 'crookedFrame').length, 1);
-  for (const entry of day.first) {
-    for (const id of [].concat(entry)) assert.ok(pool.has(id), `first: ${id}`);
-  }
+});
+
+test('the ones that kill: only when you are in reach, and each has its ending', () => {
+  const corridor = buildCorridor();
+  const fx = createAnomalyFx(corridor, ANOMALY_BY_ID);
+  const frame = new THREE.Group();
+  corridor.group.add(frame);
+  // Walk from the start at `x`, as far as `to`; -> what it was caught by, and where.
+  const walk = (id, x, to, { back = false } = {}) => {
+    fx.set(id, { frame, instant: true });
+    let s = 0.5;
+    for (; s < to && !fx.caught; s += 0.045) fx.update(1 / 60, { x, s });
+    if (back) for (; s > 0 && !fx.caught; s -= 0.045) fx.update(1 / 60, { x, s });
+    const how = fx.caught;
+    if (how) {
+      assert.ok(fx.grip && Number.isFinite(fx.grip.s), `${id} says where`);
+      for (let k = 0; k <= 1; k += 0.1) fx.take(k);
+      assert.ok(ENDINGS[how], how);
+    }
+    fx.set(null);
+    return how;
+  };
+  assert.equal(walk('fingers', 0, 22), 'handed');
+  assert.equal(walk('fingers', 0.95, 22), '', 'not along the far wall');
+  assert.equal(walk('floorHole', -0.7, 22), 'fell');
+  assert.equal(walk('floorHole', 0.5, 22), '');
+  assert.equal(walk('crawler', 0.9, 22), 'overhead', 'there is no way round under it');
+  assert.equal(walk('crawler', 0, 12.5, { back: true }), '', 'turn back in time and it stays where it is');
+  assert.equal(walk('stepsBehind', 0.3, 24), 'instep');
+  assert.equal(walk('stepsBehind', 0.3, 13, { back: true }), '', 'turn back and they stop');
+  assert.equal(walk('handleGone3', 0, 22), '');
+  corridor.dispose();
 });
 
 test('everything day 1 can draw is something the scene knows how to show, or a walker', () => {
@@ -222,8 +257,6 @@ test('any day from 1 up is sound, and every id it names exists', () => {
       assert.ok(d.walk.pool.includes(id), `day ${n}: first ${id} is not in the pool`);
       assert.ok(fx.canShow(id), `day ${n}: first ${id} cannot be shown by anomalyFx`);
     }
-    const small = ['hairFar', 'handle4', 'handle6', 'cameraDroop4', 'lightOut4', 'frameTilt5'];
-    for (const id of small) assert.equal(d.walk.pool.includes(id), n >= 3, `day ${n}: ${id}`);
     assert.equal(dayData(n), d, 'the same object every time');
   }
   // The tiles redden, a little each day.
@@ -254,6 +287,7 @@ const NEW_IDS = [
   'sidewaysDoor',
   'caution',
   'manyPosters',
+  'crawler',
 ];
 
 // Everything about the corridor that an anomaly might touch, to compare after off().
@@ -405,7 +439,7 @@ test('the fingers slip back inside when the player comes near', () => {
 });
 
 test('the new solid ones are solid', () => {
-  for (const id of ['doorAjar', 'floorHole', 'facingWall', 'caution']) {
+  for (const id of ['doorAjar', 'facingWall', 'caution']) {
     assert.ok(anomalySolids(ANOMALY_BY_ID[id]).length > 0, `${id} should be solid`);
   }
 });

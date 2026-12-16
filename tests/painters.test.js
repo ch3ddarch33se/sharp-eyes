@@ -1,4 +1,7 @@
 import './helpers/fakeCanvas.js';
+import { createTown } from '../src/scenes/town/town.js';
+import { trafficPaths } from '../src/scenes/props/traffic.js';
+import { poseAt, makeCar, outOfBox } from '../src/game/traffic.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -148,6 +151,17 @@ test('crossingOf makes exactly the stripes zebra() draws', () => {
   }
 });
 
+test('the bars of every crossing lie along the way the traffic goes, side by side across the road', () => {
+  for (const c of cityCrossings()) {
+    assert.equal(c.stripes.length, 6, c.id);
+    for (const s of c.stripes) {
+      const along = c.axis === 'z' ? s.maxX - s.minX : s.maxZ - s.minZ; // the traffic's way
+      const over = c.axis === 'z' ? s.maxZ - s.minZ : s.maxX - s.minX; // the walker's way
+      assert.ok(Math.abs(over - 0.5) < 1e-6 && along > 1.9, `${c.id}: ${along} by ${over}`);
+    }
+  }
+});
+
 test('working days only, a different pair of crossings each day', () => {
   const n = cityCrossings().length;
   assert.equal(crossingsFor(6, n), null);
@@ -227,7 +241,7 @@ function rollerHead(person) {
 test('a whole morning: the roller on the ground, the paint behind it, every stripe done', () => {
   const s = setup({ day: 1, minutes: 9 * 60 + 25 });
   const tt = s.painters.timetable(0);
-  assert.ok(tt.D >= 12 && tt.D <= 25, `a half stripe takes ${tt.D} s`);
+  assert.ok(tt.D >= 12 && tt.D <= 30, `a stripe takes ${tt.D} s`);
   const done = new Array(tt.pieces).fill(false);
   const reached = new Array(tt.pieces).fill(0);
   const last = [null, null];
@@ -251,12 +265,8 @@ test('a whole morning: the roller on the ground, the paint behind it, every stri
         assert.ok(ahead > 0.5 && ahead < 1.2, `roller ${ahead} m ahead`);
         // The paint never gets ahead of the roller.
         const k = s.painters.now[`k${i}`];
-        const cr = s.painters.crossings.find((x) => x.id === s.painters.now.crossing);
-        const u = cr.axis === 'z' ? c.z : c.x;
-        const zAxis = cr.axis === 'z';
-        const uMid = zAxis ? (cr.minZ + cr.maxZ) / 2 : (cr.minX + cr.maxX) / 2;
-        const len = (zAxis ? cr.maxZ - cr.minZ : cr.maxX - cr.minX) / 2;
-        const f = Math.abs(u - uMid) / len;
+        const pc = s.painters.pieceAt(0, k);
+        const f = ((c.x - pc.from.x) * (pc.to.x - pc.from.x) + (c.z - pc.from.z) * (pc.to.z - pc.from.z)) / pc.len ** 2;
         reached[k] = Math.max(reached[k], f);
         assert.ok(prog[k] <= reached[k] + 0.04, `piece ${k}: paint ${prog[k]} ahead of roller ${reached[k]}`);
         last[i] = k;
@@ -324,11 +334,11 @@ test('wet paint: footprints after it, and the nearest painter says so', () => {
   const s = setup({ day: 1, minutes: 9 * 60 + 25 });
   const tt = s.painters.timetable(0);
   // Into the third piece, then step onto the stripe that was just done.
-  const at = 9 * 60 + 30 + (tt.tPaint[0] + 2 * (tt.D + 3.5) + 3.5 + tt.D * 0.3) * 0.5;
+  const at = 9 * 60 + 30 + (tt.tPaint[0] + 2 * (tt.D + 4.5) + 4.5 + tt.D * 0.3) * 0.5;
   run(s, 9 * 60 + 25, at);
   const cr = s.painters.crossings.find((x) => x.id === s.painters.now.crossing);
   const pl = s.life.player;
-  const stripe = cr.stripes[1];
+  const stripe = s.painters.pieceAt(0, 1);
   const zAxis = cr.axis === 'z';
   const prog = s.painters.progress(0);
   assert.ok(prog[1] === 1, 'the second stripe is done');
@@ -336,8 +346,8 @@ test('wet paint: footprints after it, and the nearest painter says so', () => {
   let wx = NaN;
   let wz = NaN;
   for (let f = 0; f <= 1; f += 0.02) {
-    const x = zAxis ? (stripe.minX + stripe.maxX) / 2 : stripe.minX + f * (stripe.maxX - stripe.minX);
-    const z = zAxis ? stripe.minZ + f * (stripe.maxZ - stripe.minZ) : (stripe.minZ + stripe.maxZ) / 2;
+    const x = stripe.from.x + f * (stripe.to.x - stripe.from.x);
+    const z = stripe.from.z + f * (stripe.to.z - stripe.from.z);
     if (s.painters.wetAt(x, z)) {
       wx = x;
       wz = z;
@@ -389,8 +399,9 @@ test('cones, the sign and the cart keep off every walker\'s line and out of the 
   const minDist = (x, z) => Math.min(...segs.map((sg) => toSeg(x, z, sg)));
   const kit = createCityKit();
   const parts = [buildCentre(kit).part, ...buildBlocks(kit).parts];
-  const colliders = parts.flatMap((p) => p.colliders);
-  const walkable = parts.flatMap((p) => p.walkable);
+  parts.push(...createTown(kit, { io: {}, rng: () => 0.5 }).parts);
+  const colliders = parts.flatMap((p) => p.colliders || []);
+  const walkable = parts.flatMap((p) => p.walkable || []);
   const inside = (r, x, z, m = 0) => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m;
   const s = setup({ day: 1, minutes: 7 * 60 });
   for (let day = 1; day <= 12; day++) {
@@ -468,4 +479,23 @@ test('every word is in the data, marked as new, and there are enough of them', (
   }
   const code = readFileSync(new URL('../src/scenes/props/painters.js', import.meta.url), 'utf8');
   for (const word of ['WET PAINT', 'SURFACE', 'Oi']) assert.ok(!code.includes(word), word);
+});
+
+test('nothing that drives by reaches into the work: not the bus, not on a corner', () => {
+  const s = setup({ day: 1, minutes: 7 * 60 });
+  const { bus, outer } = trafficPaths();
+  const at = { x: 0, z: 0, yaw: 0, turn: 0, steer: 0 };
+  const out = { x: 0, z: 0 };
+  for (const day of [1, 2, 3, 4, 5]) for (const shift of [0, 1]) {
+    s.painters.start({ day, minutes: SHIFTS[shift][0] });
+    s.painters.update(0, s.life.player, SHIFTS[shift][0] + (s.painters.timetable(shift).tPaint[0] + 2) * 0.5);
+    assert.ok(s.painters.cones.length >= 4);
+    for (const [path, L, W, off] of [[bus, 7.4, 2.1, -0.55], [outer, 4.4, 1.8, 0]]) {
+      const c = makeCar(path, 0, { L, W });
+      for (let d = 0; d < path.length; d += 0.5) {
+        poseAt(c, d, off, at);
+        for (const k of s.painters.cones) assert.ok(!outOfBox(at.x, at.z, at.yaw, L, W, k.x, k.z, 0.15, out), `${s.painters.now.crossing}: a cone at ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
+      }
+    }
+  }
 });

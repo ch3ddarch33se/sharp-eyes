@@ -30,6 +30,9 @@ export const COMMON = {
   age: ['Old enough to do my own walk.', 'Older than I was. That\'s the trouble.'], // NEW
   doing: ['Standing here, talking to you, apparently.', 'Nothing worth a percentile.'], // NEW
   going: ['Same place as yesterday.', 'Where I\'m expected.'], // NEW
+  onPhone: ['On the phone? No. Not at the moment.', 'No. Nobody rings me.'], // NEW
+  inLine: ['There\'s no queue here. Just me.', 'I\'m not waiting for anything.'], // NEW
+  busy: ['Not too busy for a word. What is it?', 'A little. Go on, though.'], // NEW
   bag: ['Cartons. Nothing interesting. They\'re never interesting.', 'Just my things. Same things as always.'], // NEW
   baby: ['Not mine. I wouldn\'t know what to do with one.', 'No. Just me today.'], // NEW
   likeHere: ['It\'s very clean. You have to give it that.', 'It\'s home. I don\'t have another one to compare.'], // NEW
@@ -224,7 +227,7 @@ export const ROLE_LINES = {
     name: ['I had a lovely name once. I still have it. Nobody uses it.', 'Names. We used to paint them on the doors.'], // NEW
     age: ['Older than the walk. No. Never mind. Very old.', 'Old enough to remember when the doors had... old. Very old.'], // NEW
     doing: ['Sitting. At my age it\'s a job.', 'Watching the street. It doesn\'t do much. Neither do I.'], // NEW
-    bag: ['My knitting. I knit the same scarf. Every year it\'s a different colour. Was.', 'Bread. They still let me have bread.'], // NEW
+    bag: ['My knitting. Don\'t touch it, I\'ll lose count.', 'Bread. They still let me have bread.'], // NEW
     baby: ['A baby? Not for fifty years. Mine are grown and gone. Grown, I mean.', 'No, dear. These are just my hands. They\'ve gone small.'], // NEW
     likeHere: ['It was greener. The park. Well. It\'s very tidy now.', 'I like it fine. I used to like it differently.'], // NEW
     happy: ['Happy is for the young. I\'m comfortable.', 'Some days. Today\'s a some day.'], // NEW
@@ -266,7 +269,7 @@ export const ROLE_LINES = {
     likeHere: ['Steady work. Always something to paint.', 'It\'s all right. You never run out of edges.'], // NEW
     happy: ['I get a lunch break. So yes.', 'Happy as anyone with a roller.'], // NEW
     real: ['Real as these blisters.', 'Ask the paint. It\'s been on me all week.'], // NEW
-    joke: ['How many of us does it take to paint a crosswalk? Same number as yesterday.', 'What\'s red and gets redder? No. Forget it. Not a joke.'], // NEW
+    joke: ['How many of us does it take to paint a crosswalk? Same number as yesterday.', 'Two painters walk into a lamppost. That\'s it. I watched it happen.'], // NEW
     love: ['Steady on. I\'m holding a roller.', 'Get away with you.'], // NEW
     rude: ['Fine. Paint yourself, then.', 'I\'ve been talked to worse by the foreman.'], // NEW
     bye: ['Mind the edges.', 'Go on, then. Don\'t step in it.'], // NEW
@@ -484,7 +487,7 @@ export const ADMISSIONS = [
   { who: ['student'], text: 'Low: "My desk had my initials scratched in it. Monday the desk was new. Same scratches. Wrong place."' }, // NEW
   { who: ['student'], text: 'Low: "My cousin\'s seat\'s still there in class. Nobody sits in it. Nobody says his name."' }, // NEW
   { who: ['student'], text: 'Low: "The bus goes out of town at six. I watched. It comes back in at six past. Same driver."' }, // NEW
-  { who: ['student'], text: 'Low: "I took a photo of the crosswalk last month. Phone says the file\'s corrupted. Only that one."' }, // NEW
+  { who: ['student'], text: 'Low: "Somebody in my year writes things down. On paper. I\'m not saying who."' }, // NEW
   { who: ['adult', 'parent', 'worker'], text: 'Low: "There was a chair outside number twelve. For years. It went the same night as the curtains."' }, // NEW
   { who: ['adult', 'parent'], text: 'Low: "Our street had seventy-one doors when I moved in. I counted for something to do. It has sixty-eight."' }, // NEW
   { who: ['adult'], text: 'Low: "I wrote my walk score on the back of a carton once. Next morning, a new carton. Same shelf."' }, // NEW
@@ -498,7 +501,7 @@ export const ADMISSIONS = [
   { who: ['elder'], text: 'Very quietly: "My sister had a letter from outside, once. Different stamp. They came for the letter. Only the letter."' }, // NEW
   { who: ['elder'], text: 'Very quietly: "The bronze man had a different face when they put him up. I was there. I clapped."' }, // NEW
   { who: ['elder', 'adult'], text: 'Very quietly: "There were trees where the lampposts are. Same spacing. Exactly the same."' }, // NEW
-  { who: ['worker'], text: 'Low: "We paint the crosswalks at night. Every tin is a touch darker than the last. They tell us it\'s the same tin."' }, // NEW
+  { who: ['worker'], text: 'Low: "They count our tins out and they count them back in. I\'ve worked with money that got counted less."' }, // NEW
   { who: ['worker'], text: 'Low: "The gap in the wall was meant to close last week. It\'s wider. We\'re told to work on the other end."' }, // NEW
   { who: ['worker'], text: 'Low: "We took the curtains down at number twelve. Folded them. Somebody signed for them. Nobody I knew."' }, // NEW
   { who: ['teacher'], text: 'Very low: "I have a register from three years ago. Every name crossed out in the same pen. Not mine."' }, // NEW
@@ -596,6 +599,20 @@ export const CARRY = {
   briefcase: ['Papers. Somebody else\'s. I carry them from one desk to another.', 'Work. It never stays at work.'], // NEW
   flowers: ['Flowers. For a neighbour. They\'re not answering, but they\'ll like them.', 'For someone. Don\'t ask who, I\'m still deciding.'], // NEW
   umbrella: ['An umbrella. Hasn\'t rained in years. I carry it in case.', 'In case. You never know.'], // NEW
+};
+// What anybody can see for themselves, asked about: the phone, the queue, whether they have a minute.
+// Every line is NEW.
+export const RIGHT_NOW = {
+  phoneYes: ['I am, yes. It\'s home. They want to know when, and I keep saying soon.', 'Yes. One second. Not you, them. Go on.', 'I\'m on hold. There\'s music. It\'s the same four notes.'], // NEW
+  phoneNo: ['On the phone? No. Who would I ring?', 'No. Both hands free, look.'], // NEW
+  lineYes: ['It\'s the queue for the Daily Walk. I\'m not next.', 'The walk. One goes in, everybody shuffles up. That\'s the whole system.'], // NEW
+  lineNext: ['It\'s the queue for the walk, and I\'m next. Don\'t wish me luck, it\'s unlucky.', 'For the walk. I\'m at the front. I was hoping somebody would push in.'], // NEW
+  busYes: ['The bus. It comes when it comes.', 'For the bus. Ten minutes, it said. It said that ten minutes ago.'], // NEW
+  lineNo: ['I\'m not in a queue. Am I in a queue?', 'No queue here. It\'s just me, standing.'], // NEW
+  busyPhone: ['I\'m on a call, but go on. They\'re doing all the talking.', 'Half busy. This half can listen.'], // NEW
+  busyLine: ['I\'m standing in a line. I\'ve never been less busy.', 'No. I\'ve got until the person in front moves.'], // NEW
+  busyYes: ['A bit. I have to be somewhere. Quickly, though, what is it?', 'I am, sorry. One question. Then I\'m off.'], // NEW
+  busyNo: ['Not really. What is it?', 'No, no. Go on.'], // NEW
 };
 // "Is that your baby?" from a parent who has none with them today.
 export const NO_BABY = ['Not today. They\'re at school, counting things.', 'Mine are older. They don\'t let me push them anymore.']; // NEW

@@ -61,7 +61,7 @@ export default {
   topics: {
     okafor: [
       // NEW
-      'Another one gone, is it. They always go on a weekday. Have you noticed? Never a Sunday.',
+      'Another one gone, is it. It\'s never a Sunday, is it, dear.',
       'I don\'t know your neighbours, dear. I know the feeling, though.',
       'Somebody waiting for him? Then he\'s not gone, is he. Not while somebody\'s waiting.',
     ],
@@ -270,7 +270,7 @@ export default {
     },
   },
   prompt: {
-    listener: 'A young stranger has knocked at your green door, or rung your telephone. You do not know them, and you are glad of them.', // NEW
+    listener: 'A stranger has knocked at your green door, or rung your telephone. You do not know them, and you are glad of them.', // NEW
     voice:
       'You are a very old woman, eighty-eight, behind the green door in the Old Quarter. Sharp, warm, funny, unhurried. You offer biscuits. Your husband went to work in a grey coat and a red scarf when you were young and did not come home; you always talk about him in the present tense, as if he were late. You are afraid they will paint your green door grey and he will walk past it. You never say what happened to him, never name anyone, and never explain the walk. You might say: "He\'s been on his way home ever since." "Look at faces, dear. They say not to. Look anyway."', // NEW
     knows: [

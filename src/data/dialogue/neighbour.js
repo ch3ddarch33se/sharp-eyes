@@ -141,7 +141,7 @@ export default {
       lines: [
         "The bronze man's been pointing at that entrance as long as I can remember. I've never asked what's past it.",
         "\"Forty days lost, one rule found.\" The little ones chant it every morning, and I know it in my sleep, when I get any.",
-        "Have you noticed his face isn't on the posters much now? No? Neither have I. Anyway.",
+        "I meet people under him. \"By the bronze man, half past.\" That's what he's for. Anyway.",
       ],
     },
     {
@@ -212,15 +212,15 @@ export default {
       keywords: ['tile', 'floor', 'red', 'pink', 'colour', 'color', 'crosswalk', 'paint'],
       lines: [
         "Tiles? I look for what's lying on the floor, not what colour it is.",
-        "Pinkish, aren't they. Were they always? Every walk begins clean, so I wouldn't know.",
+        "It's a floor. I've got a kitchen one that wants doing, if you're offering.",
         "Funny you ask. They painted the fence and I couldn't stop looking at that either. Anyway.",
       ],
     },
   ],
   generic: [
     "Sorry, miles away. I was listening for the trucks.",
-    "There used to be a park over there, you know. Anyway.",
-    "Have you walked past Mr. Okafor's house lately? Never mind.",
+    "I used to take my lunch over there. Anyway.",
+    "Is that the time? It's never that time.",
     "That lamppost has a new camera. I'm not complaining, I'm noticing. That's different, isn't it?",
     "If you want to hear about the fence, I could go on all day. I won't, though.",
     "Don't mind me. It's the noise at night. It gets into your head.",
@@ -240,7 +240,7 @@ export default {
       generic: [
         "Isn't it a beautiful morning? Look at that building.",
         "I can't think what I used to grumble about. Something silly, I expect.",
-        "Have you seen the new crosswalks? So bright.",
+        "I slept nine hours. I sleep nine hours every night.",
         "Sharp eyes keep us safe. I say it every morning now.",
         "Everything's just as it should be. Isn't that nice?",
       ],
@@ -401,8 +401,8 @@ export default {
           id: 'tiles',
           keywords: ['tile', 'floor', 'red', 'pink', 'colour', 'color', 'crosswalk', 'paint'],
           lines: [
-            "The crosswalks are such a cheerful red now. Brightens the whole street.",
-            "Red's a safe colour. Everyone stops for red.",
+            "They're lovely floors. Everything's lovely.",
+            "I walk on them. They're very good for walking on.",
             "I never notice the colour of anything anymore, and I've never been happier.",
           ],
         },

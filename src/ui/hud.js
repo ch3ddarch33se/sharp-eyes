@@ -253,6 +253,7 @@ export function controlHint(bindings) {
     `${k('crouch')} crawl`,
     `${k('jump')} jump`,
     `${k('use')} or click to use and talk`,
+    `${k('use')} inventory`,
     `${k('map')} map`,
     `${k('notes')} notebook`,
     '<kbd>Esc</kbd> close or menu',

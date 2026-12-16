@@ -47,6 +47,7 @@ test('the action list, in order, with its defaults', () => {
       ['bell', 'Bicycle bell', 'Other', 'KeyQ', []],
       ['map', 'City map', 'Other', 'KeyM', []],
       ['notes', 'Notebook', 'Other', 'Tab', []],
+      ['bag', 'Inventory (also the use key, with nothing in reach)', 'Other', 'KeyI', []],
     ],
   );
   assert.ok(Object.isFrozen(ACTIONS) && Object.isFrozen(ACTIONS[0]) && Object.isFrozen(ACTIONS[0].also));
@@ -148,13 +149,13 @@ test('defaults: get, codes, labels, nothing in conflict', () => {
 
 test('set stores only the changed ones, through settings', () => {
   const { b, settings, storage } = fresh();
-  assert.equal(b.set('forward', 'KeyI'), true);
-  assert.equal(b.set('forward', 'KeyI'), false, 'same key again is no change');
-  assert.equal(b.get('forward'), 'KeyI');
-  assert.deepEqual(settings.get('bindings'), { forward: 'KeyI' });
-  assert.deepEqual(JSON.parse(storage.data.get(KEY)).bindings, { forward: 'KeyI' });
+  assert.equal(b.set('forward', 'KeyU'), true);
+  assert.equal(b.set('forward', 'KeyU'), false, 'same key again is no change');
+  assert.equal(b.get('forward'), 'KeyU');
+  assert.deepEqual(settings.get('bindings'), { forward: 'KeyU' });
+  assert.deepEqual(JSON.parse(storage.data.get(KEY)).bindings, { forward: 'KeyU' });
   assert.deepEqual(b.actionsFor('KeyW'), []);
-  assert.deepEqual(b.actionsFor('KeyI'), ['forward']);
+  assert.deepEqual(b.actionsFor('KeyU'), ['forward']);
   assert.deepEqual(b.actionsFor('ArrowUp'), ['forward'], 'the spare still works');
   assert.equal(b.isDefault('forward'), false);
   assert.equal(b.allDefault(), false);

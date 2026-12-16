@@ -141,7 +141,7 @@ export const SCENES = [
   { id: 'eyecolour', door: 'open', home: true, beats: [
     { see: 'crack', who: 'in', speak: 'Before I open. What colour are your eyes?' }, // NEW
     { see: 'crack eye', speak: ['Say it again. Slowly.', 'Hm. Were they that colour yesterday?'] }, // NEW
-    { see: 'crack chain eye', lock: 'chain', speak: 'Mine used to be a different colour. I think.' }, // NEW
+    { see: 'crack chain eye', lock: 'chain', speak: 'You blink a lot. Come back when you blink less.' }, // NEW
     { say: 'No answer. An eye stays pressed to the peephole, not blinking.' }, // NEW
   ] },
   { id: 'child', door: 'knock', home: true, stays: true, speaker: 'A small voice', beats: [ // NEW (speaker)

@@ -335,7 +335,9 @@ test('no clean lap ever lacks the man, and on every clean lap he is exactly as i
   let laps = 0;
   // A day whose way out is far off, so that every walk is long.
   const one = dayData(1);
-  const long = { ...one, walk: { ...one.walk, target: 9999, hesitation: { ...one.walk.hesitation, most: Infinity } } };
+  // and on which nothing can end it early: what kills has tests of its own.
+  const safe = one.walk.pool.filter((id) => !['fingers', 'floorHole', 'crawler', 'stepsBehind', 'manRuns', 'manStops'].includes(id));
+  const long = { ...one, walk: { ...one.walk, pool: safe, target: 9999, walker: { ...one.walk.walker, patience: Infinity }, hesitation: { ...one.walk.hesitation, most: Infinity } } };
   for (let seed = 1; seed <= 16; seed++) {
     const r = seeded(seed * 77);
     const me = driver(seed, { day: long });
@@ -394,8 +396,10 @@ test('the man as an anomaly: each variant is set off for its lap, plainly seen, 
   assert.ok(variants.length >= 6);
   for (const a of variants) {
     let checked = false;
+    const one = dayData(1);
+    const day = { ...one, walk: { ...one.walk, first: [], pool: [a.id, 'blueDoor', 'chair'] } };
     for (let seed = 1; seed < 400 && !checked; seed++) {
-      const me = driver(seed);
+      const me = driver(seed, { day });
       const { walk } = me;
       walkLap(me, FORWARD);
       for (let i = 0; i < 12 && !checked; i++) {
@@ -427,7 +431,7 @@ test('the man as an anomaly: each variant is set off for its lap, plainly seen, 
         me.onFrame = null;
         assert.ok(sawHim, `${a.id}: seen before the player decided`);
         assert.ok(nearest > 0.5, `${a.id}: never touches the player (${nearest.toFixed(2)} m)`);
-        if (a.variant === 'stops') assert.equal(fastest, 0, 'he stands still');
+        if (a.variant === 'stops') assert.equal(fastest, 0, 'he stands still while nobody is near');
         if (a.variant === 'runs') {
           assert.ok(fastest > 4.5, `he runs (${fastest.toFixed(1)} m/s)`);
           assert.ok(me.f.steps.n > steps0, 'loud quick footsteps');
@@ -446,6 +450,43 @@ test('the man as an anomaly: each variant is set off for its lap, plainly seen, 
       }
     }
     assert.ok(checked, `${a.id} was drawn in some walk`);
+  }
+});
+
+// The student: "the walking guy might just keep walking if you try to stop him and he walks
+// right over you". Stand in his way and he does; step aside and he does not.
+test('he walks over whoever stays in his way, and the two who come for you come for you', () => {
+  const one = dayData(1);
+  const only = (id) => ({ ...one, walk: { ...one.walk, first: [], anomalyChance: 1, pool: [id] } });
+  // As himself, at EXIT 0: stand in his lane until he comes.
+  const stand = (aside) => {
+    const me = driver(3);
+    const w = me.walk.walker;
+    me.to(6, 0.8);
+    let pushed = 0;
+    for (let i = 0; i < 20 * 40 && !me.ended && !me.walk.dying; i++) {
+      me.wait(0.05);
+      if (w.push > 0) pushed += 1;
+      if (aside && pushed > 3) {
+        me.to(me.walk.local.s, -0.9);
+        aside = false;
+      }
+      if (!w.active) break;
+    }
+    return me.walk.dying;
+  };
+  assert.equal(stand(false), 'underfoot');
+  assert.equal(stand(true), null);
+  for (const id of ['manRuns', 'manStops']) {
+    const me = driver(4, { day: only(id) });
+    walkLap(me, FORWARD);
+    assert.equal(me.walk.logic.state.current.anomaly, id);
+    me.to(1.2, 0);
+    me.to(id === 'manRuns' ? 2 : 8, 0);
+    for (let i = 0; i < 20 * 14 && !me.walk.dying; i++) me.wait(0.05);
+    assert.equal(me.walk.dying, 'underfoot', id);
+    for (let i = 0; i < 20 * 4 && !me.ended; i++) me.wait(0.05);
+    assert.equal(me.ended.ended, 'underfoot');
   }
 });
 

@@ -6,7 +6,7 @@ import { createAnomalyFx, anomalyPlace } from './props/anomalyFx.js';
 import { makePerson, PEOPLE } from './props/people.js';
 import { ANOMALY_BY_ID, RANDOM_POOL } from '../data/anomalies.js';
 import { SCREEN_TEXT } from '../data/canon.js';
-import { dayData, CLOCK, BAND_LINES, WALKER_REST } from '../data/days.js';
+import { dayData, CLOCK, BAND_LINES, WALKER_REST, weightOf } from '../data/days.js';
 import { createLoopLogic, FORWARD, BACK } from '../game/loopLogic.js';
 import { createLoopSpace, hiddenFromLines } from '../game/loopSpace.js';
 import { createHesitation, createPacer, clockAfter, falseExitChance, fill } from '../game/walkRules.js';
@@ -37,7 +37,11 @@ import { OBJECTIVES } from '../data/uiText.js';
 //               loop zero. Looking him in the face is noted, and changes nothing else.
 //               When he is the lap's anomaly (type 'walker' in anomalies.js) he is set off
 //               differently: too tall, a different man, staring, running, standing, or
-//               walking backwards.
+//               walking backwards, on the wrong side... He stops for nobody: stand in his way
+//               and he walks over you. The running one comes straight for you, and the standing
+//               one sets off when you come near.
+//   the rest    a hand at a door, a hole, a thing on the ceiling, steps behind you
+//               (src/scenes/props/anomalyFx.js, `caught`). Each has an ending of its own.
 //   the offer   after enough mistakes the hallway shows a way out that is not one
 //   giving up   possible at any time, from the menu (forfeit)
 
@@ -62,13 +66,19 @@ const MOVING_SPEED = 0.5; // slower than this counts as standing still
 const HEAD_DOWN = 0.42; // radians: eyes on the floor
 // The man as an anomaly (src/data/anomalies.js, type 'walker'). Each is set off for the lap
 // out of sight; after the lap he is himself again.
-const VARIANTS = new Set(['tall', 'yellow', 'stares', 'runs', 'stops', 'backwards']);
+const VARIANTS = new Set(['tall', 'yellow', 'stares', 'runs', 'stops', 'backwards', 'left', 'bag', 'shoes', 'band']);
 const TALL = 2.45; // metres: his head near the 2.8 m ceiling
 const RUN_SPEED = 5;
+const CHARGE_SPEED = 2.1; // the standing one, once he comes
+const CHARGE_AT = 6; // metres: how near he lets you come first
+const STEER = 2.2; // metres a second to the side, coming for you: you are a little quicker
+const SHOVE_SPEED = 0.45; // pushing against somebody who will not move
+const DYING = 2.3; // seconds from being caught to the end of the walk
 const LONG_STRIDE = 0.6; // the tall one's steps, as a part of the usual number per metre
 const EYES_WIDE = 1.9; // how much taller his eyes are when he stares
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (t) => t * t * (3 - 2 * t);
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -133,10 +143,18 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     plain: makePerson(PEOPLE.greyCoat),
     tall: makePerson(PEOPLE.greyCoat),
     // A plainly different man: shorter, broader, bright yellow coat, black hair.
+    shoes: makePerson({ ...PEOPLE.greyCoat, shoes: '#b3202a' }),
+    band: makePerson({ ...PEOPLE.greyCoat, band: true }),
+    bag: makePerson(PEOPLE.greyCoat),
     yellow: makePerson({ height: 1.64, coat: '#f2cc16', pants: '#2c3440', hair: '#151312', skin: '#a88a74', shoes: '#3d3f42' }),
   };
   bodies.tall.group.scale.set(0.8, TALL / bodies.tall.height, 0.8); // thin, same coat
   bodies.yellow.group.scale.set(1.2, 1, 1.15);
+  {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.46), new THREE.MeshLambertMaterial({ color: '#4a3527' }));
+    bag.position.set(0.36, 0.52, -0.02);
+    bodies.bag.group.add(bag);
+  }
   for (const b of Object.values(bodies)) {
     b.group.visible = false;
     b.group.rotation.order = 'YXZ'; // turn, then lean
@@ -145,7 +163,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   // His eyes (the third thing on his head, after the skull and the hair), for staring.
   const plainEyes = bodies.plain.head.children[2] || null;
   const eyesY = plainEyes ? plainEyes.scale.y : 1;
-  const bodyFor = (variant) => (variant === 'tall' ? bodies.tall : variant === 'yellow' ? bodies.yellow : bodies.plain);
+  const bodyFor = (variant) => bodies[variant] || bodies.plain;
   const walker = {
     active: false,
     wait: 0, // seconds until the next one sets off
@@ -164,6 +182,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     running: false, // the runner starts to run once he has been seen
     seen: false, // the player has seen him on this pass
     met: false, // and while he was still coming toward them
+    push: 0, // seconds he has been pushing against the player
+    coming: false, // the standing one has set off
   };
   const headAt = new THREE.Vector3();
   const lookDir = new THREE.Vector3();
@@ -218,6 +238,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   let pacer = createPacer();
   let clock = CLOCK; // when this walk began
   let lapSeen = 0; // how far into the main corridor the player has been able to see on this lap
+  let dip = 0; // how far the light is down for a moment
   let given = -1; // seconds since giving up, or since one hesitation too many, or -1
   let givenHow = ''; // which of the two
   let firstQueue = []; // anomalies for the loops straight after loop zero
@@ -226,6 +247,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   let leaving = -1; // seconds into the white at the top of the stairs, or -1
   let leaveFrom = 0; // how white it already was then
   let taken = -1; // seconds since stepping into the false exit, or -1
+  let dying = null; // { how, t, ... } once something has got the player
   let backdrop = false; // true behind the title screen: nothing is scored
   let eyeLift = 0; // metres the player's eye is raised by the stairs
   let eyeSet = NaN; // the eye height the walk last wrote
@@ -312,7 +334,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const me = playerAt();
     const meAlong = chain.along(me.x, me.w);
     const stands = variant === 'stops';
-    const d = stands ? 0 : dir * WALKER_LANE; // its own left: the player's right
+    const d = stands ? 0 : dir * WALKER_LANE * (variant === 'left' ? -1 : 1); // its own left: the player's right
     const tries = stands ? [L / 2] : [L - 6 + rng() * 5, L + W / 2 + 2 + rng() * 2.5, chain.P + 4];
     for (const q of tries) {
       const u = dir > 0 ? q : L - q;
@@ -336,6 +358,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       walker.stareT = 0;
       walker.stared = false;
       walker.running = false;
+      walker.coming = false;
+      walker.push = 0;
       walker.seen = false;
       walker.met = false;
       // Himself again, or as the lap has him. (He is out of sight.)
@@ -356,10 +380,17 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     return next < WALKER_RADIUS + 0.04 && next < Math.hypot(controls.x - walker.x, pw - walker.w);
   }
 
+  // Is the player ahead of him rather than beside him?
+  function inFront(at, me) {
+    const dx = me.x - at.x;
+    const dw = me.w - at.w;
+    return (dx * at.hx + dw * at.hw) * walker.go > 0.5 * Math.hypot(dx, dw);
+  }
+
   // His pace for the variant he is: the same in every lap he is himself.
   function walkerSpeed() {
     const pace = cfg.walker.speed || 1.25;
-    if (walker.variant === 'stops') return 0;
+    if (walker.variant === 'stops') return walker.coming ? CHARGE_SPEED : 0;
     if (walker.variant === 'runs') return walker.running ? RUN_SPEED : pace;
     if (walker.variant === 'tall') return pace * 0.9;
     return pace;
@@ -386,6 +417,15 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     }
 
     let speed = walkerSpeed();
+    // The standing one sets off once somebody is near enough.
+    if (v === 'stops' && !walker.coming && !backdrop && inView && ahead > 0 && ahead < CHARGE_AT) walker.coming = true;
+    // These two are coming for the player, not past them: in the main corridor they keep
+    // putting themselves in front of them, a little slower than the player can step aside.
+    if (((v === 'runs' && walker.running) || walker.coming) && ahead > 0 && Math.abs(walker.x) < W / 2 && Math.abs(me.x) < W / 2) {
+      const side = clamp(clamp(me.x, -0.95, 0.95) - walker.d, -STEER * dt, STEER * dt);
+      walker.d += side;
+      walker.u += side; // the lane is the middle line moved diagonally
+    }
     // On the lap with the stairs, a walker going the player's way down the main corridor
     // comes to the stair wall and stops beside it, eyes down. The stairs are not for it.
     if (exitOpen && walker.go === space.dir && Math.abs(walker.x) < W / 2) {
@@ -406,11 +446,18 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     }
     // At EXIT 0 the passage it would leave by is shut: it stops there, facing the wall.
     if (entryWall.group.visible && walker.go < 0 && walker.x - ENTRY_WALL.x < WALKER_AT_WALL) speed = 0;
-    // Someone standing in its way: it stops in front of them and waits. It never walks
-    // through the player and never pushes them.
+    // Somebody in his way. He does not stop and he does not go round: he leans on them, and
+    // after a moment he walks on, over whatever is there. The ones who are coming for the
+    // player do not lean.
     if (speed > 0) {
       const next = laneAt(walker.u + walker.go * speed * dt, walker.d);
-      if (crowds(next.x, next.w)) speed = 0;
+      if (crowds(next.x, next.w) && inFront(next, me)) {
+        const hunting = walker.coming || (v === 'runs' && walker.running);
+        if (!backdrop && !walker.push && !hunting) bandSay(BAND_LINES.inTheWay);
+        walker.push += dt;
+        if (!backdrop && walker.push > (hunting ? 0.12 : (cfg.walker.patience ?? 1))) return void die('underfoot');
+        speed = Math.min(speed, SHOVE_SPEED);
+      } else walker.push = Math.max(0, walker.push - dt * 0.5);
     }
     walker.u += walker.go * speed * dt;
     const at = placeWalker();
@@ -437,7 +484,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const toPlayerYaw = Math.atan2(-(me.x - walker.x), me.w - walker.w);
     let wantYaw = headingYaw(at, walker.go);
     if (v === 'backwards') wantYaw += Math.PI;
-    if (v === 'stops') wantYaw = toPlayerYaw;
+    if (v === 'stops' && !walker.coming) wantYaw = toPlayerYaw;
     const turnRate = WALKER_TURN * Math.max(1, speed / 1.25);
     walker.yaw += clamp(wrapAngle(wantYaw - walker.yaw), -turnRate * dt, turnRate * dt);
 
@@ -512,13 +559,90 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   // The walk stops here: the player gave it up, or stood about once too often. The lights go,
   // one after another, and then it is over.
   function giveUp(how) {
-    if (backdrop || !logic || given >= 0 || taken >= 0 || leaving >= 0) return false;
+    if (backdrop || !logic || given >= 0 || taken >= 0 || leaving >= 0 || dying) return false;
     given = 0;
     givenHow = how;
     controls.canMove = false;
     controls.stop();
     hud.setObjective('');
     return true;
+  }
+
+  // Something in the hallway has the player. The view is taken from them, they see what it is,
+  // and the lights go before anything is shown. `grip`: where it has them, { x, s, up }.
+  function die(how, grip = null) {
+    if (backdrop || !logic || dying || given >= 0 || taken >= 0 || leaving >= 0) return false;
+    const at = grip ? space.toWorld(grip.s, grip.x) : { x: walker.x, w: walker.w };
+    const dx = at.x - controls.x;
+    const dz = -at.w - controls.z;
+    let yaw = Math.hypot(dx, dz) > 0.05 ? Math.atan2(-dx, -dz) : controls.yaw;
+    if (how === 'instep') yaw = controls.yaw + Math.PI; // round to look: there is nobody there
+    if (how === 'fell' || how === 'overhead') yaw = controls.yaw;
+    dying = { how, t: 0, x: controls.x, z: controls.z, yaw0: controls.yaw, pitch0: controls.pitch, turn: wrapAngle(yaw - controls.yaw) || (how === 'instep' ? Math.PI : 0), to: { x: at.x, z: -at.w }, thud: false };
+    controls.canMove = false;
+    controls.stop();
+    hud.setObjective('');
+    const sound = ctx.sound || {};
+    if (how === 'handed') sound.creak?.();
+    if (how === 'overhead') sound.whisper?.();
+    if (how === 'instep') sound.heart?.();
+    return true;
+  }
+  const DEATHS = {
+    // He walks on. You are lower than you were.
+    underfoot(d, k) {
+      const down = smooth(clamp(k * 3.2, 0, 1));
+      liftEye(-1.35 * down);
+      // Backwards, off your feet, so that he is in front of you when you land.
+      const away = Math.hypot(d.x - d.to.x, d.z - d.to.z) || 1;
+      const back = chain.keepIn(d.x + ((d.x - d.to.x) / away) * 0.9 * down, -(d.z + ((d.z - d.to.z) / away) * 0.9 * down), standable());
+      controls.setPose({ x: back.x, z: -back.w });
+      return { look: clamp(k * 5, 0, 1), pitch: 0.6 * down, dark: clamp((k - 0.34) * 6, 0, 1), thud: 0.28 };
+    },
+    // The door opens, and you go in.
+    handed(d, k) {
+      const pull = smooth(clamp((k - 0.2) / 0.4, 0, 1));
+      controls.setPose({ x: lerp(d.x, d.to.x, pull * 0.7), z: lerp(d.z, d.to.z, pull * 0.7) });
+      return { look: clamp(k * 6, 0, 1), pitch: -0.05, dark: clamp((k - 0.42) * 6, 0, 1), thud: 0.58 };
+    },
+    fell(d, k) {
+      const down = clamp(k * 3, 0, 1);
+      controls.setPose({ x: lerp(d.x, d.to.x, down), z: lerp(d.z, d.to.z, down) });
+      liftEye(-1.5 * down * down);
+      return { look: 1, pitch: 0.9 * down, dark: clamp((k - 0.22) * 8, 0, 1), thud: 0.95 };
+    },
+    // You look round.
+    instep(d, k) {
+      return { look: smooth(clamp(k * 3, 0, 1)), pitch: -0.1, dark: k > 0.5 ? 1 : 0, thud: 0.52 };
+    },
+    // You look up.
+    overhead(d, k) {
+      return { look: 0, pitch: 0.95 * smooth(clamp(k * 5, 0, 1)) - 0.8 * clamp((k - 0.2) * 5, 0, 1), dark: k > 0.46 ? 1 : 0, thud: 0.47 };
+    },
+  };
+  function updateDeath(dt) {
+    const d = dying;
+    d.t += dt;
+    const k = clamp(d.t / DYING, 0, 1);
+    if (anomalyFx.caught === d.how) anomalyFx.take(k);
+    anomalyFx.update(dt, null);
+    if (d.how === 'underfoot' && walker.active) {
+      // On over, a step at a time.
+      const pace = walker.running ? 2 : 0.7;
+      walker.u += walker.go * pace * dt;
+      placeWalker();
+      walker.phase += pace * dt * 3.4;
+      walker.body.setWalk(walker.phase, 1);
+      walker.body.group.position.set(walker.x, 0, -walker.w);
+    }
+    const o = DEATHS[d.how](d, k);
+    controls.setPose({ yaw: d.yaw0 + d.turn * o.look, pitch: d.pitch0 + (o.pitch - d.pitch0) * Math.min(1, k * 6) });
+    if (k >= o.thud && !d.thud) {
+      d.thud = true;
+      if (ctx.sound && ctx.sound.thud) ctx.sound.thud();
+    }
+    hud.setFade('#000', o.dark);
+    if (k >= 1) finish(d.how);
   }
 
   // --- Loops --------------------------------------------------------------------------------------
@@ -580,7 +704,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     backdrop = !!asBackdrop;
     const allowed = new Set(cfg.pool || []);
     pool = cfg.pool ? usablePool.filter((a) => allowed.has(a.id)) : usablePool;
-    logic = createLoopLogic({ pool, rng, target: cfg.target || 8, anomalyChance: cfg.anomalyChance ?? 0.6, allow });
+    logic = createLoopLogic({ pool, rng, target: cfg.target || 8, anomalyChance: cfg.anomalyChance ?? 0.6, allow, weigh: (id, exit) => weightOf(id, exit, cfg.mix) });
     hesitation = createHesitation(cfg.hesitation);
     pacer = createPacer(cfg.pace);
     lapSeen = 0;
@@ -603,6 +727,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     leaving = -1;
     leaveFrom = 0;
     taken = -1;
+    dying = null;
+    dip = 0;
     glow = 0;
     // The eye back where it was before any stairs (start may come again mid-walk).
     liftEye(0);
@@ -716,6 +842,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       return;
     }
 
+    if (dying) return void updateDeath(dt);
+
     if (leaving >= 0) {
       // Into the daylight at the top of the stairs.
       leaving += dt;
@@ -736,7 +864,20 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const ev = space.step(controls.x, playerW());
     if (ev) commit(ev);
     anomalyFx.update(dt, local());
+    if (!backdrop) {
+      // Somebody else's steps. With the sound off they can still be felt: the light dips.
+      for (const near of anomalyFx.steps()) {
+        if (ctx.sound && ctx.sound.footstep) ctx.sound.footstep({ soft: near < 0.6 });
+        dip = Math.max(dip, near > 0.45 ? (near - 0.45) * 0.5 : 0);
+      }
+      if (dip > 0) {
+        dip = Math.max(0, dip - dt * 0.7);
+        hud.setDim(dip);
+      }
+      if (anomalyFx.caught) return void die(anomalyFx.caught, anomalyFx.grip);
+    }
     updateWalker(dt);
+    if (dying) return;
     updateBand(dt);
 
     const p = local();
@@ -799,6 +940,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     leaving = -1;
     taken = -1;
     given = -1;
+    dying = null;
     logic = null;
     dropWalker();
     liftEye(0); // the eye back where it was
@@ -929,6 +1071,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     },
     get exitOpen() {
       return exitOpen;
+    },
+    // What has the player, if something has (an ending's id).
+    get dying() {
+      return dying && dying.how;
     },
     // The anomaly waiting to happen when the player comes near, if this loop has one.
     get armed() {

@@ -104,12 +104,12 @@ export const CALLS = {
         say: ['Comments on the new surface colour.', 'You are caller number one.', 'Please give your comment after the tone. (Tone.)'], // NEW
         clue: 'colour.call',
         options: [
-          { say: 'The tiles look redder.', to: 'redder' }, // NEW
-          { say: 'They look the same to me.', to: 'same' }, // NEW
+          { say: 'I have a comment.', to: 'redder' }, // NEW
+          { say: 'It looks fine to me.', to: 'same' }, // NEW
           { say: 'What new surface colour?', to: 'what' }, // NEW
         ],
       },
-      redder: { say: ['Thank you.', 'Your comment, "the tiles look redder", has been logged.', 'It has been logged with great politeness. Somebody may wish to thank you in person.'], flags: [['said0417', 'redder']] }, // NEW
+      redder: { say: ['Thank you.', 'Your comment has been logged.', 'It has been logged with great politeness. Somebody may wish to thank you in person.'], flags: [['said0417', 'redder']] }, // NEW
       same: { say: ['Thank you. That is what everybody says.', 'Nobody has said it to us before. But it is what everybody says.'] }, // NEW
       what: { say: ['Exactly.', 'Thank you for your comment.'] }, // NEW
     },
@@ -159,7 +159,10 @@ export const CALLS = {
     },
   },
 
+  // Your own number, when you live alone.
+  nobody: { who: 'YOUR NUMBER', say: ['(It is picked up on the second ring.)', '(Somebody breathes in, as if to say your name.)', '(They put it down very gently.)'] }, // NEW
   school: {
+    grown: { say: ['Eastgate Elementary, the office. Every child counts.', 'There is no child at your address.', '(You did not give an address.)'] }, // NEW
     who: 'EASTGATE ELEMENTARY', // NEW
     closed: { say: ['You have reached Eastgate Elementary.', 'The office is closed. If you are calling about an absence, you are absent.'] }, // NEW
     nodes: {
@@ -215,6 +218,25 @@ export const CALLS = {
       behind: { say: ['A list, on a board. And the stairs down. I do not go down.', 'I have said too much again. That is twice this year. I think the other time was also you.'] }, // NEW
       wrong: { say: ['Nobody dials this by mistake.', 'That is all right. Goodnight.'] }, // NEW
       bye: { say: ['Goodnight. Lock your door.', 'Not because of us.'] }, // NEW
+    },
+  },
+
+  // Sold out of the case in the passage (src/data/leads.js). Bible: the names of the lost are on no
+  // memorial; ask, and it is RECORDS UNAVAILABLE.
+  missing: {
+    who: 'MISSING PERSONS', // NEW
+    nodes: {
+      start: {
+        say: ['Thank you for calling Missing Persons.', 'There are no missing persons.', 'If you are calling about a missing person, there has been a mistake, and it is yours.'], // NEW
+        options: [
+          { say: 'I would like to report one.', to: 'report' }, // NEW
+          { say: 'How many calls do you get?', to: 'calls' }, // NEW
+          { say: 'What if I am the missing person?', to: 'me' }, // NEW
+        ],
+      },
+      report: { say: ['Certainly. Please spell the name.', '(Typing. It goes on for longer than the name.)', 'There is nobody by that name. There never was. Are you sure you are well?'] }, // NEW
+      calls: { say: ['None.', '(Behind the voice, a great many telephones are ringing.)'] }, // NEW
+      me: { say: ['Then please stay on the line.', '(Music. It is the music from the walk.)'] }, // NEW
     },
   },
 

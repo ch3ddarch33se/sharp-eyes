@@ -163,14 +163,14 @@ test('no building footprint covers a spot, an anchor, or the walk to them', () =
   for (let x = -42; x >= -77.5; x -= 0.25) assert.ok(!inBlock(x, -27), `the arch line at x ${x}`);
 });
 
-test('the evening job: clock in between half past two and five on a weekday', () => {
-  assert.equal(workState(14 * 60, 1), 'early');
-  assert.equal(workState(15 * 60, 1), 'open');
-  assert.equal(workState(16 * 60, 1), 'late');
+test('the job: clock in between eight and one on a weekday', () => {
+  assert.equal(workState(7 * 60, 1), 'early');
+  assert.equal(workState(9 * 60, 1), 'open');
+  assert.equal(workState(11 * 60, 1), 'late');
   assert.equal(workState(18 * 60, 1), 'closed');
   assert.equal(workState(15 * 60, 7), 'weekend', 'Sunday');
   const kit = createCityKit();
-  let now = 15 * 60;
+  let now = 9 * 60;
   const duties = [];
   const said = [];
   const read = [];
@@ -179,7 +179,7 @@ test('the evening job: clock in between half past two and five on a weekday', ()
   assert.equal(door.label(), 'Clock in');
   door.use();
   assert.deepEqual(duties, ['work']);
-  now = 16 * 60;
+  now = 11 * 60;
   assert.equal(door.label(), 'Clock in late');
   now = 18 * 60;
   door.use();

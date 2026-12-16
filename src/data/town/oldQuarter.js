@@ -251,7 +251,7 @@ export const WASHING = [
 // The people of the lanes. They look you in the face. Overheard lines.
 export const ARGUE = [
   ['It was green.', 'It was blue. A green sort of blue.'], // NEW
-  ['Your door was never that red.', 'My door was redder. Before they came.'], // NEW
+  ['Your door was never that tall.', 'You were never that short.'], // NEW
   ['Primrose.', 'Butter.', 'It is the same colour.', 'It is not the same colour. That is the whole point.'], // NEW
   ['They\'ll do the end house next.', 'They said that last week.', 'And they did the end house.'], // NEW
   ['Teal.', 'Nobody says teal.', 'I say teal.'], // NEW

@@ -25,6 +25,8 @@ export const MAP_TEXT = {
 // (left out: nothing at all, not even the block colour). No text: nothing printed there.
 export const LOT_PRINT = {
   market: { text: 'MARKET' }, // NEW
+  southBank: { text: 'LIABLE TO FLOODING', look: 'unused' }, // NEW
+  cut: { text: '', look: 'blank' },
   oldQuarter: { text: 'RENEWAL IN PROGRESS', look: 'renewal' }, // NEW
   allotments: { text: 'UNUSED LAND', look: 'unused' }, // NEW
   canal: { text: 'CANAL', look: 'water' }, // NEW
@@ -60,6 +62,8 @@ export const MIDDLE_PRINT = [
 // `strike`: the printed words are crossed out first.
 export const LOT_PENCIL = {
   market: { name: '', draw: ['star'] },
+  southBank: { name: 'the low bank', draw: ['house', 'star', 'house'], strike: true }, // NEW
+  cut: { name: 'way through', draw: [] }, // NEW
   oldQuarter: { name: 'Old Quarter', draw: ['door', 'tree', 'door'], strike: true }, // NEW
   allotments: { name: 'allotments', draw: ['tree', 'tree'], strike: true }, // NEW
   canal: { name: 'the barge', draw: ['wave'] }, // NEW
@@ -116,6 +120,7 @@ export const WAY_PLACES = {
   oldQuarter: { name: 'the Old Quarter', x: -70, z: 26 }, // NEW
   allotments: { name: 'the allotments', x: 64, z: 26 }, // NEW
   canal: { name: 'the canal', x: 0, z: 66 }, // NEW
+  bank: { name: 'the footbridge', x: -30, z: 66 }, // NEW
   terminus: { name: 'the coach terminus', x: 80, z: -12 }, // NEW
   gate: { name: 'the East Gate', x: 100, z: -23 }, // NEW
   stationYard: { name: 'the station yard', x: -70, z: 12 }, // NEW
@@ -125,6 +130,17 @@ export const WAY_PLACES = {
   works: { name: 'the works yard', x: -70, z: -165 }, // NEW
   department: { name: 'the Department of Works', x: 0, z: -165 }, // NEW
 };
+
+// The one of them nearest to a point, if it is near at all. -> id or ''
+export function nearPlace(x, z, within = 30) {
+  let best = '';
+  let d = within;
+  for (const [id, p] of Object.entries(WAY_PLACES)) {
+    const n = Math.hypot(p.x - x, p.z - z);
+    if (n < d) [best, d] = [id, n];
+  }
+  return best;
+}
 
 export const WAY_TEXT = {
   up: 'up', // NEW: going north

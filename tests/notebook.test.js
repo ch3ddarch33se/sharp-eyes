@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNotebook, trackClues, PAGE_IDS } from '../src/game/notebook.js';
+import { LEAD_PAGE } from '../src/data/leads.js';
 import { CLUES, QUESTIONS, NOTEBOOK } from '../src/data/clues.js';
 import { register } from 'node:module';
 
@@ -99,14 +100,15 @@ test('a question appears only with its first clue, its notes in the order found'
   // In the questions' own order, not the order found.
   assert.deepEqual(q.map((e) => e.ask), [QUESTIONS[0].ask, QUESTIONS[2].ask]);
   assert.deepEqual(q[0].notes.map((n) => n.text), [CLUES['okafor.phone'].text, CLUES['okafor.house'].text]);
-  assert.equal(q[0].tail, NOTEBOOK.more);
   assert.equal(pages[0].newest, 'clue:okafor.house');
 });
 
-test('a question with everything found says so', () => {
-  const pages = buildNotebook({ clues: new Set(okaforIds) });
-  assert.equal(pages[0].entries[0].tail, NOTEBOOK.done);
-  assert.ok(pages[0].entries[0].done);
+test('nothing says whether there is more to find, and no heading asks a question', () => {
+  for (const clues of [new Set(okaforIds), okaforIds.slice(0, 1)]) {
+    const e = buildNotebook({ clues })[0].entries[0];
+    assert.ok(!('tail' in e) && !('done' in e));
+  }
+  for (const q of QUESTIONS) assert.ok(!q.ask.includes('?'), q.ask);
 });
 
 test('the plan is written under the last question', () => {
@@ -157,11 +159,11 @@ function openBook(data, page) {
   return { root, nb, closed: () => closed };
 }
 
-test('the notebook window: tabs, keys 1-5 and arrows turn pages, and it closes once', () => {
+test('the notebook window: tabs, keys 1-6 and arrows turn pages, and it closes once', () => {
   const data = buildNotebook({ clues: ['okafor.house'], numbers: [{ digits: '0000', name: 'The operator' }] });
   const { root, nb, closed } = openBook(data);
   assert.ok(nb.isOpen);
-  assert.equal(root.all('nb-tab').length, 5);
+  assert.equal(root.all('nb-tab').length, 6);
   assert.ok(root.textContent.includes(CLUES['okafor.house'].text));
   assert.ok(key('Digit3').swallowed);
   assert.equal(nb.page, 'numbers');
@@ -172,6 +174,9 @@ test('the notebook window: tabs, keys 1-5 and arrows turn pages, and it closes o
   key('ArrowLeft');
   key('ArrowLeft');
   key('ArrowLeft');
+  assert.equal(nb.page, 'leads');
+  assert.ok(root.textContent.includes(LEAD_PAGE.empty));
+  key('Digit5');
   assert.equal(nb.page, 'bag');
   root.all('nb-tab')[1].fire('click');
   assert.equal(nb.page, 'noticed');

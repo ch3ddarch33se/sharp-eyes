@@ -1,4 +1,4 @@
-// What a day asks of you: school, the Daily Walk and work, with the clock, the money and what
+// What a day asks of you: school (a child) or work (an adult) and the Daily Walk, with the clock, the money and what
 // happens when you are not where you should be. Opening hours are in src/game/week.js and the
 // rules in src/game/life.js; only the words are here. Every line is NEW unless it says
 // otherwise: these are the ones to review.
@@ -25,6 +25,7 @@ export const DUTY = {
     ],
     late: 'They read your name out twice.', // NEW
     no: {
+      notYours: 'Somebody looks at you through the glass until you step back. This door is for children.', // NEW
       weekend: 'Locked. The lights are on in every classroom.', // NEW
       done: 'School is done for today. The door says thank you.', // NEW
       early: 'Doors open at 07:30. Somebody is already standing inside.', // NEW
@@ -43,9 +44,10 @@ export const DUTY = {
     late: 'Late. They paid you for what was left.', // NEW
     paid: '+{pay} CREDITS', // NEW
     no: {
+      notYours: 'The card reader is higher than you can reach.', // NEW
       weekend: 'No shift at the weekend. The machine is running anyway.', // NEW
       done: 'You have done your shift. The piles are higher again.', // NEW
-      early: 'Evening shift: doors at 14:30.', // NEW
+      early: 'Day shift: doors at 08:00.', // NEW
       closed: 'The shift began without you.', // NEW
       fired: 'Your card does not open this door any more.', // NEW
     },
@@ -94,11 +96,3 @@ export const BLACKOUT = 'You sat down for a moment.'; // NEW
 // The second missed shift.
 export const FIRED = 'YOUR SHIFT HAS BEEN GIVEN TO SOMEBODY ELSE.'; // NEW
 
-// Under the line on the morning's bill.
-export const BILL_COST = {
-  taken: '{cost} CREDITS TAKEN. {left} LEFT.', // NEW
-  short: 'i paid the rest. please go to work', // NEW (Mom's hand, when there was not enough)
-};
-
-// The first words outside, once. Not in-world.
-export const FIRST_STEPS = 'School and the Daily Walk are both due at 09:00. Or go and see what happens if you don’t.'; // NEW

@@ -1,9 +1,10 @@
-// The notebook: what the player has seen, under the questions it raises. The questions are the only
-// thing the game ever says about what it means; the answers are for the player to work out.
+// The notebook: what the player has seen, under the questions it raises. The headings
+// only say what a note is about. The game never asks the question, never says whether there is more to
+// find, and never says what any of it means: that is for the player.
 //
 // Three depths. Anybody who looks round the middle of the city for a few minutes has the first
 // questions. The next ones take going further out, talking to people, calling numbers. The last
-// one ("What can one person do?") only opens when somebody has seen how a trial is decided.
+// one (the pencil notes) only opens when somebody has seen how a trial is decided.
 //
 //   QUESTIONS   in the order they are shown. A question appears with its first clue.
 //   CLUES       id -> { q, text, hint }   `text` is the player's own note: only what was seen or heard,
@@ -15,12 +16,12 @@
 // everything else is NEW, written from a fact in those documents, for the author to review.
 
 export const QUESTIONS = [
-  { id: 'okafor', ask: 'Where is Mr. Okafor?' }, // Draft 3's question, unasked
-  { id: 'colour', ask: 'What is 0417?' }, // Draft 3 (TRIAL 0417)
-  { id: 'bronze', ask: 'Who is the bronze man?' }, // NEW
-  { id: 'same', ask: 'Why is everything the same?' }, // NEW (bible: "Uniformity")
-  { id: 'leave', ask: 'Can anybody leave?' }, // NEW (bible: the wall)
-  { id: 'one', ask: 'What can one person do?' }, // NEW
+  { id: 'okafor', ask: 'Mr. Okafor' }, // Draft 3 (the name)
+  { id: 'colour', ask: '0417' }, // Draft 3 (TRIAL 0417)
+  { id: 'bronze', ask: 'The bronze man' }, // NEW
+  { id: 'same', ask: 'Old signs' }, // NEW
+  { id: 'leave', ask: 'The edge of town' }, // NEW
+  { id: 'one', ask: 'Written in pencil' }, // NEW
 ];
 
 export const CLUES = {
@@ -36,7 +37,7 @@ export const CLUES = {
   // --- What is 0417? ---
   'colour.exit': { q: 'colour', depth: 1, at: 'the screen at the end of the walk', text: 'The screen after my walk: TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.' }, // Draft 3
   'colour.tin': { q: 'colour', depth: 1, at: "the painters' cart", text: "The painters' tins are numbered. This week's says 0417/52." }, // NEW (brief: "Tile batch 58 of 60")
-  'colour.shelf': { q: 'colour', depth: 2, at: 'the paint store in the works yard', text: 'Sixty tins on one long shelf. The first is white. The last is red. No two next to each other look different.' }, // Draft 3's notebook, as a shelf of paint: NEW
+  'colour.shelf': { q: 'colour', depth: 2, at: 'the paint store in the works yard', text: 'Sixty tins on one long shelf in the works yard, ticked off in pencil as far as 52.' }, // NEW (Draft 3's notebook, as a shelf of paint)
   'colour.call': { q: 'colour', depth: 2, at: 'dial 0417', text: 'I called 0417, the number on the tins. I am the first person who ever has.' }, // NEW
   'colour.files': { q: 'colour', depth: 3, at: 'the drawers in the Department of Works', text: 'A drawer of old trials. Fountains. Curtains. Deadbolts. Every card ends the same way: ERROR RATE UNCHANGED. APPROVED.' }, // bible and brief, as cards: NEW
   'colour.memo': { q: 'colour', depth: 3, at: 'the same office, under the blotter', text: 'OBJECTIVE: CONFIRM NON-REPORTING UNDER STANDARD INCENTIVES.' }, // bible, brief
@@ -45,7 +46,7 @@ export const CLUES = {
   'bronze.plaque': { q: 'bronze', depth: 1, thing: 'plaque', at: 'the statue', text: 'FORTY DAYS LOST. ONE RULE FOUND. There is no name on it.' }, // Draft 3, then NEW
   'bronze.notice': { q: 'bronze', depth: 2, thing: 'missing', at: 'the old station', text: 'A man in a grey coat and a red scarf went to work and did not come home. Half a telephone number is left on the notice: 40, and then a tear.' }, // brief, then NEW
   'bronze.half': { q: 'bronze', depth: 2, at: 'the same notice in the Old Quarter, torn the other way', text: 'The same notice, in the Old Quarter, torn the other way. The second half of the number: 60.' }, // NEW
-  'bronze.wife': { q: 'bronze', depth: 2, at: 'dial 4060, or knock at the green door in the Old Quarter', text: 'She said a madman in the hospital described her husband\'s scarf, down to the dropped stitch. That is how they knew he was not mad.' }, // bible ("How the hallway was proven"), then NEW
+  'bronze.wife': { q: 'bronze', depth: 2, at: 'dial 4060, or knock at the green door in the Old Quarter', text: 'She said a madman in the hospital described her husband\'s scarf, down to the dropped stitch. Then she asked if I was warm enough.' }, // bible ("How the hallway was proven"), then NEW
   'bronze.record': { q: 'bronze', depth: 2, at: 'the records room in the old hospital', text: 'MARR, E. DIAGNOSIS: PERSISTENT DELUSIONS. Somebody has tried to tear it in half.' }, // bible
   'bronze.interview': { q: 'bronze', depth: 3, at: 'the second page, behind the bed in ward four', text: '“The patient has told us the rule. He has also told us why it works. We have written down the rule.”' }, // NEW
   'bronze.number': { q: 'bronze', depth: 3, at: 'on the back of that page', text: 'On the back, in pencil: if anybody ever wants to ask him, the children know the number.' }, // NEW
@@ -72,19 +73,15 @@ export const CLUES = {
   'one.plan': { q: 'one', depth: 3, at: 'when the first person agrees', text: 'Somebody I trust has promised to turn back tomorrow, on a clean loop, the same as me.' }, // NEW
 };
 
-// The line under a question that still has something to find. Never what, and never where.
 export const NOTEBOOK = {
   title: 'NOTEBOOK', // NEW
-  questions: 'Questions', // NEW
+  questions: 'Notes', // NEW
   noticed: 'Noticed', // NEW
   numbers: 'Numbers', // NEW: telephone numbers the player has come across
   people: 'People', // NEW: who knows the player, and what for
   bag: 'In my bag', // NEW
-  more: 'There is more to this one.', // NEW
-  done: 'That is everything I can find. What it means is up to me.', // NEW
-  empty: 'Nothing yet. Look closely at things. Talk to people.', // NEW
-  found: 'New in your notebook', // NEW
-  newQuestion: 'A new question', // NEW
+  empty: 'Nothing yet.', // NEW
+  found: 'You write it down.', // NEW
   plan: 'They said they would turn back with me: {count} of {need}.', // NEW
   planTomorrow: 'Tomorrow, on the walk: a clean loop. Turn back.', // NEW
 };

@@ -45,6 +45,7 @@ export const BAND_LINES = {
   hesitation: SCREEN_TEXT.hesitation, // HESITATION NOTED
   hesitations: `${SCREEN_TEXT.hesitation} — {count} OF {most}`, // the same, and how many are allowed (NEW)
   late: 'LATE', // NEW
+  inTheWay: 'LET HIM PASS', // NEW
   title: 'CIVIC BAND', // NEW: the name printed on the wristband
   ding: 'DING', // the sound the band makes on a right answer, written out (the brief's "ding")
 };
@@ -65,75 +66,121 @@ export const FAMILY_NOTES = [
 ];
 export const NOTE_RULES = { highPercent: 12, lowPercent: 3 };
 
-// What each day's hallway can draw (ids from src/data/anomalies.js).
-// Big, plain differences: nothing a player could miss by a few pixels.
-const BIG_PLAIN = [
+// What the hallway can draw (ids from src/data/anomalies.js), by how hard you have to look.
+// Seen from the far end, at once.
+const PLAIN = [
   'bloodPool',
-  'penny',
   'threeSigns',
   'openDoor',
   'blueDoor',
-  'tinyDoor',
   'chair',
   'balloon',
-  'teddy',
   'suitcase',
   'plant',
-  'clock',
-  'footprints',
   'lookUp',
   'giantPoster',
   'hangingCamera',
-  'ceilingHole',
   'darkStretch',
   'child',
-  'frameTilt4',
-  'doorAjar',
-  'fingers',
-  'posterMissing',
-  'posterEyes',
   'moreLights',
   'redLights',
   'floorPattern',
   'wallPattern',
   'bloodDrip',
   'eyes',
-  'cameras',
-  'handprints',
   'floorHole',
   'facingWall',
   'sidewaysDoor',
   'caution',
-  'manyPosters',
+  'manTall',
+  'manYellow',
+  'manRuns',
+  'manStops',
+  'manBackwards',
 ];
-// The man in the grey coat, not as he was in loop zero (src/scenes/walk.js shows these).
-const WALKER_ONES = ['manTall', 'manYellow', 'manStares', 'manRuns', 'manStops', 'manBackwards'];
-// The small, subtle ones: from day 3 on.
-const SMALL_OLD = ['hairFar', 'handle4', 'handle6', 'cameraDroop4', 'lightOut4', 'frameTilt5'];
+// Seen on the way past, by somebody who is looking.
+const CLOSE = [
+  'penny',
+  'tinyDoor',
+  'teddy',
+  'clock',
+  'footprints',
+  'ceilingHole',
+  'frameTilt4',
+  'frameTilt5',
+  'doorAjar',
+  'fingers',
+  'posterMissing',
+  'posterEyes',
+  'cameras',
+  'handprints',
+  'manyPosters',
+  'manStares',
+  'manBag',
+  'crawler',
+  'posterEmpty4',
+  'lightOut4',
+];
+// Found only by comparing it with EXIT 0. Still whole things, never a shade of a colour.
+const FINE = [
+  'hairFar',
+  'handle4',
+  'handle6',
+  'cameraDroop4',
+  'handleGone3',
+  'handleGone5',
+  'handleOther4',
+  'handleOther6',
+  'posterFlip3',
+  'posterFlip5',
+  'frameLow3',
+  'frameLow5',
+  'cameraWall3',
+  'cameraWall4',
+  'cameraGone4',
+  'manLeft',
+  'manShoes',
+  'manBand',
+  'stepsBehind',
+];
+export const LOOKS = { plain: PLAIN, close: CLOSE, fine: FINE };
+export const lookOf = (id) => Object.keys(LOOKS).find((k) => LOOKS[k].includes(id)) || 'plain';
 
-// The loops straight after loop zero, by day: one of the first list, then one of the
-// second. Day 1 opens with the most striking ones; later days take turns from FIRSTS.
-// Only things anomalyFx.js shows: no walker ones, which walk.js handles on its own.
+// How likely each kind is, by the number on the EXIT sign: it gets harder on the way to 8.
+const MIX = [
+  { upTo: 2, plain: 0.25, close: 0.55, fine: 0.2 },
+  { upTo: 5, plain: 0.12, close: 0.4, fine: 0.48 },
+  { upTo: Infinity, plain: 0.06, close: 0.24, fine: 0.7 },
+];
+// The share of one anomaly: its kind's, divided among the kind.
+export function weightOf(id, exit, mix = MIX) {
+  const row = mix.find((m) => exit <= m.upTo) || mix[mix.length - 1];
+  const look = lookOf(id);
+  return row[look] / LOOKS[look].length;
+}
+
+// The laps straight after EXIT 0, by day: one of the first list, then one of the second.
+// Nothing here that can kill, and no walker ones, which walk.js handles on its own.
 const DAY1_FIRST = [
-  ['bloodDrip', 'eyes', 'openDoor', 'facingWall', 'bloodPool', 'lookUp'],
-  ['floorHole', 'posterEyes', 'fingers', 'manyPosters', 'threeSigns', 'child'],
+  ['posterMissing', 'handprints', 'footprints', 'doorAjar', 'ceilingHole'],
+  ['frameTilt4', 'posterEyes', 'teddy', 'clock', 'posterEmpty4'],
 ];
 const FIRSTS = [
   [
-    ['fingers', 'cameras', 'redLights', 'handprints'],
-    ['moreLights', 'sidewaysDoor', 'chair', 'teddy'],
+    ['cameras', 'tinyDoor', 'frameTilt5', 'penny'],
+    ['posterFlip3', 'handleGone3', 'lightOut4', 'cameraWall3'],
   ],
   [
-    ['floorHole', 'posterEyes', 'wallPattern', 'threeSigns'],
-    ['caution', 'doorAjar', 'balloon', 'clock'],
+    ['posterEyes', 'teddy', 'manyPosters', 'clock'],
+    ['frameLow5', 'handleOther4', 'cameraGone4', 'handle4'],
   ],
   [
-    ['eyes', 'lookUp', 'floorPattern', 'bloodDrip'],
-    ['posterMissing', 'tinyDoor', 'footprints', 'hangingCamera'],
+    ['handprints', 'doorAjar', 'posterEmpty4', 'ceilingHole'],
+    ['handleGone5', 'posterFlip5', 'cameraDroop4', 'frameLow3'],
   ],
   [
-    ['facingWall', 'manyPosters', 'ceilingHole', 'openDoor'],
-    ['penny', 'darkStretch', 'giantPoster', 'suitcase'],
+    ['footprints', 'posterMissing', 'frameTilt4', 'penny'],
+    ['handleOther6', 'hairFar', 'cameraWall4', 'handle6'],
   ],
 ];
 
@@ -158,9 +205,9 @@ export const DAYS = [
       // The loops straight after loop zero, in order, before the draw becomes random. An
       // entry that is a list means one of those, picked at random.
       first: DAY1_FIRST,
-      // Which anomalies can be drawn. The subtle ones (hair, loose handles, drooping
-      // cameras) come later.
-      pool: [...BIG_PLAIN, ...WALKER_ONES],
+      // Which anomalies can be drawn, and how likely each is by the number on the sign.
+      pool: [...PLAIN, ...CLOSE, ...FINE],
+      mix: MIX,
       anomalyChance: 0.6,
       // Standing still, or getting nowhere, fills the meter in this many seconds; walking
       // empties it in this many. `most` notes in one walk and it is over.
@@ -169,7 +216,9 @@ export const DAYS = [
       pace: { span: 1.6, least: 1.2, lapSeconds: 28 },
       // The walker: passes on every loop, eyes down. He never stops by himself: only the
       // manStops anomaly stops him.
-      walker: { speed: 1.25, stareSeconds: 0.9 },
+      // He does not stop for anybody either: `patience` is how long he pushes before he walks
+      // over whoever is in front of him.
+      walker: { speed: 1.25, stareSeconds: 0.9, patience: 1 },
       // The hallway's offer. Only after this many wrong answers or hesitations, then a little
       // more likely with each one, and never more than `times` in one walk.
       falseExit: { afterResets: 3, afterHesitations: 5, base: 0.08, perReset: 0.03, perHesitation: 0.02, most: 0.2, times: 2 },
@@ -191,7 +240,6 @@ function laterDay(n) {
       ...one.walk,
       tile: tileForDay(n),
       first: FIRSTS[(n - 2) % FIRSTS.length],
-      pool: [...BIG_PLAIN, ...WALKER_ONES, ...(n >= 3 ? SMALL_OLD : [])],
       anomalyChance: Math.min(0.65, 0.6 + 0.01 * (n - 1)),
     },
   };
