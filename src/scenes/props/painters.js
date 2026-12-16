@@ -81,9 +81,9 @@ export function cityCrossings() {
     room: out, side: { x: x + out * 1.9, z: cartZ }, entry: { x: x + out * 13, z: cartZ }, exit: { x: x + out * 18, z: cartZ },
   });
   return [
-    side('southEast', 28.65, 19, -1, 23.6),
+    side('southEast', 37.35, 19, 1, 23.6),
     crossingOf('nMid', 'z', N0 - 0.4, N1 + 0.4, -H, H, { room: -1, lane: 1, side: { x: 4.2, z: N1 - 3.2 }, entry: { x: 10.5, z: N1 - 3.5 }, exit: { x: 28.7, z: N1 - 1.6 } }),
-    side('southWest', -28.65, 19, 1, 23.6),
+    side('southWest', -37.35, 19, -1, 23.6),
     side('northWest', -28.65, -109, 1, -113.7),
     crossingOf('sMid', 'z', S0 - 0.4, S1 + 0.4, -H, H, { room: -1, side: { x: 3.25, z: S1 - 2.0 }, entry: { x: 5.5, z: -43.5 }, exit: { x: 2.2, z: -60 } }),
     side('northEast', 28.65, -109, -1, -113.7),

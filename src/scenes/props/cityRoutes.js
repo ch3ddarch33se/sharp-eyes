@@ -94,11 +94,21 @@ export function cityRoutes() {
       ...[14, 20, 28.7, midAve, outerX, xEnd].map((x) => add(id('sRoadS', x), X(x), sRoadS)),
     );
 
+    // Down the inner pavement to the market, past the last houses and over the side street.
+    line(
+      id('sRoadS', 28.7),
+      ...[-14, 2, 14.6].map((z) => add(id('down', z), X(28.3), z)),
+      ...(s > 0 ? [add('e.down.23.6', 28.3, 23.6), add('market.ne', 21.5, 25.9)] : [add('w.side', -5, 14.6)]),
+      s > 0 ? add('market.n2', 4, 25.9) : add('market.n1', -3, 25.9),
+      s > 0 ? add('market.c2', 4, 33) : add('market.c1', -3, 33),
+      s > 0 ? add('market.me', 5, 40.5) : add('market.mm', -5, 40.5),
+    );
+
     // South road, north side: the square's corner, and on across the avenue's zebra to the open
     // ground beyond.
     line(
       `sq.${p}.top`,
-      add(id('sRoadN', 11), X(11.8), sRoadN),
+      add(id('sRoadN', 11), X(11.8), sRoadN - 0.5), // well clear of the lamppost at the square's corner
       add(id('sRoadN', 20), X(20), sRoadN),
       ...[22, innerX, midAve, outerX, xEnd].map((x) => add(id('sRoadN', x), X(x), sRoadN)),
     );
@@ -146,5 +156,8 @@ export function cityRoutes() {
       line(id('nRoadS', nEnd), add('w.portico', -49.5, -71.5), add('door.work', -54.2, -73));
     }
   }
+  line('market.n1', 'market.n2');
+  line('market.c1', 'market.c2');
+  line('market.mm', 'market.me');
   return createRoutes({ nodes, edges });
 }

@@ -39,6 +39,7 @@ test('cityRoutes: big enough, all joined up, sane path lengths', () => {
   while (todo.length) for (const n of r.neighbours(todo.pop())) if (!seen.has(n)) seen.add(n), todo.push(n);
   assert.equal(seen.size, ids.length, `cut off: ${ids.filter((i) => !seen.has(i)).join(', ')}`);
   // A path is never shorter than the straight line, and never absurdly longer, for every pair.
+  // (Home street is shut at its south end, so the side street behind it is a long way round.)
   for (const a of ids) {
     for (const b of ids) {
       if (a >= b) continue;
@@ -46,7 +47,7 @@ test('cityRoutes: big enough, all joined up, sane path lengths', () => {
       assert.ok(p.length >= 2, `${a} -> ${b}`);
       const len = r.length(p);
       const straight = Math.hypot(r.nodes[a].x - r.nodes[b].x, r.nodes[a].z - r.nodes[b].z);
-      assert.ok(len >= straight - 1e-6 && len <= straight * 4 + 30, `${a} -> ${b}: ${len.toFixed(1)} m for ${straight.toFixed(1)} m`);
+      assert.ok(len >= straight - 1e-6 && len <= straight * 4 + 60, `${a} -> ${b}: ${len.toFixed(1)} m for ${straight.toFixed(1)} m`);
     }
   }
   // Home to the entrance is the walk you would take: straight up the middle.
@@ -88,8 +89,10 @@ test('every footpath is ground the player may stand on', { skip: hasArt ? false 
   const kit = createCityKit();
   // The school, the station, the processing building and the wall are out on the east and west sides.
   const parts = [buildCentre(kit, {}).part, ...buildBlocks(kit, {}).parts, ...buildEast(kit, {}).parts, ...buildWest(kit, {}).parts];
-  const walkable = parts.flatMap((p) => p.walkable);
-  const colliders = parts.flatMap((p) => p.colliders);
+  const { createTown } = await import('../src/scenes/town/town.js');
+  parts.push(...createTown(kit, { io: {}, rng: () => 0.5 }).parts);
+  const walkable = parts.flatMap((p) => p.walkable || []);
+  const colliders = parts.flatMap((p) => p.colliders || []);
   assert.ok(walkable.length > 0, 'no walkable ground found');
   const mover = createMover({ walkable, colliders, radius: 0.3 });
   const r = cityRoutes();

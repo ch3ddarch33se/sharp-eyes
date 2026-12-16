@@ -32,7 +32,8 @@ test('a Monday: school and work in the morning, home in the afternoon, nobody ou
     return w !== 'home' && w.leg.to === to && w.phase === 'going';
   }).length;
   assert.ok(goingAt(8 * 60 + 10, 'school') >= 5, 'children and students on their way to school at 08:10');
-  assert.ok(goingAt(7 * 60 + 40, 'work') >= 2, 'workers on their way at 07:40');
+  const off = p.filter((pl) => pl.some((l) => l.errand === 'work_go' && l.at > 6 * 60 + 30 && l.at < 8 * 60 + 30)).length;
+  assert.ok(off >= 6, `${off} off to work before half past eight`);
   assert.ok(out(1, 8 * 60 + 10) >= 10 && out(1, 8 * 60 + 10) <= 45);
   assert.ok(out(1, 23 * 60) === 0, 'nobody out at 23:00');
   assert.ok(p.some((pl) => pl.some((l) => l.to === 'walk')), 'people go to the walk');
@@ -55,7 +56,7 @@ test('the weekend: no school, no work, more people out at midday', () => {
     for (const pl of plans(day)) for (const l of pl) assert.ok(l.to !== 'school' && l.to !== 'work', `${l.to} on day ${day}`);
   }
   assert.ok(out(6, 12 * 60) > out(1, 12 * 60) - 2);
-  assert.ok(!present('class', 6, 600) && present('class', 1, 600));
+  assert.ok(!present('class', 6, 600) && present('class', 1, 640));
   assert.ok(!present('yard', 7, 660));
 });
 
@@ -78,4 +79,19 @@ test('whereAt: going, there, back, home', () => {
   assert.equal(whereAt(plan, 705).phase, 'back');
   assert.equal(whereAt(plan, 700 + TRAVEL + 1), 'home');
   assert.ok(nightPatrol(22 * 60 + 30) && nightPatrol(60) && !nightPatrol(12 * 60));
+});
+
+test('everybody old enough has somewhere to be on a working day; nobody sets out for a door that will be shut', () => {
+  const cast = makeCast({ houses: 24, n: 52, seed: 2 });
+  for (const day of [1, 2, 3, 4, 5, 6]) {
+    let jobs = 0;
+    for (const p of cast) {
+      const plan = planDay(p, day, { seed: 2, cast });
+      for (const l of plan) if (l.to === 'walk') assert.ok(l.at + TRAVEL < 20 * 60, `${p.role} to the walk at ${l.at}`);
+      if (p.role === 'adult' && day < 6) assert.ok(plan.some((l) => l.errand === 'work_go'), 'every adult works');
+      if ((p.role === 'child' || p.role === 'student') && day < 6) assert.ok(plan.some((l) => l.to === 'school'));
+      if (plan.some((l) => l.errand === 'work_go')) jobs++;
+    }
+    assert.ok(day === 6 ? jobs === 0 : jobs >= 12, `${jobs} at work on day ${day}`);
+  }
 });

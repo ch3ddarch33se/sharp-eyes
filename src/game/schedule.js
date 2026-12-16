@@ -17,11 +17,13 @@ import { HOURS, isWorkday, MINUTES_PER_SECOND } from './week.js';
 //   home  school  work  walk (the entrance doors)  shop (the adults' door: cartons)  square
 //   loop (round the square with a stroller)  wall (the site at the edge)  station  kiosk  park
 
-export const PLACES = Object.freeze(['home', 'school', 'work', 'walk', 'shop', 'square', 'loop', 'wall', 'station', 'kiosk', 'park', 'player']);
+export const PLACES = Object.freeze(['home', 'school', 'work', 'walk', 'shop', 'square', 'loop', 'wall', 'station', 'centre', 'kiosk', 'park', 'player']);
 // Places with a door: people go in and are out of sight until it is time to come out.
-export const INDOORS = Object.freeze(new Set(['home', 'school', 'work', 'walk', 'shop', 'station']));
+export const INDOORS = Object.freeze(new Set(['home', 'school', 'work', 'walk', 'station', 'centre']));
 // A rough walk from a house to anywhere, in game minutes (about 70 m at a walking pace).
 export const TRAVEL = Math.round(70 / 1.25 * MINUTES_PER_SECOND);
+const DOG_WALKERS = new Set(['adult', 'elder', 'parent']);
+const DOOR_SHUT = HOURS.walkCloses - 12; // nobody sets out for the walk who would not be there by then
 const LAST_OUT = 21 * 60 + 40; // nobody sets off after this: the curfew is at 22:00
 // The first households are the player's neighbours: they set out just as the player does.
 export const NEAR = 4;
@@ -66,7 +68,10 @@ export function makeCast({ seed = 1, houses = 40, count = 64 } = {}) {
       if (cast.length >= count) break;
       const id = cast.length;
       const speed = role === 'elder' ? 0.8 + mix(seed, id, 2) * 0.2 : role === 'child' ? 1.15 : 1.05 + mix(seed, id, 2) * 0.4;
-      cast.push({ id, role, home, house: h, speed });
+      const p = { id, role, home, house: h, speed };
+      // One household in three has a dog, and one person in it who takes the dog out.
+      if (DOG_WALKERS.has(role) && mix(seed, h, 55) < 0.42 && !cast.some((o) => o.house === h && o.dog)) p.dog = true;
+      cast.push(p);
     }
   }
   return cast;
@@ -86,6 +91,13 @@ function leg(to, errand, atMin, until, back, extra = {}) {
   return { at: Math.round(atMin), to, errand, until: Math.round(until), back, mate: -1, speed: 0, ...extra };
 }
 
+// Where somebody works: always the same place. Most in the long grey building, some at the
+// school, some at the Wellness Centre.
+export function jobOf(p, seed = 1) {
+  const r = mix(seed, p.id, 77);
+  return r < 0.55 ? 'work' : r < 0.78 ? 'school' : 'centre';
+}
+
 // The plan of one person's day, before anyone is put beside anyone.
 function ownDay(p, day, seed, watch) {
   const r = (n) => mix(seed, p.id, day, n);
@@ -103,6 +115,14 @@ function ownDay(p, day, seed, watch) {
     walk(at(12, 30), at(13));
     out.push(leg('player', 'watch', j(3, at(14, 30), at(15)), j(4, at(19), at(20)), 'evening'));
     return out;
+  }
+  if (p.dog) {
+    // Round the square and back: first thing, and again in the afternoon or after work.
+    const busy = work && p.role !== 'elder';
+    const a = busy ? j(20, at(6, 50), at(7, 5)) : j(20, at(8, 20), at(10, 30));
+    const b = busy ? j(21, at(18, 20), at(19, 40)) : j(21, at(14), at(17));
+    if (!busy || (!near && p.role !== 'parent')) out.push(leg('loop', 'dog_walk', a, a + j(22, busy ? 40 : 60, busy ? 55 : 100), 'dog_walk'));
+    out.push(leg('loop', 'dog_walk', b, b + j(23, 45, 80), 'dog_walk'));
   }
   switch (p.role) {
     case 'child':
@@ -127,18 +147,28 @@ function ownDay(p, day, seed, watch) {
       if (r(5) < 0.35) out.push(leg('square', 'evening', j(6, at(19), at(20)), j(7, at(20, 30), at(21, 30)), 'evening'));
       break;
     case 'parent':
+      if (work && mix(seed, p.id, 31) < 0.55) {
+        // To work once the children are at school, and out again when they are.
+        out.push(leg(jobOf(p, seed), 'work_go', j(1, at(8, 40), at(9, 5)), j(2, at(14), at(15, 30)), 'work_home'));
+        walk(at(16), at(17, 45));
+        if (r(4) < 0.6) out.push(leg('shop', 'shop_go', j(5, at(17, 50), at(18, 30)), j(6, at(18, 50), at(19, 20)), 'shop_home'));
+        break;
+      }
       if (r(1) < 0.4) out.push(leg('loop', 'stroller', j(2, at(8, 20), at(9, 30)), j(3, at(10, 30), at(11, 30)), 'stroller', { speed: 0.6 }));
       else walk(at(8, 20), at(10));
-      out.push(leg('shop', 'shop_go', j(4, at(11, 50), at(12, 50)), 0, 'shop_home'));
+      out.push(leg('shop', 'shop_go', j(4, at(11, 30), at(12, 30)), j(7, at(12, 40), at(13, 30)), 'shop_home'));
       if (!work) out.push(leg('square', 'chat', j(5, at(14), at(15)), j(6, at(16, 30), at(17, 30)), 'evening'));
       break;
     case 'adult':
       if (work) {
-        out.push(leg('work', 'work_go', near ? j(1, at(7), at(7, 20)) : j(1, at(6, 40), at(8)), j(2, at(17, 10), at(18, 30)), 'work_home'));
-        walk(at(18, 50), at(19, 50));
+        // Half of them do their walk first; the others straight after work, before the door shuts.
+        const early = r(9) < 0.5;
+        if (early) walk(at(6, 30), at(7, 10));
+        out.push(leg(jobOf(p, seed), 'work_go', near ? j(1, at(7), at(7, 20)) : j(1, at(6, 40), at(8)), j(2, at(16, 45), at(18)), 'work_home'));
+        if (!early) walk(at(17, 50), at(18, 50));
       } else {
         walk(at(9), at(11));
-        if (r(3) < 0.6) out.push(leg('shop', 'shop_go', j(4, at(11, 45), at(13)), 0, 'shop_home'));
+        if (r(3) < 0.6) out.push(leg('shop', 'shop_go', j(4, at(11, 45), at(13)), j(12, at(13, 10), at(14)), 'shop_home'));
         if (r(5) < 0.5) out.push(leg('square', 'chat', j(6, at(14, 30), at(16)), j(7, at(16, 30), at(18)), 'evening'));
       }
       if (r(8) < 0.25) out.push(leg('square', 'evening', j(10, at(19, 50), at(20, 40)), j(11, at(21), at(21, 40)), 'evening'));
@@ -146,7 +176,7 @@ function ownDay(p, day, seed, watch) {
     case 'elder':
       walk(near ? at(7, 2) : at(6, 45), near ? at(7, 25) : at(8, 30));
       out.push(leg(r(2) < 0.5 ? 'square' : 'kiosk', r(2) < 0.5 ? 'sit' : 'kiosk', j(3, at(9, 20), at(10, 30)), j(4, at(11, 20), at(12)), 'evening'));
-      if (r(5) < 0.6) out.push(leg('shop', 'shop_go', j(6, at(12, 30), at(13, 30)), 0, 'shop_home'));
+      if (r(5) < 0.6) out.push(leg('shop', 'shop_go', j(6, at(12, 30), at(13, 30)), j(9, at(13, 50), at(14, 30)), 'shop_home'));
       out.push(leg('square', 'evening', j(7, at(17, 30), at(18, 30)), j(8, at(18, 45), at(19, 30)), 'evening'));
       break;
     case 'worker':
@@ -172,6 +202,7 @@ function tidy(legs) {
       if (l.until) l.until += shift;
     }
     if (l.at + TRAVEL > LAST_OUT) continue;
+    if (l.to === 'walk' && l.at + TRAVEL > DOOR_SHUT) continue;
     if (l.until && l.until < l.at + TRAVEL) l.until = l.at + TRAVEL;
     if (l.until > LAST_OUT) l.until = LAST_OUT; // home by curfew
     kept.push(l);
@@ -263,12 +294,14 @@ export const nightPatrol = (minutes) => {
 // When the people who keep to one place are there. kind is cityLife's: 'class' (the second
 // graders and their teacher), 'yard', 'queue', 'painters', 'groups', 'sitters', 'neighbour', 'wall'.
 // The player wakes at seven and is out a few minutes later, so the city is up by then.
-export function present(kind, day = 1, minutes = 480) {
+// `who`: which of the groups; the first has nowhere to be.
+export function present(kind, day = 1, minutes = 480, who = 0) {
   const n = ((minutes % 1440) + 1440) % 1440;
   const work = isWorkday(day);
   switch (kind) {
     case 'class':
-      return work && n >= at(6, 45) && n < at(12);
+      // The chant before the bell, then to school; and back in the square from half past ten.
+      return work && ((n >= at(6, 45) && n < at(8, 35)) || (n >= at(10, 30) && n < at(12)));
     case 'yard':
       return work && n >= at(10) && n < HOURS.schoolDone;
     case 'queue':
@@ -276,6 +309,8 @@ export function present(kind, day = 1, minutes = 480) {
     case 'painters':
       return work && n >= at(7) && n < at(17);
     case 'groups':
+      // Most of them have work to go to, and come out again for lunch and after it.
+      if (work && who > 0) return (n >= at(6, 45) && n < at(8, 30)) || (n >= at(12) && n < at(13, 10)) || (n >= at(17, 15) && n < at(20));
       return n >= at(6, 45) && n < (work ? at(20) : at(21));
     case 'sitters':
       return n >= at(6, 50) && n < at(19, 30);

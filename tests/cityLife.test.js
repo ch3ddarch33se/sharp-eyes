@@ -17,7 +17,7 @@ function lamps() {
 
 // At ten on a Monday morning (unless told otherwise) the class is chanting and the yard is out.
 // `more`: a world to walk in (cars, a road, walls).
-function make(seed = 1, clock = { m: 600 }, more = {}) {
+function make(seed = 1, clock = { m: 640 }, more = {}) { // twenty to eleven: the class is in the square
   const sounds = [];
   const io = {
     sound: new Proxy({}, { get: (t, k) => () => sounds.push(k) }),
@@ -354,17 +354,47 @@ test('a Monday morning: out of front doors, into the school and work, never popp
   }
 });
 
-test('people who keep to one place come when their hour comes, never in front of the player', () => {
+test('people who keep to one place come and go on foot when the player is there to see it', () => {
   const clock = { m: 6 * 60 + 41 };
   const { life } = make(12, clock);
   life.start({ day: 1 });
   const p = { x: 0, z: -40, yaw: Math.PI, eyeY: 1.6, moving: false, speed: 0 };
-  clock.m = 6 * 60 + 46; // the class is due in the square
-  for (let f = 0; f < 3 / DT; f++) life.update(DT, p);
-  assert.ok(life.debug.kids.every((k) => k.hidden), 'not while the player is looking at their place');
-  p.yaw = 0;
-  for (let f = 0; f < 3 / DT; f++) life.update(DT, p);
-  assert.ok(life.debug.kids.every((k) => !k.hidden));
+  const { kids } = life.debug;
+  const was = new Map();
+  const go = (minutes) => {
+    for (let f = 0; f < (minutes * 2) / DT; f++) {
+      clock.m += DT * 0.5;
+      life.update(DT, p);
+      for (const k of kids) {
+        // Nobody appears out of the air, or is gone into it, where the player is standing.
+        if (was.has(k) && was.get(k) !== k.hidden) assert.ok(Math.hypot(k.x - p.x, k.z - p.z) > 30, `${k.key} ${k.hidden ? 'gone' : 'there'} at ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
+        was.set(k, k.hidden);
+      }
+    }
+  };
+  go(6);
+  assert.ok(kids.some((k) => !k.hidden && k.shift), 'on their way from the school');
+  go(60);
+  assert.ok(kids.every((k) => !k.hidden && !k.shift), 'all there');
+  assert.ok(kids.every((k) => Math.hypot(k.x - k.home0.x, k.z - k.home0.z) < 4));
+  clock.m = 8 * 60 + 34; // the bell is at nine
+  go(45);
+  assert.ok(kids.every((k) => k.hidden), 'all in school');
+});
+
+test('after eight nobody goes in at the door of the walk, and there is no queue at it', () => {
+  const clock = { m: 19 * 60 + 30 };
+  const { life } = make(5, clock);
+  life.start({ day: 1 });
+  const p = { x: 6, z: -77, yaw: 0.6, eyeY: 1.6, moving: false, speed: 0 };
+  let late = 0;
+  life.on('adultDoor', (open) => (late += open && clock.m >= 20 * 60 ? 1 : 0));
+  while (clock.m < 22 * 60 + 30) {
+    clock.m += DT * 0.5;
+    life.update(DT, p);
+  }
+  assert.equal(late, 0);
+  assert.ok(life.people.filter((a) => a.kind === 'queue').every((a) => a.hidden));
 });
 
 test('when the player steps out at five past seven on a Monday, the city is already up', () => {

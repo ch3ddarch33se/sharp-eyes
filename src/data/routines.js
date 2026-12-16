@@ -34,6 +34,7 @@ export const ERRANDS = {
   shop_go: { doing: 'You are going to fetch the household\'s meal cartons.', say: ['Cartons. They\'re all the same, but you still have to choose.', 'Shopping. If I\'m quick there\'s one without a dent.'] },
   shop_home: { doing: 'You are carrying the shopping home.', say: ['Taking this home before my arms come off.', 'Home with the cartons. Six. One each, and one for if somebody visits. Nobody visits.'] },
   stroller: { doing: 'You are pushing the stroller round the block until the baby sleeps.', say: ['Round the block until this one sleeps. Lap nine.', 'Shh. Keep walking with me if you want to talk.'] },
+  dog_walk: { doing: 'You are walking your dog round the square. The dog is beside you on a lead.', say: ['Twice round, then home. That\'s the dog\'s rule, not mine.', 'You can pet the dog. The dog\'s the friendly one.'] }, // NEW
   kiosk: { doing: 'You are going to the kiosk in the square to check your household\'s contribution.', say: ['To the kiosk. It knows what I owe before I do.', 'I want to see our number. Then I want to sit down.'] },
   visit: { doing: 'You are taking something to a neighbour who has not been seen for a few days.', say: ['Taking soup round to somebody. They haven\'t answered. I expect they\'re resting.', 'Visiting. Third time this week. Nobody\'s in.'] },
   deliver: { doing: 'You are delivering a box. You do not know what is in it.', say: ['Delivery. Don\'t ask me what. It\'s light.', 'It goes to the building by the park. They never open the door the whole way.'] },

@@ -891,9 +891,10 @@ function withdrawn(k) {
   sp.box('#b9b5ad', 80, 0.16, 0.25, 0, 0.0, Z + 4.1); // kerbs
   sp.box('#b9b5ad', 80, 0.16, 0.25, 0, 0.0, Z - 4.1);
   const STRIPES = 7;
-  const stripeX = (i) => -3.1 + i * 1.0;
-  for (let i = 1; i < STRIPES; i++) sp.box('#b0563f', 0.45, 0.02, 7.2, stripeX(i), 0.012, Z); // the trial's colour
-  sp.box('#b0563f', 0.45, 0.02, 7.2, stripeX(0), 0.011, Z); // the first one, under the white
+  const HALF = 3.3; // half as wide as the crossing
+  const stripeZ = (i) => Z + 3.1 - i * 1.0; // bars along the road, one behind the other for whoever crosses
+  for (let i = 1; i < STRIPES; i++) sp.box('#b0563f', HALF * 2, 0.02, 0.45, 0, 0.012, stripeZ(i)); // the trial's colour
+  sp.box('#b0563f', HALF * 2, 0.02, 0.45, 0, 0.011, stripeZ(0)); // the nearest one, under the white
   // The bronze man on his plinth, across the road, and the houses behind him.
   sp.box('#bdb8ae', 1.8, 1.4, 1.8, 3, 0.7, Z - 14);
   sp.box('#6e5032', 0.55, 1.1, 0.35, 3, 1.95, Z - 14);
@@ -905,17 +906,17 @@ function withdrawn(k) {
   sp.cyl('#9a9c9a', 0.15, 0.15, 0.3, -4.5, 0, Z + 4.45, { sides: 12 });
   sp.cyl('#f4f3ee', 0.16, 0.16, 0.035, -4.5, 0.3, Z + 4.45, { sides: 12 });
   square.add(sp.finish());
-  // The new white, growing up the first stripe behind the roller.
-  const white = movingBox('#f4f2ec', 0.47, 0.02, 1);
-  white.position.set(stripeX(0), 0.016, Z + 3.6);
-  white.scale.z = 0.001;
+  // The new white, growing along the nearest bar in front of the roller; the painter steps backwards.
+  const white = movingBox('#f4f2ec', 1, 0.02, 0.47);
+  white.position.set(-HALF, 0.016, stripeZ(0));
+  white.scale.x = 0.001;
   square.add(white);
   root.add(square);
 
   const roller = k.person({ ...pick2(PEOPLE.adult(3)), ...PAINTER2 });
   roller.setCarry('roller');
-  roller.group.position.set(stripeX(0), 0, Z + 4.4);
-  roller.group.rotation.y = 0; // facing up the stripe, away from you
+  roller.group.position.set(-HALF + 0.8, 0, stripeZ(0));
+  roller.group.rotation.y = Math.PI / 2; // facing back along the bar, at what is done
   const mate = k.person({ ...pick2(PEOPLE.adult(8)), ...PAINTER2 });
   mate.group.position.set(-5.0, 0, Z + 4.9);
   mate.group.rotation.y = -1.0; // half towards the stripe
@@ -1028,15 +1029,15 @@ function withdrawn(k) {
       // The square: one stripe rolled white, slowly, while people watch.
       if (!inHalls) {
         const k2 = clamp01((t - PAINT_FROM) / (PAINT_TO - PAINT_FROM));
-        const front = lerp(Z + 3.6, Z - 3.6, k2); // the roller's head
+        const front = lerp(-HALF, HALF, k2); // the roller's head
         roller.setWork(0.5 + 0.5 * Math.sin(t * 2.6));
         const reach = roller.workReach;
-        roller.group.position.set(stripeX(0) - 0.05, 0, front + reach);
-        roller.setWalk(t * 2.6, k2 > 0 && k2 < 1 ? 0.3 : 0);
+        roller.group.position.set(front + reach, 0, stripeZ(0));
+        roller.setWalk(t * -2.6, k2 > 0 && k2 < 1 ? 0.3 : 0);
         roller.setHeadPitch(0.35);
-        const lenW = Math.max(0.001, Z + 3.6 - front);
-        white.scale.z = lenW;
-        white.position.z = Z + 3.6 - lenW / 2;
+        const lenW = Math.max(0.001, front + HALF);
+        white.scale.x = lenW;
+        white.position.x = -HALF + lenW / 2;
         mate.setHeadYaw(span(t, 20.6, 21.2) * -0.5 * (1 - span(t, 22.5, 23.5)));
         // The child points at the white; one of them looks up; then you do.
         if (t > 21.8) child.setArmRaise('R', 1.35 * span(t, 21.8, 22.4) * (1 - span(t, 24.5, 25.2)), 0.15);

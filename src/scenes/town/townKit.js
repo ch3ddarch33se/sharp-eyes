@@ -577,7 +577,36 @@ export function createTownKit(kit) {
       const f = seen.get(k);
       p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * squash, p.getZ(i) * f);
     }
-    put(P, 'leaf', colour, g, new THREE.Matrix4().makeTranslation(x, y, z), (yy, i) => 0.74 + 0.3 * ((yy / r + 1) / 2) + ((i * 29) % 7) * 0.01);
+    leafy(g, r, squash, rnd);
+    put(P, 'leaf', colour, g, new THREE.Matrix4().makeTranslation(x, y, z), (yy, i) => 0.72 + 0.3 * ((yy / r + 1) / 2) + ((Math.floor(i / 3) * 29) % 7) * (i < p.count ? 0.01 : 0.035));
+  }
+  // Leaves standing out all over a round crown, so its edge is leaves and not a ball.
+  const LEAF = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  function leafy(g, r, squash, rnd) {
+    const n = Math.round(18 + Math.min(1.2, r) * 26);
+    const was = { position: g.attributes.position, normal: g.attributes.normal, uv: g.attributes.uv };
+    const from = was.position.count;
+    const out = {};
+    for (const k of Object.keys(was)) {
+      out[k] = new Float32Array((from + n * 3) * was[k].itemSize);
+      out[k].set(was[k].array);
+    }
+    const [o, u, v, t] = LEAF;
+    for (let i = 0; i < n; i++) {
+      const e = Math.asin(rnd() * 1.75 - 0.8 > 1 ? 1 : Math.max(-0.9, rnd() * 1.8 - 0.85));
+      const a = rnd() * Math.PI * 2;
+      o.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+      u.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(o).normalize();
+      v.crossVectors(o, u).addScaledVector(o, 0.5 + rnd() * 0.5).normalize();
+      const size = r * (0.2 + rnd() * 0.14);
+      [[-0.5, 0], [0.5, 0], [0, 1.25]].forEach(([p, q], c) => {
+        t.copy(o).multiplyScalar(r * 0.95).addScaledVector(u, p * size).addScaledVector(v, q * size);
+        const j = (from + i * 3 + c) * 3;
+        out.position.set([t.x, t.y * squash, t.z], j);
+        out.normal.set([o.x, o.y, o.z], j);
+      });
+    }
+    for (const k of Object.keys(was)) g.setAttribute(k, new THREE.BufferAttribute(out[k], was[k].itemSize));
   }
   function tree(P, x, z, { kind = 'round', h = 5.2, seed = 1, colour = '', solid: hard = true } = {}) {
     const rnd = seededRandom(seed * 977 + Math.round(x * 31 + z * 17) + 11);
@@ -937,7 +966,7 @@ export function createTownKit(kit) {
     kit, WHITE, OLD_WALLS, OLD_TRIMS, OLD_DOORS, OLD_ROOFS, HAND,
     put, box, slab, plane, flat, rod, bar, solid, walk, footprint, tone,
     holedWall, windowIn, house, storeys, roof: roofOn, chimney: chimneyOn, room, awning, signBoard, wallLamp,
-    fence, wall: wallRun, hedge, tree, bush, tufts, flowers, bays,
+    fence, wall: wallRun, hedge, tree, bush, blob, tufts, flowers, bays,
     bin, bollard, planter, crate, barrel, sack, table, chair, stool, counter, shelf, cupboard, board, shelter, postbox, drain, pallet, ladder,
     text, hand,
     // How bright rooms, lamps and lit windows are: 0 by day, 1 at night.

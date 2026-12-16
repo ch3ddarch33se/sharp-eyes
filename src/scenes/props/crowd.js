@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, ROUND, WHEEL, TORSO, LIMB, HAND, LEG, SHOE, RBOX } from './headShapes.js';
+import { HATSHAPE, HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, ROUND, WHEEL, TORSO, LIMB, HAND, LEG, SHOE, RBOX } from './headShapes.js';
 import { bodySizes, leaned, torsoBox, skirtBox, strideOf, topOf } from './people.js';
 
 // A whole street of people for a handful of draw calls. Every person is the same set of
@@ -31,9 +31,9 @@ const KINDS = {
   shoes: { geo: SHOE, each: 2 },
   band: { geo: BOX, each: 1 },
   led: { geo: BOX, each: 1, basic: true },
-  scarf: { geo: BOX, each: 2 },
-  hat: { geo: BOX, each: 2 },
-  bag: { geo: BOX, each: 3 }, // a backpack and its two straps
+  scarf: { geo: RBOX, each: 2 },
+  hat: { geo: HATSHAPE, each: 2 },
+  bag: { geo: RBOX, each: 3 }, // a backpack and its two straps
   trim: { geo: RBOX, each: 4 }, // collars, a badge, an overall's bib and straps, a hood
   carry: { geo: BOX, each: 8 }, // whatever is in the hands, a stroller at most
   round: { geo: ROUND, each: 3 }, // a ball, flower heads, a bundle, shopping
@@ -420,14 +420,14 @@ function makeCrowdPerson(o) {
     // Hats sit on the hair: a brimmed hat, a cap with its peak forward, or a knitted beanie.
     P.hatA.on = P.hatB.on = st.hat;
     if (st.hatStyle === 'cap') {
-      boxAt(P.hatA, headW * 1.02, headH * 0.3, headD * 1.02, 0, headY + headH * 0.4, 0);
-      boxAt(P.hatB, headW * 0.8, headH * 0.045, headD * 0.5, 0, headY + headH * 0.28, -headD * 0.62);
+      boxAt(P.hatA, headW * 1.17, headH * 0.46, headD * 1.17, 0, headY + headH * 0.4, 0);
+      boxAt(P.hatB, headW * 0.86, headH * 0.05, headD * 0.8, 0, headY + headH * 0.21, -headD * 0.5);
     } else if (st.hatStyle === 'beanie') {
-      boxAt(P.hatA, headW * 1.1, headH * 0.44, headD * 1.1, 0, headY + headH * 0.36, 0);
+      boxAt(P.hatA, headW * 1.18, headH * 0.54, headD * 1.18, 0, headY + headH * 0.38, 0);
       P.hatB.on = false;
     } else {
-      boxAt(P.hatA, headW * 1.3, headH * 0.06, headD * 1.3, 0, headY + headH * 0.42, 0);
-      boxAt(P.hatB, headW * 0.92, headH * 0.38, headD * 0.92, 0, headY + headH * 0.62, 0);
+      boxAt(P.hatA, headW * 1.62, headH * 0.07, headD * 1.56, 0, headY + headH * 0.3, 0);
+      boxAt(P.hatB, headW * 1.14, headH * 0.46, headD * 1.12, 0, headY + headH * 0.5, 0);
     }
 
     // Backpack: worn on the back, clear of the swinging arms, its straps over the chest.

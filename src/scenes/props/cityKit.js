@@ -28,7 +28,7 @@ export const COLOURS = {
   asphalt: '#3b3d40',
   paint: '#e6e6e0',
   midline: '#d9a52e', // between two ways of traffic; white only ever says where to stop
-  bronze: '#6e5032',
+  bronze: '#7c6242',
   plaque: '#8a6a42',
   stone: '#bdb8ae',
   concrete: '#b2b1ac',

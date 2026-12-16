@@ -725,6 +725,33 @@ export function createSound() {
 
   // --- The street: cars and the bus. `level` (0 to 1) is how near they are. ---
 
+  // --- Animals ---
+  // A dog, once or twice. `size` (0.6 to 1.3): the smaller, the higher.
+  function bark(size = 1) {
+    if (!ready()) return;
+    const t = now();
+    const f = 430 / Math.min(Math.max(num(size, 1), 0.5), 1.5);
+    for (const [dt, g] of rand(0, 1) < 0.5 ? [[0, 1]] : [[0, 1], [0.24, 0.85]]) {
+      tone({ type: 'sawtooth', freq: f * 0.8, freqEnd: f * 0.55, t: t + dt, attack: 0.012, decay: 0.11, peak: 0.05 * g });
+      tone({ type: 'triangle', freq: f * 1.5, freqEnd: f * 0.8, t: t + dt, attack: 0.008, decay: 0.1, peak: 0.12 * g });
+      noise({ t: t + dt, attack: 0.006, decay: 0.08, peak: 0.07 * g, filter: 'bandpass', freq: f * 3, q: 1.2 });
+    }
+  }
+  // A cat, pleased.
+  function purr() {
+    if (!ready()) return;
+    const t = now();
+    for (let i = 0; i < 30; i++) noise({ t: t + i * 0.042, attack: 0.006, decay: 0.03, peak: (i % 16 < 8 ? 0.07 : 0.05) * Math.sin(((i + 1) / 31) * Math.PI), filter: 'lowpass', freq: 190, q: 1 });
+  }
+  // Pigeons, all at once.
+  function flutter(level = 1) {
+    if (!ready()) return;
+    const l = Math.min(Math.max(num(level, 1), 0), 1);
+    if (l <= 0) return;
+    const t = now();
+    for (let i = 0; i < 18; i++) noise({ t: t + i * 0.052 + rand(0, 0.02), attack: 0.004, decay: 0.035, peak: 0.05 * l * (1 - i / 22), filter: 'bandpass', freq: rand(900, 1700), q: 1 });
+  }
+
   // A small, polite car horn.
   function horn(level = 1) {
     if (!ready()) return;
@@ -2212,6 +2239,9 @@ export function createSound() {
     knock: safe(knock),
     pound: safe(pound),
     horn: safe(horn),
+    bark: safe(bark),
+    purr: safe(purr),
+    flutter: safe(flutter),
     brake: safe(brake),
     hiss: safe(hiss),
     carPass: safe(carPass),

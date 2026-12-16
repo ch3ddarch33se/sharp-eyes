@@ -3,7 +3,7 @@ import { PEOPLE } from './people.js';
 import * as L from '../../data/streetLife.js';
 import { ROLES } from '../../data/routines.js';
 import { lookFor } from '../../game/looks.js';
-import { MINUTES_PER_SECOND } from '../../game/week.js';
+import { HOURS, MINUTES_PER_SECOND } from '../../game/week.js';
 import { makeCast, planDay, observersFor, whereAt, present, nightPatrol, groupCount, TRAVEL, NEAR, mix } from '../../game/schedule.js';
 import { createSteer, smooth, TURN } from '../../game/steer.js';
 
@@ -1131,7 +1131,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     park: { node: nodeOr('b.m1', 0, -60), steps: [], indoor: false },
     player: { node: '', steps: [], indoor: false },
   };
-  PLACE.shop = PLACE.walk;
+  // The market, at one stall or another.
+  const STALLS = ['market.c2', 'market.me', 'market.c1', 'market.mm'].filter((id) => N[id]);
+  PLACE.shop = { node: STALLS[0] || PLACE.square.node, nodes: STALLS, steps: [], indoor: false };
+  const CD = anchors.wellnessDoor;
+  PLACE.centre = CD ? { node: nearOf(nodeIds, CD.x, CD.z), steps: [{ x: CD.x, z: CD.z }], indoor: true } : PLACE.work;
   PLACE.home = null; // each person's own house
   // The stroller's lap round the square.
   const LOOP = ['sq.w.top', 'sq.w.bottom', 'sq.e.bottom', 'sq.e.top'].filter((n) => N[n]);
@@ -1329,7 +1333,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     cls.t += dt;
     cls.waveCd -= dt;
     cls.sayCd -= dt;
-    const frozen = teacher.freeze > 0;
+    const frozen = teacher.freeze > 0 || teacher.hidden || !!teacher.shift;
     if (!frozen) {
       if (cls.mode === 'chant') {
         const line = Math.floor(cls.t / LINE_T);
@@ -1477,7 +1481,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
   // The node a walk to `pl` ends at. The observers' place is wherever the player is.
   function nodeFor(pl, a = null) {
-    return pl === PLACE.player ? nodeAt(rand(7, 11), a) : pl.node;
+    if (pl === PLACE.player) return nodeAt(rand(7, 11), a);
+    return pl.nodes && pl.nodes.length && a ? pl.nodes[a.n % pl.nodes.length] : pl.node;
   }
   // Where a person comes out of (or goes into) a place: the last of its steps is the doorway.
   const doorwayOf = (pl) => (pl.steps.length ? pl.steps[pl.steps.length - 1] : N[pl.node]);
@@ -1552,9 +1557,22 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
   function arrive(a) {
     const pl = a.target;
+    // The door of the walk does not open after eight: home again.
+    if (a.doing !== 'back' && pl === PLACE.walk && now >= HOURS.walkCloses - 3) return goHome(a);
     if (a.doing === 'back' || pl.indoor) {
       // Turning round at once at the school gate: the child goes in, the parent home.
-      if (a.doing === 'go' && a.leg && a.leg.errand === 'school_run') return goHome(a);
+      if (a.doing === 'go' && a.leg && a.leg.errand === 'school_run') {
+        // Or straight on to work, if that is next.
+        const l = a.plan[a.li];
+        const to = l && l.errand === 'work_go' ? PLACE[l.to] : null;
+        if (!to || !search(a, to.node)) return goHome(a);
+        a.leg = l;
+        a.li++;
+        a.speedWant = speedFor(a, l);
+        dressFor(a, l.errand);
+        a.target = to;
+        return undefined;
+      }
       a.doing = 'enter';
       doorEvent(a, a.target, 1); // it is opened for them, or by them
       a.free = true;
@@ -1923,7 +1941,15 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     a.via = routes.near(a.x, a.z);
   }
   function updateRejoin(a, dt) {
-    const n = N[a.via];
+    let n = N[a.via];
+    if (distP(n.x, n.z) < 1.4) {
+      // The player is standing on it: the next one along will do.
+      const other = routes.neighbours(a.via).filter((id) => distP(N[id].x, N[id].z) >= 1.4);
+      if (other.length) {
+        a.via = other.reduce((b, id) => (Math.hypot(N[id].x - a.x, N[id].z - a.z) < Math.hypot(N[b].x - a.x, N[b].z - a.z) ? id : b));
+        n = N[a.via];
+      }
+    }
     seek(a, n.x, n.z, dt, a.speedWant);
     if (Math.hypot(n.x - a.x, n.z - a.z) > 0.4) return;
     atNode(a, a.via);
@@ -2060,14 +2086,14 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   const q = { t: 10, inside: null, insideT: 0, doorT: 0, since: 99 };
   function updateQueue(dt) {
     const front = queue[0];
-    if (front.freeze <= 0 && front.stare <= 0 && !front.talking) q.t -= dt;
+    if (front.freeze <= 0 && front.stare <= 0 && !front.talking && !front.shift) q.t -= dt;
     q.since += dt;
     if (q.doorT > 0) {
       q.doorT -= dt;
       if (q.doorT <= 0) emit('adultDoor', 0);
     }
     // The person at the front goes in.
-    if (q.t <= 0 && !q.inside && !front.talking && !front.hidden) {
+    if (q.t <= 0 && !q.inside && !front.talking && !front.hidden && !front.shift) {
       q.inside = front;
       q.insideT = 0;
       queue.shift();
@@ -2087,7 +2113,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
           a.task = 'out';
           q.insideT = 0;
         }
-      } else if (q.insideT > 4) {
+      } else if (q.insideT > 4 && present('queue', day, now)) {
         // Someone new joins the back, coming from somewhere the player is not looking.
         const p = QUEUE_IN.find((s) => !inView(s.x, s.z));
         if (p) {
@@ -2721,7 +2747,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
 
   // --- Making way ---------------------------------------------------------------------------------
   // Talking, frozen, staring, reporting or turned away: their own business waits.
-  const heldUp = (a) => a.talking || a.freeze > 0 || a.stare > 0 || a.reportT > 0 || a.turnAway > 0;
+  const heldUp = (a) => a.talking || a.freeze > 0 || a.stare > 0 || a.reportT > 0 || a.turnAway > 0 || !!a.shift;
   // Somebody standing about who would step out of the player's way (sitting people stay put).
   function standsAbout(a) {
     if (a.sitting || a.v > 0.1) return false;
@@ -2966,25 +2992,103 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     { kind: 'neighbour', list: [neighbour], x: 2.95, z: -7 },
     { kind: 'wall', list: [wallFacer], x: 0, z: -14 },
   ];
+  // They come and go on foot, like everybody else: the class from the school and back to it, the
+  // rest from work or from a house nearby. (Far off, or round a corner, nobody need walk it.)
+  function gateOf(kind, a) {
+    if (kind === 'class' || kind === 'yard') return PLACE.school;
+    if (kind === 'sweeper') return PLACE.work;
+    if (kind === 'groups' && day % 7 && day % 7 < 6 && now < 16 * 60) return a.n % 3 ? PLACE.work : PLACE.centre;
+    const close = houses.filter((h) => !a.home0 || Math.hypot(h.x - a.home0.x, h.z - a.home0.z) < 70);
+    if (kind === 'neighbour') return close.reduce((b, h) => (Math.hypot(h.x - a.home0.x, h.z - a.home0.z) < Math.hypot(b.x - a.home0.x, b.z - a.home0.z) ? h : b), close[0] || houses[0]);
+    return close.length ? close[a.n % close.length] : houses[a.n % houses.length];
+  }
+  function beginShift(a, pl, coming, wait) {
+    a.shift = { pl, coming, wait, t: 0, step: coming ? 'door' : 'free', si: 0, box: a.box, sat: a.sitting, node: coming ? pl.node : routes.near(a.x, a.z) };
+    a.box = null;
+    a.sitting = false;
+    a.y = 0;
+  }
+  function endShift(a, there) {
+    const s = a.shift;
+    a.shift = null;
+    a.box = s.box;
+    a.sitting = s.sat;
+    a.path = [];
+    if (!there) return hide(a);
+    a.y = a.home0.y;
+    a.yawT = a.home0.yaw;
+    a.task = '';
+    return undefined;
+  }
+  function updateShift(a, dt) {
+    const s = a.shift;
+    const pace = a.role === 'child' || a.kind === 'kid' || a.kind === 'yard' ? 1.2 : 1.15;
+    a.mood = 'busy';
+    if (s.wait > 0) {
+      s.wait -= dt;
+      a.v = 0;
+      return;
+    }
+    s.t += dt;
+    // Held up for good somewhere: nobody is looking, so never mind.
+    if (s.t > 200 && !inView(a.x, a.z, 0.2)) return void endShift(a, s.coming);
+    if (s.step === 'door' || s.step === 'free') {
+      const n = N[s.node];
+      if (!moveTo(a, n.x, n.z, pace, dt, s.step === 'door', true)) return;
+      atNode(a, s.node);
+      if (searches <= 0) return;
+      searches -= 1;
+      goTo(a, s.coming ? routes.near(a.home0.x, a.home0.z) : s.pl.node);
+      s.step = 'route';
+    } else if (s.step === 'route') {
+      if (onRoute(a) && !routeMove(a, pace, dt)) return;
+      s.step = s.coming ? 'spot' : 'in';
+      if (!s.coming) doorEvent(a, s.pl, 1);
+    } else if (s.step === 'spot') {
+      if (moveTo(a, a.home0.x, a.home0.z, pace, dt) || s.t > 190) endShift(a, true);
+    } else {
+      const p = s.pl.steps[s.si];
+      if (p && !moveTo(a, p.x, p.z, pace, dt, true)) return;
+      s.si += 1;
+      if (s.si < s.pl.steps.length) return;
+      doorEvent(a, s.pl, 0);
+      endShift(a, false);
+    }
+  }
   function presence(cut = false) {
     for (const f of FIXED) {
-      const want = f.when ? f.when(day, now) : present(f.kind, day, now);
-      for (const a of f.list) {
-        if (!a.today || a.talking) continue;
-        const unseen = cut || !inView(a.x, a.z, 0.2) || distP(a.x, a.z) > 50 || !clear(a.x, a.z, P.x, P.z);
-        if (!want && !a.hidden && unseen && a.reportT <= 0) {
-          hide(a);
+      let first = false;
+      f.list.forEach((a, i) => {
+        if (!a.today || a.talking || a.reportT > 0) return;
+        if (a.shift && !cut) return;
+        if (a.shift) endShift(a, a.shift.coming);
+        const who = f.kind === 'groups' ? groups.indexOf(a.group) : 0;
+        const want = f.when ? f.when(day, now) : present(f.kind, day, now, who);
+        const away = (x, z) => cut || distP(x, z) > 60 || (distP(x, z) > 12 && !clear(x, z, P.x, P.z));
+        if (!want && !a.hidden) {
           if (f.kind === 'queue' && q.inside === a) q.inside = null;
-        } else if (want && a.hidden && (cut || (!inView(a.home0.x, a.home0.z, 0.2) && distP(a.home0.x, a.home0.z) > 4))) {
-          show(a, a.home0.x, a.home0.z, a.home0.yaw);
-          a.y = a.home0.y;
-          if (f.kind === 'class') classChant(0);
+          if (away(a.x, a.z)) hide(a);
+          else beginShift(a, gateOf(f.kind, a), false, i * 0.7);
+        } else if (want && a.hidden) {
           if (f.kind === 'queue') {
             a.task = '';
             q.inside = null;
           }
+          if (away(a.home0.x, a.home0.z)) {
+            show(a, a.home0.x, a.home0.z, a.home0.yaw);
+            a.y = a.home0.y;
+          } else {
+            const pl = gateOf(f.kind, a);
+            if (!canAppear(pl)) return;
+            const dw = doorwayOf(pl);
+            show(a, dw.x, dw.z, 0);
+            doorEvent(a, pl, 1);
+            beginShift(a, pl, true, i * 0.9);
+          }
+          first = true;
         }
-      }
+      });
+      if (first && f.kind === 'class') classChant(0);
     }
   }
 
@@ -3281,6 +3385,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     now = clock();
     patrol.on = false;
     for (const a of people) {
+      if (a.shift) {
+        a.box = a.shift.box;
+        a.sitting = a.shift.sat;
+        a.shift = null;
+      }
       a.talking = false;
       a.away = a.hurry = a.reportT = a.turnAway = a.freeze = a.stare = a.glanceT = 0;
       a.chimeTurner = false;
@@ -3510,6 +3619,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.mood = 'away';
       if (!a.sitting) a.yawT = faceYaw(a.x - P.x, a.z - P.z);
       a.hpT = 0.5;
+    } else if (a.shift) {
+      updateShift(a, dt);
     } else if (!updateYield(a, dt)) {
       switch (a.kind) {
         case 'kid':
