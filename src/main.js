@@ -365,6 +365,21 @@ const menu = createPauseMenu(uiRoot, {
   }),
 });
 
+// The keys the game asks to keep for itself in full screen (where the browser allows it).
+const KEPT_KEYS = ['Escape', 'ControlLeft', 'ControlRight', ...[...'WASDERTNQCMFGHLPOU'].map((k) => `Key${k}`)];
+
+// Ctrl is the sprint key, and some browsers keep Ctrl+W to themselves outside full screen. Then
+// the browser asks before it closes anything. Only for a key press like that, never otherwise.
+let ctrlAt = -1e9;
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey) ctrlAt = performance.now();
+}, true);
+window.addEventListener('beforeunload', (e) => {
+  if (mode !== 'play' || performance.now() - ctrlAt > 1500) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
 // Full screen, if the player wants it. In it, the Esc key can be kept for the game.
 function enterFullscreen() {
   const root = document.documentElement;
@@ -379,7 +394,8 @@ function enterFullscreen() {
 document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) {
     try {
-      const p = navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(['Escape']);
+      // Esc, and the letters that close or open something in the browser while Ctrl is held.
+      const p = navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(KEPT_KEYS);
       if (p && p.catch) p.catch(() => {});
     } catch {
       // Only some browsers can: elsewhere Esc leaves full screen as well as closing things.

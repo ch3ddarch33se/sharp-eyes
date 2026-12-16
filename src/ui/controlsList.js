@@ -160,7 +160,7 @@ export function buildControlsList(bindings, { onBack } = {}) {
     if (e.repeat) return; // a key still held from before (Enter that opened this, say)
     if (e.code === 'Escape') finish(undefined);
     else if (CLEAR_KEYS.has(e.code)) finish('');
-    else if (isBrowserKey(e.code)) live.textContent = 'Ctrl and Alt belong to the browser (Ctrl+W would close the game). Pick another key.';
+    else if (isBrowserKey(e.code)) live.textContent = 'Alt belongs to the browser. Pick another key.';
     else if (isBindableCode(e.code) && e.code !== '') finish(e.code);
     // Those, and unknown keys (some media keys report no code): keep waiting.
   }

@@ -171,13 +171,18 @@ test('walking, running, crouching and jumping', () => {
   const walked = -g.c.z;
   assert.ok(walked > 2.5 && walked < 3.1);
   g.c.canRun = true;
+  g.key('ControlLeft');
+  run(60);
+  assert.ok(-g.c.z - walked > 4, 'sprinting is faster');
+  g.win.fire('keyup', { code: 'ControlLeft' });
   g.key('ShiftLeft');
   run(60);
-  assert.ok(-g.c.z - walked > 4, 'running is faster');
-  g.key('KeyC');
+  assert.ok(g.camera.position.y < 0.55, 'down on the ground');
+  assert.equal(g.c.crouching, true);
+  const from = -g.c.z;
   run(60);
-  assert.ok(g.camera.position.y < 1.1, 'down low');
-  g.win.fire('keyup', { code: 'KeyC' });
+  assert.ok(-g.c.z - from > 0.8 && -g.c.z - from < 1.5, 'and slow');
+  g.win.fire('keyup', { code: 'ShiftLeft' });
   run(60);
   g.key('Space');
   let top = 0;
@@ -188,6 +193,32 @@ test('walking, running, crouching and jumping', () => {
   assert.ok(top > 2.0 && top < 2.3, `jumped to ${top}`);
   assert.ok(Math.abs(g.camera.position.y - 1.6) < 0.01, 'and came down');
   assert.deepEqual(g.heard, ['jump', 'land']);
+});
+
+test('with Ctrl held to sprint, the other keys do their game jobs and the browser gets none of them', () => {
+  const g = game();
+  g.c.canRun = true;
+  g.key('ControlLeft');
+  const stopped = [];
+  const press = (code) => g.win.fire('keydown', { code, ctrlKey: true, target: null, preventDefault: () => stopped.push(code), defaultPrevented: false });
+  for (const code of ['KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyE']) press(code);
+  assert.deepEqual([...new Set(stopped)], ['KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyE'], 'Ctrl+W, Ctrl+S and the rest are kept from the browser');
+  assert.equal(g.c.held('forward'), true);
+  assert.ok(g.heard.includes('use:key'));
+});
+
+test('forward twice, quickly, is a sprint until it is let go', () => {
+  const g = game();
+  const run = (n) => { for (let i = 0; i < n; i++) g.c.update(1 / 60); };
+  g.c.canRun = true;
+  g.key('KeyW');
+  g.win.fire('keyup', { code: 'KeyW' });
+  g.key('KeyW');
+  run(60);
+  assert.equal(g.c.running, true);
+  g.win.fire('keyup', { code: 'KeyW' });
+  run(30);
+  assert.equal(g.c.running, false);
 });
 
 test('losing the window lets go of every key', () => {

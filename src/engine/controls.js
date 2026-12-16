@@ -23,8 +23,9 @@ import { stepVelocity, wishDirection, lookDelta, stepJump, edgeTurn, EDGE_TURN, 
 
 const WALK_SPEED = 3.0; // metres per second
 const EYE_HEIGHT = 1.6;
-const CROUCH_DROP = 0.62; // how far the eyes come down
-const CROUCH_SPEED = 0.5;
+const CRAWL_EYE = 0.5; // metres: how low the eyes come
+const CRAWL_SPEED = 0.38; // of a walk
+const TAP_TWICE_MS = 300; // forward twice within this long is a sprint too
 const RETRY_MS = 1350; // just longer than the browser's wait after Esc
 const SAME_ESCAPE_MS = 280; // one press of Esc can arrive twice: as a key, and as a lost lock
 
@@ -48,6 +49,8 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   let jumpY = 0;
   let jumpV = 0;
   let crouch = 0; // 0 standing, 1 down
+  let tappedAt = -1e9; // when forward last went down
+  let dash = false; // sprinting because forward was tapped twice: until it is let go
 
   const c = {
     x: 0,
@@ -108,6 +111,10 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     },
     get crouching() {
       return crouch > 0.5;
+    },
+    // Where the eyes are now, crawling and jumping included.
+    get eyeNow() {
+      return eyeHeight();
     },
     get wantsMouse() {
       return wants;
@@ -181,8 +188,9 @@ export function createControls(canvas, camera, { bindings, now = () => performan
         if (isDown('left')) s -= 1;
       }
       const wish = wishDirection(f, s, c.yaw);
-      const running = c.canRun && !low && isDown('run') && (f !== 0 || s !== 0);
-      const speed = c.speed * (running ? c.runFactor : low ? CROUCH_SPEED : 1);
+      if (f <= 0) dash = false;
+      const running = c.canRun && !low && (isDown('run') || dash) && (f !== 0 || s !== 0);
+      const speed = c.speed * (running ? c.runFactor : low ? CRAWL_SPEED : 1);
       stepVelocity(vel, wish.x * speed, wish.z * speed, dt);
 
       if (vel.x !== 0 || vel.z !== 0) {
@@ -216,8 +224,11 @@ export function createControls(canvas, camera, { bindings, now = () => performan
 
   const isDown = (action) => bindings.codes(action).some((code) => down.has(code));
 
+  // Sitting or lying is already lower than a crawl: then crawling changes nothing.
+  const eyeHeight = () => c.eye - crouch * Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE) + jumpY;
+
   function apply() {
-    camera.position.set(c.x, c.eye - crouch * CROUCH_DROP + jumpY, c.z);
+    camera.position.set(c.x, eyeHeight(), c.z);
     camera.rotation.set(c.pitch, c.yaw, 0);
   }
 
@@ -320,6 +331,11 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     if (!actions.length) return false;
     down.add(code);
     for (const id of actions) {
+      if (id === 'forward') {
+        const t = now();
+        if (t - tappedAt < TAP_TWICE_MS) dash = true;
+        tappedAt = t;
+      }
       if (PRESS.includes(id)) emit(id, { source });
       else if (id === 'jump' && c.enabled && c.canMove && c.canJump && !c.frozen && jumpY <= 0) {
         jumpV = JUMP_SPEED;
@@ -341,7 +357,15 @@ export function createControls(canvas, camera, { bindings, now = () => performan
       down.clear(); // a Mac sends no key-up while Cmd is held
       return;
     }
-    if ((e.ctrlKey && !e.code.startsWith('Control')) || (e.altKey && !e.code.startsWith('Alt'))) return; // the browser's own shortcuts
+    // The browser's own shortcuts, unless Ctrl is one of the game's keys: then it is being held
+    // to sprint, and Ctrl with any other key must do what that key does in the game and nothing
+    // else (Ctrl+W, Ctrl+S, Ctrl+D...).
+    const ctrl = e.ctrlKey && !e.code.startsWith('Control');
+    if (e.altKey && !e.code.startsWith('Alt')) return;
+    if (ctrl) {
+      if (!ctrlIsOurs()) return;
+      e.preventDefault();
+    }
     if (e.repeat) {
       if (bindings.actionsFor(e.code).length) e.preventDefault();
       return;
@@ -350,14 +374,20 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     if (press(e.code, 'key')) e.preventDefault(); // or the page scrolls, or Tab leaves the game
   });
   window.addEventListener('keyup', (e) => down.delete(e.code));
+  const ctrlIsOurs = () => bindings.actionsFor('ControlLeft').length > 0 || bindings.actionsFor('ControlRight').length > 0;
 
+  // On a Mac a click with Ctrl held is a right click. Held to sprint, it is still a click.
+  const buttonOf = (e) => (e.ctrlKey && e.button === 2 && ctrlIsOurs() ? 0 : e.button);
   window.addEventListener('mousedown', (e) => {
     if (!c.live || c.lent) return;
     if (!c.locked && e.target !== canvas) return; // a button or a close-up has it
     chance();
-    if (press(`Mouse${e.button}`, 'click')) e.preventDefault();
+    if (press(`Mouse${buttonOf(e)}`, 'click')) e.preventDefault();
   });
-  window.addEventListener('mouseup', (e) => down.delete(`Mouse${e.button}`));
+  window.addEventListener('mouseup', (e) => {
+    down.delete(`Mouse${e.button}`);
+    down.delete(`Mouse${buttonOf(e)}`);
+  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('mousemove', (e) => {

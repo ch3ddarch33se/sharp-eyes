@@ -39,9 +39,9 @@ test('the action list, in order, with its defaults', () => {
       ['back', 'Walk backward', 'Movement', 'KeyS', ['ArrowDown']],
       ['left', 'Step left', 'Movement', 'KeyA', ['ArrowLeft']],
       ['right', 'Step right', 'Movement', 'KeyD', ['ArrowRight']],
-      ['run', 'Run', 'Movement', 'ShiftLeft', ['ShiftRight']],
+      ['run', 'Sprint', 'Movement', 'ControlLeft', ['ControlRight']],
+      ['crouch', 'Crawl (look low)', 'Movement', 'ShiftLeft', ['ShiftRight', 'KeyC']],
       ['jump', 'Jump', 'Movement', 'Space', []],
-      ['crouch', 'Crouch', 'Movement', 'KeyC', []],
       ['use', 'Use, talk, read', 'Interaction', 'KeyE', ['Mouse0', 'Enter']],
       ['map', 'City map', 'Other', 'KeyM', []],
       ['notes', 'What you have noticed', 'Other', 'Tab', []],
@@ -105,7 +105,7 @@ test('isBindableCode accepts real codes and refuses Esc and junk', () => {
     assert.equal(isBindableCode(ok), true, ok);
   }
   // Ctrl and Alt belong to the browser: Ctrl+W would close the game.
-  for (const bad of ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Escape', 'Unidentified', 'Mouse5', 'Mouse', 'Mouse-1', 'keyw', 'K', 'Key W', '<b>', 5, null, undefined, {}, 'X'.repeat(40)]) {
+  for (const bad of ['AltLeft', 'AltRight', 'Escape', 'Unidentified', 'Mouse5', 'Mouse', 'Mouse-1', 'keyw', 'K', 'Key W', '<b>', 5, null, undefined, {}, 'X'.repeat(40)]) {
     assert.equal(isBindableCode(bad), false, String(bad));
   }
 });
@@ -127,7 +127,8 @@ test('defaults: get, codes, labels, nothing in conflict', () => {
   assert.deepEqual(b.codes('forward'), ['KeyW', 'ArrowUp']);
   assert.deepEqual(b.codes('use'), ['KeyE', 'Mouse0', 'Enter']);
   assert.deepEqual(b.codes('nope'), []);
-  assert.equal(b.label('run'), 'Left Shift');
+  assert.equal(b.label('run'), 'Left Ctrl');
+  assert.equal(b.label('crouch'), 'Left Shift');
   assert.equal(b.label('use'), 'E');
   assert.equal(b.allDefault(), true);
   for (const a of ACTIONS) {
@@ -220,8 +221,8 @@ test('a spare stops working once another action takes it', () => {
   b.set('use', '');
   assert.equal(b.label('use'), 'Enter');
   // Binding an action's own spare as its main does not list it twice.
-  b.set('run', 'ShiftRight');
-  assert.deepEqual(b.codes('run'), ['ShiftRight']);
+  b.set('run', 'ControlRight');
+  assert.deepEqual(b.codes('run'), ['ControlRight']);
 });
 
 test('reset and resetAll', () => {

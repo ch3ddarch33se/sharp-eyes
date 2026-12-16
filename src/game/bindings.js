@@ -17,9 +17,9 @@ export const ACTIONS = Object.freeze([
   action('back', 'Walk backward', 'Movement', 'KeyS', ['ArrowDown']),
   action('left', 'Step left', 'Movement', 'KeyA', ['ArrowLeft']),
   action('right', 'Step right', 'Movement', 'KeyD', ['ArrowRight']),
-  action('run', 'Run', 'Movement', 'ShiftLeft', ['ShiftRight']),
+  action('run', 'Sprint', 'Movement', 'ControlLeft', ['ControlRight']), // or tap forward twice
+  action('crouch', 'Crawl (look low)', 'Movement', 'ShiftLeft', ['ShiftRight', 'KeyC']),
   action('jump', 'Jump', 'Movement', 'Space'),
-  action('crouch', 'Crouch', 'Movement', 'KeyC'),
   action('use', 'Use, talk, read', 'Interaction', 'KeyE', ['Mouse0', 'Enter']),
   action('map', 'City map', 'Other', 'KeyM'),
   action('notes', 'What you have noticed', 'Other', 'Tab'),
@@ -31,13 +31,14 @@ export function isAction(id) {
   return typeof id === 'string' && BY_ID.has(id);
 }
 
-// Ctrl and Alt belong to the browser: with one of them held, W closes the tab, and no page can
-// stop that. So they cannot be given to anything.
-export const isBrowserKey = (code) => /^(Control|Alt)(Left|Right)$/.test(code);
+// Alt belongs to the browser (and to the computer): its menus open on it, and no page can stop
+// that. Ctrl can be used: the game keeps the browser's own Ctrl shortcuts from doing anything
+// while it is being played (see controls.js and main.js).
+export const isBrowserKey = (code) => /^Alt(Left|Right)$/.test(code);
 
-// True for '' (not set) and for anything shaped like a key or mouse button code, Esc and the
-// two above aside. Shape rather than a fixed list: keyboards differ, and any other real key
-// should be usable.
+// True for '' (not set) and for anything shaped like a key or mouse button code, Esc and Alt
+// aside. Shape rather than a fixed list: keyboards differ, and any other real key should be
+// usable.
 export function isBindableCode(code) {
   if (code === '') return true;
   if (typeof code !== 'string' || code === MENU_KEY || code === 'Unidentified' || isBrowserKey(code)) return false;

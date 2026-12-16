@@ -12,8 +12,12 @@ export function makeMover(walkable = [], colliders = [], radius = 0.3) {
   return createMover({ walkable, colliders, radius }).constrain;
 }
 
+// Below this the player is crawling: only then can things marked `low: true` be seen.
+export const LOW_EYE = 1.0;
+
 // `clear(item)` (optional) says whether the player could reach it from where they stand
 // (no using things through a wall). An item whose label is '' is not on offer right now.
+// An item with `low: true` is only on offer to somebody crawling.
 export function createInteractables({ view, hud, clear = null }) {
   const items = [];
   const dir = new THREE.Vector3();
@@ -32,6 +36,7 @@ export function createInteractables({ view, hud, clear = null }) {
       const dx = it.pos.x - eye.x;
       const dz = it.pos.z - eye.z;
       if (dx * dx + dz * dz > reach * reach) continue;
+      if (it.low && eye.y > LOW_EYE) continue;
       if (it.enabled && !it.enabled()) continue;
       to.copy(it.pos).sub(eye);
       const dist = to.length();
