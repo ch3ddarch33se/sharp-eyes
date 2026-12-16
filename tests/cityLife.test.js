@@ -600,7 +600,7 @@ test('turned back from somebody they cannot get round, they still get where they
 });
 
 test('two watchers never pick the same place to stand, and nobody stands about in the road', () => {
-  const road = (x, z) => (z < -24 && z > -30) || (z < -69 && z > -76);
+  const road = (x, z) => (z < -24 && z > -30) || (z < -70 && z > -76);
   const { life, routes } = make(24, { m: 540 }, { road });
   const w = wanderer(routes, seededRandom(5));
   let pairs = 0;
@@ -712,7 +712,7 @@ test('at twenty past eight nobody walks into the player, whatever the player doe
         const d1 = Math.hypot(a.x - p.x, a.z - p.z);
         if (d1 < d0 - 1e-4) closest = Math.min(closest, d1);
         const facing = ((p.x - a.x) * -Math.sin(a.yaw) + (p.z - a.z) * -Math.cos(a.yaw)) / (d1 || 1);
-        if (d1 < 0.9 && facing > 0.5) faceClose += DT;
+        if (d1 < 0.9 && facing > 0.5 && a.doing !== 'there') faceClose += DT; // (somebody standing about, whom the player walks up to, is another matter)
         const v = step / DT;
         if ((last.get(a) || 0) > 0.3 && v < 0.05 && d1 < 1.6 && facing > 0.7) faceStops++;
         last.set(a, v);

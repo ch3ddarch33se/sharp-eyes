@@ -146,6 +146,8 @@ function withoutThings(me) {
   };
 }
 
+const WHEELS = [-0.65, 0, 0.65]; // where a bicycle is, along it
+
 export function createCity(ctx) {
   const { view, controls, hud, captions, sound } = ctx;
   const rng = ctx.rng || Math.random;
@@ -305,11 +307,23 @@ export function createCity(ctx) {
   const phoneBoxes = createPhoneBoxes(kit, { boxes: PHONES, io, rng, busy: () => !!ctx.busy?.() });
   const bikes = createBikes(kit, { racks: BIKE_RACKS, io, rng, controls });
   const parts = [...built, toys.part, lowDown.part, ...town.parts, ...phoneBoxes.parts, ...bikes.parts];
+  let painters = null; // the two who paint the crossings; made below, once there is a crowd
   // The cars and the bus. (The people are made further down; nobody asks for them before that.)
   const traffic = createTraffic(kit, {
     io, rng, people: () => life.people, parts,
     bays: town.bays, // where the cars of the people at work stand by day
     closed: () => (painters ? painters.closed : NOTHING), // the half of a crossing that is wet
+    things: (put) => {
+      if (painters) {
+        for (const c of painters.cones) put(c.x, c.z);
+        if (painters.sign.on) put(painters.sign.x, painters.sign.z);
+        if (painters.cart.on) put(painters.cart.x, painters.cart.z);
+      }
+      for (const b of bikes.left()) for (const q of WHEELS) put(b.x - Math.sin(b.yaw) * q, b.z - Math.cos(b.yaw) * q, b);
+      // The bicycle under you has a front and a back, too.
+      if (bikes.riding) for (const q of WHEELS) put(player.x - Math.sin(player.yaw) * q, player.z - Math.cos(player.yaw) * q, null, true);
+    },
+    shove: (b, x, z, lean) => bikes.shove(b, x, z, lean),
     blocked: (ax, az, bx, bz) => through(ax, az, bx, bz), // a building between two places
   });
   for (const p of parts) scene.add(p.group);
@@ -342,7 +356,6 @@ export function createCity(ctx) {
   // --- The people ---
   const crowd = createCrowd({ max: 200 });
   scene.add(crowd.group);
-  let painters = null; // the two who paint the crossings; made below, once there is a crowd
   const life = createCityLife({
     crowd,
     routes: cityRoutes(),
@@ -350,7 +363,7 @@ export function createCity(ctx) {
     lampHeads: kit.lampHeads,
     clear: (ax, az, bx, bz) => !through(ax, az, bx, bz),
     // How deep inside a car, the bus or a parked van, or the painters' cart and cones.
-    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0),
+    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0, bikes.solidAt(x, z)),
     road: (x, z) => traffic.inRoad(x, z),
     swept: (x, z) => traffic.sweeps(x, z),
     way: createWayfinder({ open: mover.allowed }),

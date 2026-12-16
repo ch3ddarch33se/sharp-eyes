@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY } from './cityPlan.js';
 import { PEOPLE } from './people.js';
 import { ROLLER_REACH } from './crowd.js';
-import { makeCanvas, FONT } from './cityKit.js';
+import { makeCanvas, FONT, zebraBars } from './cityKit.js';
 import { isWorkday, weekNumber, MINUTES_PER_SECOND } from '../../game/week.js';
 import * as T from '../../data/painters.js';
 
@@ -23,7 +23,6 @@ export const SHIFTS = [
   [9 * 60 + 30, 12 * 60],
   [13 * 60, 15 * 60 + 30],
 ];
-const STRIPE_W = 0.45; // as cityKit's zebra()
 const INSET = 0.4; // the stripes stop this far inside the road
 const [REACH0, REACH1] = ROLLER_REACH;
 
@@ -31,13 +30,14 @@ const [REACH0, REACH1] = ROLLER_REACH;
 const ARRIVE = 16; // walking in with the cart
 const CONE_T = 3.2; // to walk to one cone and put it out or pick it up (moving one is two of these)
 const SIGN_T = 3;
-const GAP = 3.5; // from the end of one stripe to the start of the next
+const GAP = 4.5; // from the end of one stripe to the start of the next: back to where it begins
 const BACK = 5; // the cone carrier back at the cart before they go
 const LEAVE = 16;
 const WAIT_MAX = 110; // the most the timetable waits for them in a shift (s): the morning is over before lunch is
 const WAIT_HIDDEN = 40; // of that, for them to turn up unseen
 const WAIT_ONE = 20; // and for the cone carrier at any one cone
-const PIECE_MAX = 25; // half a stripe, at most
+const PIECE_MAX = 30; // one stripe, at most
+const REST = 8; // between the first coat and the second
 const PIECE_MIN = 12;
 const DRY = 30; // seconds after the roller passes until it is the ordinary colour again
 const STROKE = 1.7; // seconds for one push and pull of the roller
@@ -47,21 +47,16 @@ const STROKE = 1.7; // seconds for one push and pull of the roller
 // One crossing from the numbers cityKit's zebra(axis, a0, a1, b0, b1) is called with: the
 // stripes, the way across (axis), where the cart is parked (side) and where the crew come from
 // (entry). `end` says which end of the crossing the cart is at: 0 the low end of a0..a1, 1 the
-// high end; `out` (+1/-1) which side of the stripes; or give side and entry yourself.
-export function crossingOf(id, axis, a0, a1, b0, b1, { side = null, entry = null, exit = null, end = 0, out = 1 } = {}) {
+// high end; `out` (+1/-1) which side of the stripes; or give side and entry yourself. `room`
+// (+1/-1): the side of it where there is road to step back on, at the end of a stripe. `lane`
+// (+1/-1): the half of the road they do, if not the cart's.
+export function crossingOf(id, axis, a0, a1, b0, b1, { side = null, entry = null, exit = null, end = 0, out = 1, room = 1, lane = 0 } = {}) {
   const lo = Math.min(b0, b1);
-  const hi = Math.max(b0, b1);
-  const n = Math.max(1, Math.round((hi - lo + 0.55) / 1.0));
-  const gap = (hi - lo - n * STRIPE_W) / Math.max(1, n - 1);
+  const vHi = Math.max(b0, b1);
   const uLo = Math.min(a0, a1);
   const uHi = Math.max(a0, a1);
-  const stripes = [];
-  for (let i = 0; i < n; i++) {
-    const b = lo + i * (STRIPE_W + gap);
-    stripes.push(axis === 'z' ? { minX: b, maxX: b + STRIPE_W, minZ: uLo, maxZ: uHi } : { minX: uLo, maxX: uHi, minZ: b, maxZ: b + STRIPE_W });
-  }
+  const stripes = zebraBars(a0, a1).map(([from, to]) => (axis === 'z' ? { minX: lo, maxX: vHi, minZ: from, maxZ: to } : { minX: from, maxX: to, minZ: lo, maxZ: vHi }));
   const xz = (u, v) => (axis === 'z' ? { x: v, z: u } : { x: u, z: v });
-  const vHi = lo + (n - 1) * (STRIPE_W + gap) + STRIPE_W;
   const sideUV = [end ? uHi + INSET + 1.0 : uLo - INSET - 1.0, out > 0 ? vHi + 0.9 : lo - 0.9];
   const s = side || xz(sideUV[0], sideUV[1]);
   const away = end ? 1 : -1;
@@ -70,35 +65,29 @@ export function crossingOf(id, axis, a0, a1, b0, b1, { side = null, entry = null
   // Where they walk on to after the entry, out of sight, when the work is over.
   const el = Math.hypot(e.x - s.x, e.z - s.z) || 1;
   const x = exit || { x: e.x + ((e.x - s.x) / el) * 16, z: e.z + ((e.z - s.z) / el) * 16 };
-  return { id, axis, ...box, stripes, side: { x: s.x, z: s.z }, entry: { x: e.x, z: e.z }, exit: { x: x.x, z: x.z } };
+  return { id, axis, room, lane, ...box, stripes, side: { x: s.x, z: s.z }, entry: { x: e.x, z: e.z }, exit: { x: x.x, z: x.z } };
 }
 
-// The crossings of the city as it is built by city.js (buildBlocks), with the cart on a quiet
-// bit of pavement beside each, off the walkers' lines.
+// The crossings they do, with the cart on a quiet bit of pavement beside each, off the walkers'
+// lines. On the two big roads only the lane the bus does not use, and not beside the avenues:
+// there the bus cuts the corner over both. The rest are in the side streets, where nothing drives.
 export function cityCrossings() {
   const C = CITY;
   const { z0: S0, z1: S1 } = C.CROSS1;
   const { z0: N0, z1: N1 } = C.CROSS2;
-  const { x0: A0, x1: A1 } = C.AVE;
   const H = C.ZEBRA_HALF - 0.275; // 2.225, as city.js
-  const list = [];
-  // The middle zebras: the cart in the square (south road) or on the plaza (north road).
-  list.push(crossingOf('sMid', 'z', S0 - 0.4, S1 + 0.4, -H, H, { side: { x: 3.25, z: S1 - 2.0 }, entry: { x: 5.5, z: -43.5 }, exit: { x: 2.2, z: -60 } }));
-  list.push(crossingOf('nMid', 'z', N0 - 0.4, N1 + 0.4, -H, H, { side: { x: 4.2, z: N1 - 3.2 }, entry: { x: 10.5, z: N1 - 3.5 }, exit: { x: 28.7, z: N1 - 1.6 } }));
-  // Over the south road beside the avenues. (Beside them on the north road there is no room
-  // for the cart off the walkers' lines.)
-  for (const [a, b] of [[27.4, 29.9], [-29.9, -27.4]]) {
-    const s = a > 0 ? 1 : -1;
-    list.push(crossingOf(`s${s > 0 ? 'E' : 'W'}`, 'z', S0 - 0.4, S1 + 0.4, a + 0.1, b - 0.1, { side: { x: s * 26.4, z: S1 - 1.75 }, entry: { x: s * 20, z: S1 - 1.75 } }));
-  }
-  // Over the avenues, at the south road.
-  for (const s of [1, -1]) {
-    list.push(crossingOf(`ave${s > 0 ? 'E' : 'W'}`, 'x', s * (A0 + 0.4), s * (A1 - 0.4), S1 - 0.2, S1 - 2.3, {
-      side: { x: s * 24, z: S1 - 1.75 },
-      entry: { x: s * 19.5, z: S1 - 1.75 },
-    }));
-  }
-  return list;
+  // A side street's, as streets.js draws it: over the road whose middle is at z, beside a junction.
+  const side = (id, x, z, out, cartZ) => crossingOf(id, 'z', z - 2.68, z + 2.67, x - 1, x + 1, {
+    room: out, side: { x: x + out * 1.9, z: cartZ }, entry: { x: x + out * 13, z: cartZ }, exit: { x: x + out * 18, z: cartZ },
+  });
+  return [
+    side('southEast', 28.65, 19, -1, 23.6),
+    crossingOf('nMid', 'z', N0 - 0.4, N1 + 0.4, -H, H, { room: -1, lane: 1, side: { x: 4.2, z: N1 - 3.2 }, entry: { x: 10.5, z: N1 - 3.5 }, exit: { x: 28.7, z: N1 - 1.6 } }),
+    side('southWest', -28.65, 19, 1, 23.6),
+    side('northWest', -28.65, -109, 1, -113.7),
+    crossingOf('sMid', 'z', S0 - 0.4, S1 + 0.4, -H, H, { room: -1, side: { x: 3.25, z: S1 - 2.0 }, entry: { x: 5.5, z: -43.5 }, exit: { x: 2.2, z: -60 } }),
+    side('northEast', 28.65, -109, -1, -113.7),
+  ];
 }
 
 // Which crossings are done on a day: [morning, afternoon] as indexes into the list, or null.
@@ -227,30 +216,38 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     const toX = (u, v) => (zAxis ? v : u);
     const toZ = (u, v) => (zAxis ? u : v);
     const yawOf = (du, dv) => Math.atan2(-(zAxis ? dv : du), -(zAxis ? du : dv)); // facing a (u, v) direction
-    const n = c.stripes.length;
-    const halves = [near, -near].map((sgn) => {
+    const n = c.stripes.length / 2; // in each half of the road
+    // A stripe is rolled from `vIn` to `vOut`, the painter stepping backwards off the end of it.
+    const out = c.room;
+    const vIn = out > 0 ? vLo : vHi;
+    const vOut = out > 0 ? vHi : vLo;
+    // One lane of the road, and two coats: a job is this half done twice.
+    const lane = c.lane || near;
+    const halves = [lane, lane].map((sgn) => {
       const uEnd = sgn > 0 ? uHi : uLo;
-      const pieces = c.stripes.map((s) => {
-        const v0 = V(s.minX, s.minZ);
-        const v1 = V(s.maxX, s.maxZ);
-        return { v0, v1, v: (v0 + v1) / 2, uStart: uMid, uEnd, sgn, len: Math.abs(uEnd - uMid) };
-      });
-      const cu = [uMid + sgn * 0.25, uEnd - sgn * 1.0];
+      // The stripe furthest from the cart first: nobody has to go home over wet paint.
+      const pieces = c.stripes
+        .map((s) => ({ u0: U(s.minX, s.minZ), u1: U(s.maxX, s.maxZ), vStart: vIn, vEnd: vOut, sgn: out, len: vHi - vLo }))
+        .map((p) => ({ ...p, u: (p.u0 + p.u1) / 2 }))
+        .filter((p) => (p.u - uMid) * sgn > 0)
+        .sort((a, b) => (b.u - a.u) * near);
+      const cu = [uMid + sgn * 0.06, uEnd - sgn * 1.0];
+      const [cIn, cOut] = [vIn - out * 0.45, vOut + out * 1.25];
       // In the order they are put out, so that each is a short walk from the last.
-      const cones = [{ u: cu[1], v: vLo - 0.45 }, { u: cu[0], v: vLo - 0.45 }];
-      if (n >= 4) for (const k of [-0.3, 0.3]) cones.push({ u: cu[0], v: vMid + k * (vHi - vLo) });
-      cones.push({ u: cu[0], v: vHi + 0.45 }, { u: cu[1], v: vHi + 0.45 });
-      const outer = [0, 1, cones.length - 2, cones.length - 1]; // the ones by the traffic, to see to
+      const cones = [{ u: cu[1], v: cIn }, { u: cu[0], v: cIn }];
+      if (vHi - vLo > 3) for (const k of [-0.3, 0.3]) cones.push({ u: cu[0], v: vMid + out * k * (vHi - vLo) });
+      cones.push({ u: cu[0], v: cOut }, { u: cu[1], v: cOut });
+      const outer = [0, 1]; // the ones to see to, where nobody is stepping backwards
       const roadEnd = uEnd + sgn * INSET;
       const closed = {
-        minX: Math.min(toX(uMid, vLo - 0.6), toX(roadEnd, vHi + 0.6)),
-        maxX: Math.max(toX(uMid, vLo - 0.6), toX(roadEnd, vHi + 0.6)),
-        minZ: Math.min(toZ(uMid, vLo - 0.6), toZ(roadEnd, vHi + 0.6)),
-        maxZ: Math.max(toZ(uMid, vLo - 0.6), toZ(roadEnd, vHi + 0.6)),
+        minX: Math.min(toX(uMid, vIn - out * 0.6), toX(roadEnd, vOut + out * 1.4)),
+        maxX: Math.max(toX(uMid, vIn - out * 0.6), toX(roadEnd, vOut + out * 1.4)),
+        minZ: Math.min(toZ(uMid, vIn - out * 0.6), toZ(roadEnd, vOut + out * 1.4)),
+        maxZ: Math.max(toZ(uMid, vIn - out * 0.6), toZ(roadEnd, vOut + out * 1.4)),
       };
       // Where the one not painting waits with the tray in the far half: in the coned lane, by its end.
-      const tray = { u: uEnd - sgn * 0.3, v: vLo - 0.25 };
-      return { sgn, uEnd, pieces, cones, outer, closed, tray, sign: { u: (uMid + uEnd) / 2, v: vLo - 0.45 } };
+      const tray = { u: uEnd + sgn * 0.15, v: vIn - out * 0.35 };
+      return { sgn, uEnd, pieces, cones, outer, closed, tray, sign: { u: (uMid + uEnd) / 2, v: cIn } };
     });
     // The cart is parked lengthways along the pavement, facing away from the crossing.
     const sv = V(c.side.x, c.side.z) > vMid ? 1 : -1;
@@ -259,7 +256,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     const fz = zAxis ? 0 : sv;
     const bl = Math.hypot(c.entry.x - c.side.x, c.entry.z - c.side.z) || 1;
     return {
-      c, zAxis, U, V, toX, toZ, yawOf, uLo, uHi, vLo, vHi, uMid, vMid, n, halves,
+      c, near, zAxis, U, V, toX, toZ, yawOf, uLo, uHi, vLo, vHi, uMid, vMid, n, halves,
       bx: (c.entry.x - c.side.x) / bl, // the way in, backwards: one step of it apart
       bz: (c.entry.z - c.side.z) / bl,
       cart: { x: c.side.x, z: c.side.z, yaw: cartYaw, fx, fz },
@@ -288,12 +285,12 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     job.nc = nc;
     const n = g.n;
     const window = (job.end - job.start) / MINUTES_PER_SECOND;
-    const fixed = ARRIVE + 4 * nc * CONE_T + 3 * SIGN_T + BACK + LEAVE;
+    const fixed = ARRIVE + 2 * nc * CONE_T + 2 * SIGN_T + REST + BACK + LEAVE;
     job.D = Math.max(PIECE_MIN, Math.min(PIECE_MAX, (window - fixed) / (2 * n) - GAP));
     job.tSetup = ARRIVE;
     job.tPaint[0] = ARRIVE + nc * CONE_T + SIGN_T;
     job.tMove = job.tPaint[0] + n * (job.D + GAP);
-    job.tPaint[1] = job.tMove + 2 * nc * CONE_T + SIGN_T; // each cone picked up, then put down
+    job.tPaint[1] = job.tMove + REST;
     job.tCollect = job.tPaint[1] + n * (job.D + GAP);
     job.tSignOff = job.tCollect + nc * CONE_T + SIGN_T;
     job.tLeave = job.tSignOff + BACK;
@@ -416,16 +413,10 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
           o.we = job.tPaint[0];
         }
       } else if (moving) {
-        // Each cone picked up in the first half and put down in the other, then the sign.
-        const j = Math.floor((t - job.tMove) / CONE_T);
-        if (j < 2 * nc) {
-          atCone(o, g, j % 2, j >> 1);
-          if (j % 2) o.carry = 'cone';
-          o.we = job.tMove + (j + 1) * CONE_T;
-        } else {
-          atSign(o, g, 1);
-          o.we = job.tPaint[1];
-        }
+        // A breather by the cart before the second coat.
+        o.mode = 'rest';
+        o.carry = 'bucket';
+        atHome(o, g, 1);
       } else if (t < job.tSignOff) {
         // Picked up the other way round, the sign last.
         const ci = Math.floor((t - job.tCollect) / CONE_T);
@@ -456,11 +447,11 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       const r = rollerInto(job, piece, t - t0, rollTmp);
       if (t < t0) {
         o.mode = 'toStripe';
-        stand(o, g, piece.uStart + piece.sgn * REACH1, piece.v, -piece.sgn, 0);
+        stand(o, g, piece.u, piece.vStart + piece.sgn * REACH1, 0, -piece.sgn);
         o.work = 1;
       } else {
         o.mode = 'paint';
-        stand(o, g, piece.uStart + piece.sgn * r.at, piece.v, -piece.sgn, 0);
+        stand(o, g, piece.u, piece.vStart + piece.sgn * r.at, 0, -piece.sgn);
         o.work = (r.reach - REACH0) / (REACH1 - REACH0);
       }
       return o;
@@ -471,15 +462,15 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     const half = g.halves[h];
     if (f < 0.35) {
       o.mode = 'tray';
-      if (h === 0) atHome(o, g, 1);
+      if (half.sgn === g.near) atHome(o, g, 1);
       else stand(o, g, half.tray.u, half.tray.v, -half.sgn, 0);
     } else if (f < 0.7) {
       o.mode = 'check';
       o.carry = 'clipboard';
       const other = half.pieces[j > 0 ? j - 1 : Math.min(n - 1, j + 1)];
-      stand(o, g, other.uEnd + other.sgn * 0.7, other.v, -other.sgn, 0);
-      o.lookX = g.toX(other.uStart, other.v);
-      o.lookZ = g.toZ(other.uStart, other.v);
+      stand(o, g, other.u, other.vEnd + other.sgn * 0.75, 0, -other.sgn);
+      o.lookX = g.toX(other.u, other.vStart);
+      o.lookZ = g.toZ(other.u, other.vStart);
     } else {
       o.mode = 'cone';
       o.carry = null;
@@ -488,16 +479,11 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     return o;
   }
 
-  // Is cone ci of half h out at time t? (The timetable waits for the carrier to get there.)
-  function coneOut(job, h, ci, t) {
-    const nc = job.nc;
-    if (h === 0) return t >= job.tSetup + (ci + 1) * CONE_T && t < job.tMove + (2 * ci + 1) * CONE_T;
-    return t >= job.tMove + (2 * ci + 2) * CONE_T && t < job.tCollect + (nc - ci) * CONE_T;
-  }
+  // Is cone ci out at time t? (The timetable waits for the carrier to get there.)
+  const coneOut = (job, ci, t) => t >= job.tSetup + (ci + 1) * CONE_T && t < job.tCollect + (job.nc - ci) * CONE_T;
   // Which half the sign stands by at time t, or -1.
   function signHalf(job, t) {
-    if (t < job.tPaint[0] || t >= job.tSignOff) return -1;
-    return t < job.tPaint[1] ? 0 : 1;
+    return t < job.tPaint[0] || t >= job.tSignOff ? -1 : 0;
   }
 
   // --- What can be seen ---
@@ -923,14 +909,12 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
   }
   // A strip of a stripe, between two fractions of its piece.
   function strip(mesh, i, g, piece, f0, f1, y) {
-    const ua = piece.uStart + piece.sgn * piece.len * f0;
-    const ub = piece.uStart + piece.sgn * piece.len * f1;
-    const du = Math.abs(ub - ua);
-    const dv = piece.v1 - piece.v0;
-    const cu = (ua + ub) / 2;
-    const sx = g.zAxis ? dv : du;
-    const sz = g.zAxis ? du : dv;
-    m4.makeScale(sx, 1, sz).setPosition(g.toX(cu, piece.v), y, g.toZ(cu, piece.v));
+    const va = piece.vStart + piece.sgn * piece.len * f0;
+    const vb = piece.vStart + piece.sgn * piece.len * f1;
+    const dv = Math.abs(vb - va);
+    const du = piece.u1 - piece.u0;
+    const cv = (va + vb) / 2;
+    m4.makeScale(g.zAxis ? dv : du, 1, g.zAxis ? du : dv).setPosition(g.toX(piece.u, cv), y, g.toZ(piece.u, cv));
     mesh.setMatrixAt(i, m4);
   }
 
@@ -947,8 +931,8 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       const N = g.n * 2;
       for (let k = 0; k < N; k++) {
         const pc = pieceOf(job, k);
-        if (v < pc.v0 - 0.12 || v > pc.v1 + 0.12) continue;
-        const f = ((u - pc.uStart) * pc.sgn) / pc.len;
+        if (u < pc.u0 - 0.12 || u > pc.u1 + 0.12) continue;
+        const f = ((v - pc.vStart) * pc.sgn) / pc.len;
         const dry = Math.max(0, Math.min(1, (t - pieceStart(job, k) - DRY) / job.D));
         if (f >= dry - 0.03 && f <= job.p[k] + 0.03 && job.p[k] > dry) return true;
       }
@@ -998,7 +982,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
             const reach = c.a.person.workReach || REACH0;
             tip.x = c.a.x - Math.sin(c.a.yaw) * reach;
             tip.z = c.a.z - Math.cos(c.a.yaw) * reach;
-            const f = ((job.g.U(tip.x, tip.z) - piece.uStart) * piece.sgn) / piece.len;
+            const f = ((job.g.V(tip.x, tip.z) - piece.vStart) * piece.sgn) / piece.len;
             if (f > job.p[o.k]) job.p[o.k] = Math.min(1, f);
           } else if (!c.a.hidden) wait = true; // talking, or somebody in the way: the work waits
         } else if (o.we >= 0 && !c.a.hidden && st.t > o.we - 0.25 && (!c.driven || Math.hypot(o.x - c.a.x, o.z - c.a.z) > 0.6)) {
@@ -1046,20 +1030,16 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     cartNow.on = signNow.on = false;
     if (job) {
       const g = job.g;
-      for (let h = 0; h < 2; h++) {
-        const half = g.halves[h];
-        let any = false;
-        for (let ci = 0; ci < job.nc; ci++) {
-          if (!coneOut(job, h, ci, t)) continue;
-          any = true;
-          const cn = half.cones[ci];
-          const c = conesNow[coneCount++];
-          c.x = g.toX(cn.u, cn.v);
-          c.z = g.toZ(cn.u, cn.v);
-        }
-        // The last half stays shut until the cone carrier is back on the pavement.
-        if (any || (h === 1 && t >= job.tCollect && t < job.tLeave)) closed.push(half.closed);
+      const half = g.halves[0];
+      for (let ci = 0; ci < job.nc; ci++) {
+        if (!coneOut(job, ci, t)) continue;
+        const cn = half.cones[ci];
+        const c = conesNow[coneCount++];
+        c.x = g.toX(cn.u, cn.v);
+        c.z = g.toZ(cn.u, cn.v);
       }
+      // Shut from before the first cone until their carrier is back on the pavement.
+      if (t >= job.tSetup && t < job.tLeave) closed.push(half.closed);
       const sh = signHalf(job, t);
       if (sh >= 0) {
         const s = g.halves[sh].sign;
@@ -1139,7 +1119,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       for (let k = 0; k < N; k++) {
         const pc = pieceOf(job, k);
         const p = job.p[k];
-        if (p < 0.999) strip(scuff, ns++, g, pc, p, 1, 0.012);
+        if (p < 0.999 && k < g.n) strip(scuff, ns++, g, pc, p, 1, 0.012);
         const dry = Math.max(0, Math.min(p, (t - pieceStart(job, k) - DRY) / job.D));
         if (p - dry > 0.002) strip(wet, nw++, g, pc, dry, p, 0.013);
       }
@@ -1285,6 +1265,12 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       return signNow;
     },
     plan: (shift, t, i) => (jobs[shift].on ? { ...plan(jobs[shift], t, i, { mode: 'off' }) } : null),
+    // Piece k of a shift: where its stripe is, and which way along it they go.
+    pieceAt(shift, k) {
+      const g = jobs[shift].g;
+      const p = pieceOf(jobs[shift], k);
+      return { from: { x: g.toX(p.u, p.vStart), z: g.toZ(p.u, p.vStart) }, to: { x: g.toX(p.u, p.vEnd), z: g.toZ(p.u, p.vEnd) }, len: p.len };
+    },
     timetable(shift) {
       const j = jobs[shift];
       return j.on ? { D: j.D, tSetup: j.tSetup, tPaint: [...j.tPaint], tMove: j.tMove, tCollect: j.tCollect, tLeave: j.tLeave, tGone: j.tGone, pieces: j.g.n * 2, start: j.start, end: j.end } : null;

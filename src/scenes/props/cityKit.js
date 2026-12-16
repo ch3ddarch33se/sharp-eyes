@@ -213,6 +213,16 @@ export const DOOR = { w: 1.0, h: 2.1, sill: 0.12, depth: 1.3 };
 
 // --- The kit ---------------------------------------------------------------------------------------
 
+// The bars of a zebra across a road from a0 to a1 (painted edge to painted edge): as many on each
+// side of the middle, half a metre wide and nearly as far apart. -> [[from, to], ...], low to high
+export function zebraBars(a0, a1) {
+  const lo = Math.min(a0, a1);
+  const len = Math.abs(a1 - a0);
+  const n = 2 * Math.max(1, Math.round((len + 0.47) / 0.97 / 2));
+  const pitch = (len - 0.5) / (n - 1);
+  return Array.from({ length: n }, (_, i) => [lo + i * pitch, lo + i * pitch + 0.5]);
+}
+
 export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}) {
   const textures = [];
   const keepTex = (t) => {
@@ -485,16 +495,14 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
         from = Math.max(from, g1);
       }
     }
-    // Zebra stripes for someone walking along `axis`; all of them change colour together.
+    // A zebra for someone walking along `axis` from a0 to a1, between b0 and b1: bars along the way
+    // the traffic goes, side by side across the road; all of them change colour together.
     function zebra(axis, a0, a1, b0, b1) {
       const lo = Math.min(b0, b1);
       const hi = Math.max(b0, b1);
-      const n = Math.max(1, Math.round((hi - lo + 0.55) / 1.0));
-      const gap = (hi - lo - n * 0.45) / Math.max(1, n - 1);
-      for (let i = 0; i < n; i++) {
-        const b = lo + i * (0.45 + gap);
-        if (axis === 'z') flat('stripes', b, b + 0.45, a0, a1, 0.01);
-        else flat('stripes', a0, a1, b, b + 0.45, 0.01);
+      for (const [from, to] of zebraBars(a0, a1)) {
+        if (axis === 'z') flat('stripes', lo, hi, from, to, 0.01);
+        else flat('stripes', from, to, lo, hi, 0.01);
       }
       // Blistered slabs on the pavement at both ends, for feet that cannot see the stripes.
       const s0 = Math.min(a0, a1);

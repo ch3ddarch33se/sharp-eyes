@@ -22,6 +22,10 @@ export const PERSON_ROOM = 0.5; // how far to the side of a car a person still c
 export const PERSON_GAP = 2.5; // where a car stops short of a person
 export const HARD_GAP = 0.7; // never closer than this to a person ahead, braking or not
 export const SIDE_GAP = 0.35; // nor this close beside one
+const THING_ROOM = 0.3; // the same for a traffic cone or a bicycle left lying: less, but never over it
+const THING_SIDE = 0.2;
+const roomOf = (people, k) => (people.thing && people.thing[k] ? THING_ROOM : PERSON_ROOM);
+const sideOf = (people, k) => (people.thing && people.thing[k] ? THING_SIDE : SIDE_GAP);
 const SWING_IN = 0.3; // how far a car will swing toward the middle line to pass somebody (each path may say less or more)
 const SWING_OUT = 0.4; // and toward the kerb (never on a bend: the body would ride up onto the pavement)
 const SWING_RATE = 0.25; // metres sideways for every metre along, at most: it steers across, it never slides
@@ -508,7 +512,6 @@ export function stepCars(cars, dt, people, busy) {
     // little to either side within its road to pass somebody slowly (never the player: for the
     // player it always stops). Each person rules out a band of swings; the smallest swing left
     // over is taken, and if there is none the car stops short of the nearest.
-    const reach = c.W / 2 + PERSON_ROOM;
     bands.n = 0;
     let firstD = 99;
     let firstK = -1;
@@ -523,6 +526,7 @@ export function stepCars(cars, dt, people, busy) {
         if (f < -0.5 || f >= 0.5) continue; // each person is met at one sample only
         const l = dx * cs - dz * sn;
         const player = k === 0;
+        const reach = c.W / 2 + roomOf(people, k);
         if (player ? Math.abs(l) < reach + 0.3 || Math.abs(l - c.off) < reach + 0.3 : Math.abs(l) < reach + SWING_IN + 0.1) {
           if (player || bands.n >= MAX_BANDS) {
             if (d < firstD) {
@@ -607,8 +611,9 @@ export function stepCars(cars, dt, people, busy) {
             const f = dx * sn + dz * cs;
             const l = dx * cs - dz * sn;
             const then = Math.hypot(Math.max(0, Math.abs(f) - c.L / 2), Math.max(0, Math.abs(l) - c.W / 2));
-            const ahead = f > 0 && f < c.L / 2 + HARD_GAP + 0.3 && Math.abs(l) < c.W / 2 + SIDE_GAP + 0.05;
-            if (!ahead && then >= SIDE_GAP + 0.1) continue;
+            const side = sideOf(people, k);
+            const ahead = f > 0 && f < c.L / 2 + HARD_GAP + 0.3 && Math.abs(l) < c.W / 2 + side + 0.05;
+            if (!ahead && then >= side + 0.1) continue;
             // Only if it would bring the body closer than it is now.
             const ex = people.x[k] - c.x;
             const ez = people.z[k] - c.z;
@@ -807,11 +812,12 @@ function tooClose(c, ds, people) {
     const dz = people.z[k] - nz;
     const f = dx * sn + dz * cs; // forwards
     const l = dx * cs - dz * sn; // sideways
-    if (f > 0 && f < c.L / 2 + HARD_GAP && Math.abs(l) < c.W / 2 + SIDE_GAP) return true;
+    const side = sideOf(people, k);
+    if (f > 0 && f < c.L / 2 + HARD_GAP && Math.abs(l) < c.W / 2 + side) return true;
     const now = boxGap(c.x, c.z, c.yaw, c.L, c.W, people.x[k], people.z[k]);
     if (now > 1.5) continue;
     const then = Math.hypot(Math.max(0, Math.abs(f) - c.L / 2), Math.max(0, Math.abs(l) - c.W / 2));
-    if (then < SIDE_GAP && then < now) return true;
+    if (then < side && then < now) return true;
   }
   return false;
 }
@@ -835,7 +841,7 @@ function sideClose(c, off, people) {
     const dz = people.z[k] - spot.z;
     const f = dx * sn + dz * cs;
     const l = dx * cs - dz * sn;
-    if (Math.abs(f) < c.L / 2 + HARD_GAP && Math.abs(l) < c.W / 2 + SIDE_GAP) return true;
+    if (Math.abs(f) < c.L / 2 + HARD_GAP && Math.abs(l) < c.W / 2 + sideOf(people, k)) return true;
   }
   return false;
 }

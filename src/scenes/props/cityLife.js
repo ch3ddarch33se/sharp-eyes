@@ -31,6 +31,7 @@ const PLAYER_RUN_GAP = 1.4;
 const PLAYER_HARD = 0.9; // never nearer than this by their own step
 const PEER_GAP = 0.68;
 const PEER_HARD = 0.45;
+const BODY = 0.48; // two people are never nearer than this, middle to middle (the children a little)
 const ESCAPE = 0.3; // this deep inside a car's outline (with its margin), they step out first
 const SLOW_STEP = 0.45; // m/s: as fast as anybody steps back or aside without turning
 const LEAVE = 1.6; // how far off their footpath line people may go round somebody
@@ -503,6 +504,57 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       if (fw > 0.5 || a.sideT > 0.6) {
         a.yawT = faceYaw(a.vx, a.vz);
         a.turnRate = TURN;
+      }
+    }
+  }
+
+  // Whatever everybody's own steps came to: two bodies are never in the same place. Each gives a
+  // little, the one standing less than the one walking, and slips by on the right.
+  const close = [];
+  function nudge(a, dx, dz, dt) {
+    const x = a.x + dx;
+    const z = a.z + dz;
+    if (a.box && (x < a.box.minX || x > a.box.maxX || z < a.box.minZ || z > a.box.maxZ)) return;
+    if (!openAt(x, z) && openAt(a.x, a.z)) return;
+    if (solid(x, z) > solid(a.x, a.z) + 1e-4) return;
+    if (road(x, z) && !road(a.x, a.z)) return; // not off the kerb
+    if (P.seen && Math.hypot(x - P.x, z - P.z) < Math.min(PLAYER_HARD, distP(a.x, a.z))) return;
+    a.x = x;
+    a.z = z;
+    a.gaveX = (a.gaveX || 0) + dx;
+    a.gaveZ = (a.gaveZ || 0) + dz;
+  }
+  // (Whoever is busy getting out of the player's way, or has come for them, is given way to.)
+  const gives = (a) => (a.sitting || a.talking || a.kind === 'wall' ? 0 : a.kind === 'official' ? 0.05 : (a.v > 0.05 ? 1 : 0.4) * (distP(a.x, a.z) < 1.8 ? 0.1 : 1));
+  function keepApart(dt) {
+    if (!(dt > 0)) return;
+    close.length = 0;
+    for (const a of people) if (!a.hidden && distP(a.x, a.z) < FULL + 12) close.push(a);
+    for (let i = 0; i < close.length; i++) {
+      const a = close[i];
+      for (let j = i + 1; j < close.length; j++) {
+        const b = close[j];
+        let dx = b.x - a.x;
+        let dz = b.z - a.z;
+        if (dx > BODY || dx < -BODY || dz > BODY || dz < -BODY) continue;
+        let d = Math.hypot(dx, dz);
+        const room = a.role === 'child' && b.role === 'child' ? 0.4 : BODY;
+        if (d >= room) continue;
+        if (a.kind === 'official' && b.kind === 'official') continue; // always side by side
+        const wa = gives(a);
+        const wb = gives(b);
+        if (!(wa + wb)) continue;
+        if (d < 1e-3) {
+          dx = Math.sin(i);
+          dz = Math.cos(i);
+          d = 1;
+        }
+        const by = Math.min(room - Math.min(d, room), 2.6 * dt) / (wa + wb);
+        // Out, and a little round: two who meet head on pass each other.
+        const ux = (dx - 0.5 * dz) / d;
+        const uz = (dz + 0.5 * dx) / d;
+        nudge(a, -ux * by * wa, -uz * by * wa, dt);
+        nudge(b, ux * by * wb, uz * by * wb, dt);
       }
     }
   }
@@ -3579,6 +3631,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     updateYard(dt);
     updateOfficials(dt);
     updateEvents(dt);
+    keepApart(dt);
     for (const a of people) {
       // Not moved this frame: standing.
       if (!a.stepped) {
@@ -3590,6 +3643,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         a.wx = a.vx;
         a.wz = a.vz;
         a.v = 0;
+      }
+      if (a.gaveX || a.gaveZ) {
+        // The legs go with the ground, pushed or not.
+        if (dt > 0) a.v = Math.hypot((a.stepped ? a.vx : 0) + a.gaveX / dt, (a.stepped ? a.vz : 0) + a.gaveZ / dt);
+        a.gaveX = a.gaveZ = 0;
       }
       a.stepped = false;
       if (a.hidden) continue;
