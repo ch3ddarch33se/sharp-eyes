@@ -8,6 +8,8 @@
 // places.cheerful: back from the Wellness Centre. Bright, rested, word-perfect. They never say
 // where they have been.
 
+import { ANY_OFFICIAL, COAT_WORDS, HALLWAY_WORDS, ARE_YOU_ONE, OFFICIALS_ARE, THE_WALKER_IS } from './words.js';
+
 // Asking the way somewhere, however it is put.
 const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'direction', 'how far'];
 
@@ -120,6 +122,57 @@ export default {
         'I hear people come back so rested. Not that I know anyone.',
         'For your peace of mind. It says so.',
       ],
+    },
+    {
+      id: 'notMe',
+      keywords: ARE_YOU_ONE,
+      lines: ['Me? No. I do forms. Why, do I look like one?', 'No! No. Don\'t say that so loudly.', 'Would I be this late if I was?'], // NEW
+      // The same question, put to somebody who is not an ordinary adult.
+      as: {
+        student: ['Me? I\'m sixteen. I can\'t even drive.', 'Ha. If I was, I\'d have a better lunch.'], // NEW
+        parent: ['Me? I can\'t even get them to keep their shoes on.'], // NEW
+        elder: ['At my age? Bless you. No.'], // NEW
+        worker: ['In these overalls?'], // NEW
+        teacher: ['I\'m a teacher. It\'s quite different. Mostly.'], // NEW
+        official: ['We work for the city. Is that what you\'re asking?'], // NEW
+        observer: ['Me? Ha! No, I\'m just friendly. Why, do you know one?'], // NEW
+      },
+    },
+    {
+      id: 'walker', // the man who walks past on every lap of the hallway
+      topic: THE_WALKER_IS,
+      keywords: COAT_WORDS,
+      also: HALLWAY_WORDS,
+      lines: [
+        'The one who walks past you in there? He\'s always there. I\'ve never seen his face.', // NEW
+        'He\'s there in loop zero. If he\'s the same, he\'s the same. I keep walking.', // NEW
+        'I don\'t look at him. I don\'t think he looks at us.', // NEW
+      ],
+      as: {
+        student: ['The guy who never looks up? I said good morning to him once. Nothing. Not even a blink.'], // NEW
+        elder: ['There\'s always been one. I don\'t say it\'s always been the same one.'], // NEW
+        official: ['Somebody walks past you in there? How interesting. What does he look like?'], // NEW
+        observer: ['Ooh, you noticed him? What do you think he\'s doing in there?'], // NEW
+      },
+    },
+    {
+      id: 'officials',
+      topic: OFFICIALS_ARE,
+      keywords: ANY_OFFICIAL,
+      lines: [
+        'Them? They work for the city. Very polite. I\'d keep walking.', // NEW
+        'Always two. I\'ve never seen one run. I\'ve never seen one need to.', // NEW
+        'Don\'t look round. If it\'s you they want, they\'ll say good morning.', // NEW
+      ],
+      as: {
+        student: ['City people. They don\'t run. It\'s worse that they don\'t run.', 'They came into our class once. Really nice. Nobody ate lunch.', 'If they look at you, be boring. Be so boring.'], // NEW
+        parent: ['They\'re from the city, sweetheart. We wave, don\'t we? We always wave.', 'Nothing to worry about. We just hold hands when they go by. We always do.'], // NEW
+        elder: ['Same coats as when I was young. Different people in them. I think.', 'Sit still and they go past. Mostly they go past.'], // NEW
+        worker: ['They sign for things. I don\'t ask what.', 'They\'re not on my sheet and I\'m not on their list. Suits me.'], // NEW
+        teacher: ['From the city. We stand up when they come into the room.', 'They visit the class now and then. They sit at the back and count.'], // NEW
+        official: ['That would be us. Do we worry you?', 'We only walk about and see that everyone is well. Are you well?', 'We have a list. We like to say good morning to everyone on it.'], // NEW
+        observer: ['Oh, they\'re lovely! Why, have they been asking about you?', 'They only want to help. Is there something you\'d like help with?'], // NEW
+      },
     },
     {
       id: 'observers',
@@ -271,6 +324,15 @@ export default {
           ],
         },
         {
+          id: 'officials',
+          topic: OFFICIALS_ARE,
+          keywords: ANY_OFFICIAL,
+          lines: [
+            'Are they looking this way? Don\'t look. Are they?', // NEW
+            'I haven\'t done anything. If they ask you, I haven\'t done anything.', // NEW
+          ],
+        },
+        {
           id: 'observers',
           keywords: ['observer', 'informant', 'watching', 'watched', 'undercover', 'spy', 'spies'],
           lines: [
@@ -312,6 +374,15 @@ export default {
             'If your bill\'s high, walk better. It really is that simple.',
           ],
         },
+        {
+          id: 'officials',
+          topic: OFFICIALS_ARE,
+          keywords: ANY_OFFICIAL,
+          lines: [
+            'They nod at me. They don\'t nod at everyone.', // NEW
+            'If there\'s nothing on your record, they\'re just two people in good coats.', // NEW
+          ],
+        },
       ],
     },
     cheerful: {
@@ -343,6 +414,15 @@ export default {
             'Lost? Nobody\'s lost. Everybody\'s exactly where they should be.',
             'Forty days lost, one rule found! That\'s the only lost I know.',
             'People come and go. It\'s nothing to worry about. I don\'t worry anymore.',
+          ],
+        },
+        {
+          id: 'officials',
+          topic: OFFICIALS_ARE,
+          keywords: ANY_OFFICIAL,
+          lines: [
+            'They walked along with me once. I don\'t remember where. It was a lovely walk.', // NEW
+            'Such kind faces. I\'d go anywhere with them.', // NEW
           ],
         },
       ],

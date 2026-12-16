@@ -24,6 +24,7 @@ export function createInteractables({ view, hud, clear = null }) {
   const to = new THREE.Vector3();
   let current = null;
   let shownLabel = null;
+  let wasActive = false;
   const labelOf = (it) => (typeof it.label === 'function' ? it.label() : it.label) || '';
 
   function pick() {
@@ -74,8 +75,11 @@ export function createInteractables({ view, hud, clear = null }) {
       const label = current ? labelOf(current) : '';
       // While there is one it is said again every frame, so that it always names the key
       // that does it now; saying the same thing twice costs nothing.
-      if (label || label !== shownLabel) hud.setPrompt(label);
+      // (After a conversation the hint is said again even when there is nothing: the one from
+      // before may be back on the screen, and whoever it was about has gone.)
+      if (label || label !== shownLabel || (active && !wasActive)) hud.setPrompt(label);
       shownLabel = label;
+      wasActive = active;
     },
     interact() {
       if (!current || !current.use) return false;

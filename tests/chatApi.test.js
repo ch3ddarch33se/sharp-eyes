@@ -589,7 +589,7 @@ test('anyone on the street: the citizen and the places they are met', () => {
 
 // --- The person being played (December) ----------------------------------------------------------
 import { readAbout, describeAbout, forbiddenTalk, plainHistory } from '../api/_core.js';
-import { QUIRKS, MOODS, FORBIDDEN_TALK, GO_PLACES } from '../src/data/dialogue/prompts.js';
+import { QUIRKS, CHILD_QUIRKS, MOODS, FORBIDDEN_TALK, GO_PLACES, CANON_ABOUT } from '../src/data/dialogue/prompts.js';
 import { ROLES, ERRANDS } from '../src/data/routines.js';
 
 test('what the browser says about the person is checked against fixed tables and ranges', () => {
@@ -618,6 +618,41 @@ test('the person in words: role, errand, weekday and time, trust, and one habit 
   assert.equal(habit(43), habit(3), 'chosen from forty by the number');
   assert.equal(QUIRKS.length, 40);
   assert.equal(new Set(QUIRKS).size, 40);
+});
+
+test('every kind of person can be described, and only some of them have a habit', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  for (const role of Object.keys(ROLES)) {
+    for (const who of [0, 7, 39, 999]) {
+      const about = readAbout({ role, who, day: 2, minutes: 500, trust: 0 });
+      const text = describeAbout(about).join('\n');
+      const has = (list) => list.some((q) => text.includes(q));
+      if (role === 'child') assert.ok(has(CHILD_QUIRKS), `${role} ${who}`);
+      else if (role === 'official' || role === 'observer') assert.ok(!has(QUIRKS) && !has(CHILD_QUIRKS), `${role} ${who}: calm, or friendly, and nothing else`);
+      else assert.ok(has(QUIRKS), `${role} ${who}`);
+      const sys = buildMessages({ id: 'citizen', place: 'block', text: 'hello', history: [], about }, d)[0].content;
+      assert.ok(sys.includes(ROLES[role].is));
+      // One voice each, never two that contradict each other.
+      const { voice, voiceAs } = CHARACTER_PROMPTS.citizen;
+      assert.equal(sys.includes(voice), role === 'adult', `${role}: the ordinary citizen's voice`);
+      for (const [r, v] of Object.entries(voiceAs)) assert.equal(sys.includes(v), r === role, `${role} speaking as ${r}`);
+    }
+  }
+  assert.equal(new Set(CHILD_QUIRKS).size, CHILD_QUIRKS.length);
+});
+
+test('the two in grey coats do not go pale when somebody asks what nobody asks', () => {
+  assert.equal(forbiddenTalk({ role: 'official', trust: 0 }), FORBIDDEN_TALK.official);
+  assert.equal(forbiddenTalk({ role: 'official', trust: 3 }), FORBIDDEN_TALK.official);
+  assert.ok(!/pale|lower your voice|admit/i.test(FORBIDDEN_TALK.official));
+});
+
+test('a reply about "losing points" is put right; a number of points is thrown away', () => {
+  assert.equal(cleanReply("I'm just trying to get home without losing points."), "I'm just trying to get home without losing percentiles.");
+  assert.equal(cleanReply('You get points? Lucky.'), 'You get percentiles? Lucky.');
+  assert.equal(cleanReply('He points at the walk.'), 'He points at the walk.');
+  assert.equal(cleanReply('That is the point of it.'), 'That is the point of it.');
+  assert.equal(cleanReply('I lost 5 points for that.'), '');
 });
 
 test('forbidden subjects: most go pale, a friend admits one small thing, an observer wants more', () => {
@@ -701,4 +736,18 @@ test('once the game says what time it is, the place says only where, and Mom is 
   assert.match(mom, /Shut that window/);
   assert.ok(!mom.includes('You do not know this person'));
   assert.ok(!/Daniel|Danny|Theo/.test(mom));
+});
+
+test('asked about the two in grey coats, the model is told what that person would say', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  const g = CHARACTERS.citizen.groups.find((x) => x.id === 'officials');
+  const sys = (role, text = 'who are the people in grey coats?') => buildMessages({ id: 'citizen', place: 'block', text, history: [], about: readAbout({ role, who: 3, day: 2, minutes: 500 }) }, d)[0].content;
+  for (const line of g.lines) assert.ok(sys('adult').includes(`\n- ${line}\n`), line);
+  for (const line of g.as.official) assert.ok(sys('official').includes(`\n- ${line}\n`), line);
+  // And who "they" are, in so many words.
+  assert.ok(sys('adult', 'what happens if they catch me?').includes(CANON_ABOUT.replace('{topic}', g.topic)));
+  assert.ok(!sys('adult', 'why are there cameras').includes(CANON_ABOUT.split('{topic}')[0]), 'other subjects explain themselves');
+  for (const line of g.lines) assert.ok(!sys('official').includes(line), `an official says of themselves: ${line}`);
+  // Not a word about them until somebody asks.
+  for (const line of g.lines) assert.ok(!sys('adult', 'hello').includes(line), line);
 });

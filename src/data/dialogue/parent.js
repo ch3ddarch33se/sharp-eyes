@@ -4,6 +4,8 @@
 // and her patience. Asked about the things nobody asks, she closes the window first, and then
 // says less than she means.
 
+import { ANY_OFFICIAL, COAT_WORDS, HALLWAY_WORDS, ARE_YOU_ONE, OFFICIALS_ARE, THE_WALKER_IS } from './words.js';
+
 const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'how far'];
 
 export default {
@@ -102,6 +104,26 @@ export default {
       weekend: ['No shift today. Rest. Rest is free.', 'Weekend, love. Work\'s shut. Thank goodness.', 'Nobody works today. Except me.'], // NEW
     },
     {
+      id: 'notMe',
+      keywords: ARE_YOU_ONE,
+      lines: [
+        'She shuts the window first. "I\'m your mother. Don\'t joke about that, love. Not out loud."', // NEW
+        'She laughs, and then she checks the window. "No, love. I\'m the one who does the dishes."', // NEW
+        'She holds up a wet plate. "Does this look like a list to you?"', // NEW
+      ],
+    },
+    {
+      id: 'walker', // the man who walks past on every lap of the hallway
+      topic: THE_WALKER_IS,
+      keywords: COAT_WORDS,
+      also: HALLWAY_WORDS,
+      lines: [
+        'She shuts the window first. "Don\'t look at his face, love. Look at the details."', // NEW
+        'She closes the window. "He walks past, you walk past. That\'s all that happens in there."', // NEW
+        'She pulls the window to. "I said good morning to him once. He didn\'t hear me. I don\'t think he hears anybody."', // NEW
+      ],
+    },
+    {
       id: 'walk',
       keywords: ['walk', 'hallway', 'loop', 'exit', 'wristband', 'band'],
       lines: ['Have you done your walk? Do your walk. Before nine.', 'Eyes on the details. Eight in a row and you\'re out. You know this.', 'Don\'t hesitate in there. They write down the hesitating.'], // NEW
@@ -179,6 +201,16 @@ export default {
       id: 'statue',
       keywords: ['bronze', 'statue', 'plaque', 'chant', 'forty'],
       lines: ['Forty days lost, one rule found. I said it too, at your age.', 'Don\'t lean on the statue. People notice who leans.', 'He points at the walk. That\'s all he\'s for.'], // NEW
+    },
+    {
+      id: 'officials',
+      topic: OFFICIALS_ARE,
+      keywords: ANY_OFFICIAL,
+      lines: [
+        'She shuts the window first. "They\'re only ever polite, love. That\'s the part I don\'t like."', // NEW
+        'She closes the window. "If they say good morning, you say good morning. And then you come home."', // NEW
+        'She pulls the window to. "They only come for people who give them a reason. Don\'t be a reason."', // NEW
+      ],
     },
     {
       id: 'observers',

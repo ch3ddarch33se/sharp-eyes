@@ -6,6 +6,8 @@
 // places.cheerful (later Days): the same person, bright, rested and word-perfect.
 // The change is never explained.
 
+import { ANY_OFFICIAL, COAT_WORDS, HALLWAY_WORDS, ARE_YOU_ONE, OFFICIALS_ARE, THE_WALKER_IS } from './words.js';
+
 // Asking the way somewhere, however it is put.
 const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'direction', 'how far'];
 
@@ -140,6 +142,32 @@ export default {
         "The bronze man's been pointing at that entrance as long as I can remember. I've never asked what's past it.",
         "\"Forty days lost, one rule found.\" The little ones chant it every morning, and I know it in my sleep, when I get any.",
         "Have you noticed his face isn't on the posters much now? No? Neither have I. Anyway.",
+      ],
+    },
+    {
+      id: 'notMe',
+      keywords: ARE_YOU_ONE,
+      lines: ["Me? I can't even get the hammering stopped. Anyway.", "If I was, I'd sleep better. Anyway.", "No! I grumble. They never grumble. Anyway."], // NEW
+    },
+    {
+      id: 'walker', // the man who walks past on every lap of the hallway
+      topic: THE_WALKER_IS,
+      keywords: COAT_WORDS,
+      also: HALLWAY_WORDS,
+      lines: [
+        "The man in there? I don't look at him. I've a feeling I'd know him. Anyway.", // NEW
+        "He walks past, I walk past. Nobody says good morning in there. Anyway.", // NEW
+        "Always the same coat. You'd think somebody would wash it for him. Anyway.", // NEW
+      ],
+    },
+    {
+      id: 'officials',
+      topic: OFFICIALS_ARE,
+      keywords: ANY_OFFICIAL,
+      lines: [
+        "Two of them, always two. They say good morning, I say good morning. That's as much as I want to say to them. Anyway.", // NEW
+        "I've never seen one run. I've never seen one need to. Anyway.", // NEW
+        "They work for the city. Good coats. Warm, I expect. Anyway.", // NEW
       ],
     },
     {
@@ -306,6 +334,31 @@ export default {
             "\"Forty days lost, one rule found, sharp eyes keep us safe.\" Lovely, isn't it?",
             "He's pointing the way. All we have to do is follow.",
             "The new posters are so friendly. That smile could be anyone's.",
+          ],
+        },
+        {
+          id: 'notMe',
+          keywords: ARE_YOU_ONE,
+          lines: ["Me? I'm nobody at all. It's lovely.", "Oh, I'd love to be! Such good coats."], // NEW
+        },
+        {
+          id: 'walker',
+          topic: THE_WALKER_IS,
+          keywords: COAT_WORDS,
+          also: HALLWAY_WORDS,
+          lines: [
+            "Is there a man in there? I only look for what's different. And nothing's different!", // NEW
+            "I'm sure he's very happy. Everyone's where they should be.", // NEW
+          ],
+        },
+        {
+          id: 'officials',
+          topic: OFFICIALS_ARE,
+          keywords: ANY_OFFICIAL,
+          lines: [
+            "Such polite people. And so patient with me.", // NEW
+            "Lovely coats. Lovely manners. I always stop and say good morning now.", // NEW
+            "I can't think why anyone would cross the street to get away from them.", // NEW
           ],
         },
         {

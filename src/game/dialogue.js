@@ -5,7 +5,9 @@
 //   { id, name, hint, greeting: [...], groups: [{ id, keywords: [...], lines: [...] }],
 //     generic: [...], goodbye: [...], places: { kitchen: { greeting, generic, groups } } }
 // A group may also have `also: [...]`: then the line needs one of those words as well ("where"
-// and "walk"), so that asking the way to a place is told apart from asking about it.
+// and "walk"), so that asking the way to a place is told apart from asking about it. And
+// `as: { student: [...], official: [...] }`: other lines for the same topic, by who is speaking;
+// and `topic: '...'`, a few words for the model on who or what "they" and "him" are.
 // or, for someone who only ever says one thing:  { id, name, only: '...' }
 //
 // reply() reads what the player typed the way a classmate types it ("hru", "wat r u doing") and
@@ -225,6 +227,11 @@ const SOCIAL = new Set(['what', 'why', 'yes', 'no', 'lol', 'ok', 'greet', 'bye',
 const WARM = new Set(['kind', 'thanks', 'how', 'helpOffer', 'remember']);
 const LANDS = new Set(['child', 'student', 'elder', 'parent', 'teacher', 'adult', 'worker']); // a joke lands with them
 const WATCHING = new Set(['official', 'observer']);
+// Small talk for which the model is shown how this person would put it (topicOn below).
+const SMALL_TALK = new Set([
+  'greet', 'how', 'who', 'name', 'age', 'doing', 'going', 'likeHere', 'happy', 'real', 'joke', 'love', 'rude', 'come', 'late', 'skipping',
+  'beg', 'broke', 'lost', 'help', 'kind', 'tired', 'friend', 'school', 'work', 'weather',
+]);
 const EASY = new Set(['child', 'student', 'observer']); // come along without being asked twice
 
 // Words that show somebody remembered what this person is out doing.
@@ -338,6 +345,18 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     const ids = new Set(local.map((g) => g.id));
     return [...local, ...(char.groups || []).filter((g) => !ids.has(g.id))];
   }
+
+  // What this person says on a topic: a topic may keep other lines for some roles (`as`), because
+  // an official asked about the officials does not talk the way a passer-by does. A place that
+  // has its own lines for the topic (a nervous person, a cheerful one) leaves those alone.
+  const asRole = (char, g, role) => {
+    const as = g.as || ((char.groups || []).find((x) => x.id === g.id) || {}).as;
+    return as && Object.hasOwn(as, role) ? list(as[role]) : [];
+  };
+  const topicLines = (char, g, role) => {
+    const own = asRole(char, g, role);
+    return own.length ? own : list(g.lines);
+  };
 
   function pickList(char, place, field) {
     const here = placeOf(char, place);
@@ -561,7 +580,10 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       const local = here && Array.isArray(here.groups) && here.groups.includes(g);
       const weekend = ['Saturday', 'Sunday'].includes(vars.weekday);
       const pickFrom = (about.walked && list(g.done).length && 'done') || (weekend && list(g.weekend).length && 'weekend') || 'lines';
-      const line = say(`${char.id}/${local ? place : ''}/g:${group}${pickFrom === 'lines' ? '' : `:${pickFrom}`}`, g[pickFrom], vars, saidBy(history));
+      const own = pickFrom === 'lines' && asRole(char, g, role).length;
+      const line = own
+        ? say(`${char.id}//g:${group}@${role}`, asRole(char, g, role), vars, saidBy(history))
+        : say(`${char.id}/${local ? place : ''}/g:${group}${pickFrom === 'lines' ? '' : `:${pickFrom}`}`, g[pickFrom], vars, saidBy(history));
       if (line) return out(line, group);
     }
     const { key: gk, lines } = genericFor(char, role, place);
@@ -635,10 +657,41 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       return matchGroup(character(id), text, place);
     },
 
-    // Every line of the group that would answer this text ([] when none would).
-    linesOn(id, text, { place } = {}) {
-      const groupId = this.match(id, text, { place });
-      return groupId ? list(groupsFor(character(id), place).find((g) => g.id === groupId).lines) : [];
+    // What would answer this text: { id, topic, lines }, or null when nothing would. The lines
+    // are all of them, as somebody of this role would put it: a child in the street knows what
+    // a second grader knows, and a question nobody is meant to ask frightens an elder and
+    // delights an observer, the same as in reply(). `talk` is true for small talk, where the
+    // lines are only the kind of thing they say.
+    topicOn(id, text, { place, role = '', mood = '', errand = '' } = {}) {
+      const char = character(id);
+      if (!char) return null;
+      speaking = char.voiced ? role : '';
+      try {
+        const groupId = matchGroup(char, text, place);
+        const asked = (lines) => ({ id: 'forbidden', topic: '', lines: list(lines) });
+        if (char.voiced && ROLE_IDS.includes(role) && role !== char.role && forbiddenIn(text)) {
+          if (WATCHING.has(role)) return asked(WATCHERS[role]);
+          const afraid = FORBIDDEN_LINES[role];
+          if (afraid && !(role === 'child' && groupId)) return asked(moodOf(place, { mood }) === 'cheerful' ? afraid.cheerful : afraid.first);
+        }
+        const intent = char.machine ? '' : intentOf(text);
+        if (SMALL_TALK.has(intent)) {
+          const errandLines = (intent === 'doing' || intent === 'going') && !char.home && !WATCHING.has(role) && Object.hasOwn(ERRANDS, errand) ? ERRANDS[errand].say : null;
+          const mine = intentLines(char, roleOf(char, { role }), intent);
+          const lines = list(errandLines || (mine && mine.lines)).filter((l) => !l.includes('%'));
+          if (lines.length) return { id: intent, topic: '', lines, talk: true };
+        }
+        if (!groupId) return null;
+        const groups = groupsFor(char, place);
+        const g = groups.find((x) => x.id === groupId);
+        return { id: groupId, topic: g.topic || '', lines: topicLines(char, g, role) };
+      } finally {
+        speaking = '';
+      }
+    },
+    linesOn(id, text, opts) {
+      const got = this.topicOn(id, text, opts);
+      return got ? got.lines : [];
     },
 
     // -> { text, group, act, fx, where? }. Always returns a line for a known character.

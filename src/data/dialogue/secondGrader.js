@@ -2,6 +2,8 @@
 // Voice: seven years old, cheerful, proud, literal. Repeats the teacher word for word
 // and believes all of it. Loves the ding. The unsettling part is how happy and sure they are.
 
+import { OFFICIAL_WORDS, COAT_WORDS, HALLWAY_WORDS, ARE_YOU_ONE, OFFICIALS_ARE, THE_WALKER_IS } from './words.js';
+
 export default {
   id: 'secondGrader',
   name: 'Second grader',
@@ -14,6 +16,17 @@ export default {
     'You have to say it with us. Forty days lost... come on, you know the rest!',
   ],
   groups: [
+    {
+      id: 'walker', // the man who walks past on every lap of the hallway
+      topic: THE_WALKER_IS,
+      keywords: COAT_WORDS,
+      also: HALLWAY_WORDS,
+      lines: [
+        'He goes the other way! I waved once. He didn\'t wave. My teacher says that\'s manners.', // NEW
+        'If he\'s there in loop zero, he\'s allowed. My teacher says so.', // NEW
+        'He never looks up. I think he\'s counting too.', // NEW
+      ],
+    },
     {
       id: 'way', // NEW
       keywords: ['walk', 'hallway', 'exit', 'entrance'],
@@ -54,7 +67,23 @@ export default {
       ],
     },
     {
+      id: 'notMe',
+      keywords: ARE_YOU_ONE,
+      lines: ['Me? I\'m seven and three quarters!', 'No! But I could be. I\'m very good at standing still.', 'I can\'t be one. You have to be tall.'], // NEW
+    },
+    {
+      id: 'officials', // the two on the street; the man in the hallway is the next topic
+      topic: OFFICIALS_ARE,
+      keywords: OFFICIAL_WORDS,
+      lines: [
+        'They\'re the walking people! They never run. My teacher says running is for people who are late.', // NEW
+        'You say good morning and they say good morning back. They know everybody\'s name!', // NEW
+        'One gave me a sticker once. It said THANK YOU. I don\'t know what for.', // NEW
+      ],
+    },
+    {
       id: 'coat',
+      topic: THE_WALKER_IS,
       keywords: ['grey coat', 'gray coat', 'coat', 'man in grey', 'man in gray'],
       lines: [
         'A man in a grey coat? If he\'s there in loop zero, he doesn\'t count. My teacher says so.',

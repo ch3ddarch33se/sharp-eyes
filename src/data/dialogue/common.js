@@ -183,7 +183,7 @@ export const ROLE_LINES = {
   },
 
   parent: {
-    greet: ['Hello. Sorry, I\'m counting. One, two... yes, hello.', 'Hello, love. Have you seen a small boy in a grey coat? They\'re all in grey coats.'], // NEW
+    greet: ['Hello. Sorry, I\'m counting. One, two... yes, hello.', 'Hello, love. Have you seen a small boy with a lunch carton? They\'ve all got lunch cartons.'], // NEW
     metAgain: ['Oh, you again. Still here? Good.', 'Hello again. One, two. Yes. Hello.'], // NEW
     how: ['Exhausted. Happily. Mostly.', 'Fine, if nobody falls over in the next minute.'], // NEW
     who: ['Somebody\'s mom. That\'s all I am this week.', 'Just a parent. You can tell by the bags under my eyes.'], // NEW

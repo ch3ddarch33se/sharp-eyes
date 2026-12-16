@@ -20,8 +20,9 @@ const fxOf = (r) => (r && r.fx && typeof r.fx === 'object' ? r.fx : null);
 
 // Where the game has settled the matter, its own words are used and no model is asked: somebody
 // agrees to something or walks off, tells you the one thing they know, the kiosk files a report,
-// or it is a plain fact that the model would only get wrong (the time, the bus, what is due).
-const FACTS = new Set(['time', 'day', 'report', 'concern', 'due', 'bus', 'contribution']);
+// or it is a plain fact that the model would only get wrong (the time, the bus, what is due,
+// what they have in their hands).
+const FACTS = new Set(['time', 'day', 'report', 'concern', 'due', 'bus', 'contribution', 'bag', 'baby']);
 function settled(reply) {
   const fx = reply.fx || {};
   return !!(reply.act || fx.ally || fx.inform || fx.concern || FACTS.has(reply.group));
@@ -77,6 +78,7 @@ export function createTalk({
     mine.timer = setTimer(() => {
       mine.timer = null;
       if (current !== mine) return;
+      mine.byItself = true; // nobody pressed anything: an Esc that comes now was meant for the box
       talkBox.close();
       end();
     }, readingPause(last));
@@ -157,7 +159,7 @@ export function createTalk({
       session += 1;
       const mine = {
         id, place, history: [], unlocked, session, onReply, about, name: name || dialogue.name(id),
-        band: hud.bandVisible, prompt: hud.promptText, ending: null, timer: null, act: '',
+        band: hud.bandVisible, prompt: hud.promptText, ending: null, timer: null, act: '', byItself: false,
       };
       current = mine;
       hud.setPrompt('');

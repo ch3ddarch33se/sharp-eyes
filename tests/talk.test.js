@@ -116,6 +116,7 @@ test('asked again, they walk off: input off, the box closes by itself, onAct onc
   assert.deepEqual(r.acts, [{ id: 'citizen', place: 'nervous', act: 'leaves', where: '', about: null, fx: null, reason: 'search' }]);
   assert.deepEqual(r.log, ['box closed', 'mouse back', 'onClose', 'onAct']);
   assert.equal(r.closes[0].act, 'leaves');
+  assert.equal(r.closes[0].byItself, true, 'nobody pressed Esc: one that comes now was meant for the conversation');
   r.runTimers();
   r.talk.close();
   assert.equal(r.acts.length, 1, 'onAct only once');
@@ -128,6 +129,7 @@ test('a dangerous question is reported at once; Esc closes before the pause ends
   assert.equal(r.timers.length, 1);
   r.box.leave();
   assert.ok(r.timers[0].cleared);
+  assert.equal(r.closes[0].byItself, false, 'closed by the player');
   assert.deepEqual(r.acts, [{ id: 'neighbour', place: '', act: 'reports', where: '', about: null, fx: null, reason: 'danger' }]);
   r.runTimers();
   assert.equal(r.acts.length, 1);

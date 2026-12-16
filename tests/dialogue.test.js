@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDialogue, normalise, hasKeyword } from '../src/game/dialogue.js';
 import { CHARACTERS, REQUIRED_GROUPS } from '../src/data/dialogue/index.js';
+import { FORBIDDEN_LINES, WATCHERS } from '../src/data/dialogue/common.js';
 
 const seq = () => {
   let i = 0;
@@ -16,7 +17,10 @@ function allLines(char) {
   add('greeting', char.greeting);
   add('generic', char.generic);
   add('goodbye', char.goodbye);
-  (char.groups || []).forEach((g) => add(`group:${g.id}`, g.lines));
+  (char.groups || []).forEach((g) => {
+    add(`group:${g.id}`, g.lines);
+    for (const [role, lines] of Object.entries(g.as || {})) add(`group:${g.id} as ${role}`, lines);
+  });
   for (const [place, p] of Object.entries(char.places || {})) {
     add(`${place}.greeting`, p.greeting);
     add(`${place}.generic`, p.generic);
@@ -183,7 +187,7 @@ test('the citizen on the street: places, directions and the subject changed', ()
     const p = c.places[place];
     assert.equal(p.greeting.length, 3, `${place} greeting`);
     assert.equal(p.generic.length, 4, `${place} generic`);
-    assert.ok(p.groups.length >= 1 && p.groups.length <= 2, `${place} groups`);
+    assert.ok(p.groups.length >= 1 && p.groups.length <= 3, `${place} groups`);
   }
   // Back from the Centre, they never say where they have been.
   for (const { text } of allLines({ ...c.places.cheerful, groups: c.places.cheerful.groups })) {
@@ -196,4 +200,92 @@ test('the citizen on the street: places, directions and the subject changed', ()
   assert.equal(d.match('citizen', 'where were you', { place: 'cheerful' }), 'wellness');
   // Asked about Mr. Okafor, they change the subject: no line says what became of him.
   for (const line of d.linesOn('citizen', 'mr okafor')) assert.ok(!/wellness|centre|taken|gone/i.test(line), line);
+});
+
+// --- The two in grey coats, and the man in the hallway -------------------------------------------
+
+test('asked about the two in grey coats, everyone has an answer, each in their own way', () => {
+  const asks = ['who are the people in grey coats?', 'wat r the gray coat ppl doing', 'what happens if they catch me?', 'are the officials coming for me', 'why are they following me', 'is that the police?', 'where do they take people'];
+  const groupOf = (id) => CHARACTERS[id].groups.find((g) => g.id === 'officials');
+  for (const text of asks) {
+    for (const id of ['citizen', 'neighbour', 'parent', 'kiosk']) {
+      const d = createDialogue(CHARACTERS, { rng: () => 0 });
+      const got = d.reply(id, text, { about: id === 'citizen' ? { role: 'adult' } : {} });
+      assert.equal(got.group, 'officials', `${id}: "${text}" -> ${got.text}`);
+      assert.equal(got.act, '', `${id}: an ordinary question: ${text}`);
+      assert.ok(groupOf(id).lines.includes(got.text), got.text);
+    }
+    for (const [role, lines] of Object.entries(groupOf('citizen').as)) {
+      const d = createDialogue(CHARACTERS, { rng: () => 0 });
+      for (const place of ['', 'nervous']) {
+        const got = d.reply('citizen', text, { place, about: { role } });
+        assert.ok(lines.includes(got.text), `${role}: "${text}" -> ${got.text}`);
+      }
+    }
+  }
+  // A child in the street answers the way the second graders do. The one on the street is not
+  // the one in the hallway.
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  for (const [id, about] of [['secondGrader', {}], ['citizen', { role: 'child' }]]) {
+    assert.ok(groupOf('secondGrader').lines.includes(d.reply(id, 'who are the people in grey coats', { about }).text), id);
+  }
+  assert.equal(d.match('secondGrader', 'have you seen a man in a grey coat'), 'coat');
+  // How they feel changes it, for somebody who is nobody in particular.
+  for (const place of ['nervous', 'proud', 'cheerful']) {
+    const lines = CHARACTERS.citizen.places[place].groups.find((g) => g.id === 'officials').lines;
+    assert.ok(lines.includes(d.reply('citizen', 'who are the grey coats', { place, about: { role: 'adult' } }).text), place);
+  }
+  // Nobody says what happens to the people they stop.
+  for (const char of Object.values(CHARACTERS)) {
+    for (const { where, text } of allLines(char)) if (/officials|notMe|walker/.test(where)) assert.ok(!/wellness|centre|okafor|prison|never (come|came) back/i.test(text), `${where}: ${text}`);
+  }
+});
+
+test('"are you one of them?" is about the person you ask; the man in the hallway is somebody else', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  for (const id of ['citizen', 'neighbour', 'parent', 'kiosk', 'secondGrader']) {
+    for (const text of ['are you a cop', 'are u with them', 'are you one of them?', 'r u a spy']) assert.equal(d.match(id, text), 'notMe', `${id}: ${text}`);
+  }
+  assert.equal(d.match('citizen', 'are you an observer'), 'observers');
+  for (const id of ['citizen', 'neighbour', 'parent', 'kiosk']) {
+    for (const text of ['who is the man in the hallway', 'who is the guy that walks past in the hallway', 'is someone in the hallway with me', 'the man in the grey coat on the walk']) assert.equal(d.match(id, text), 'walker', `${id}: ${text}`);
+    assert.notEqual(d.match(id, 'where is the walk'), 'walker');
+    assert.notEqual(d.match(id, 'have you done your walk'), 'walker');
+  }
+});
+
+test('the lines given to the model are those of the person who is speaking', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  const g = CHARACTERS.citizen.groups.find((x) => x.id === 'officials');
+  const on = (role, place = 'block') => d.linesOn('citizen', 'who are the grey coats', { place, role });
+  assert.deepEqual(on('adult'), g.lines);
+  assert.deepEqual(on(''), g.lines);
+  assert.deepEqual(on('official'), g.as.official);
+  assert.deepEqual(on('student', 'nervous'), g.as.student);
+  assert.deepEqual(on('child'), CHARACTERS.secondGrader.groups.find((x) => x.id === 'officials').lines);
+  assert.deepEqual(on('__proto__'), g.lines);
+  assert.deepEqual(on('constructor'), g.lines);
+  // And speaking for one person leaves nothing behind for the next.
+  assert.equal(d.match('citizen', 'why are the tiles red'), 'tiles');
+  assert.deepEqual(on('adult'), g.lines);
+});
+
+test('a question nobody is meant to ask: the model is given the same fear as the written lines', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  const on = (role, text = 'why are the tiles getting redder', mood = '') => d.linesOn('citizen', text, { place: 'block', role, mood });
+  assert.deepEqual(on('official'), WATCHERS.official);
+  assert.deepEqual(on('observer'), WATCHERS.observer);
+  for (const role of ['student', 'parent', 'elder', 'worker', 'teacher']) {
+    assert.deepEqual(on(role), FORBIDDEN_LINES[role].first, role);
+    assert.deepEqual(on(role, 'why are the tiles getting redder', 'cheerful'), FORBIDDEN_LINES[role].cheerful, role);
+  }
+  // An ordinary adult and a child have their own words for it.
+  assert.deepEqual(on('adult'), CHARACTERS.citizen.groups.find((g) => g.id === 'tiles').lines);
+  assert.deepEqual(on('child'), CHARACTERS.secondGrader.groups.find((g) => g.id === 'tiles').lines);
+  assert.deepEqual(on('official', 'where is the school'), CHARACTERS.citizen.groups.find((g) => g.id === 'way_school').lines, 'only the ones nobody asks');
+  // What the model is given and what the written line would have been agree.
+  for (const role of ['official', 'student', 'elder', 'worker']) {
+    const said = createDialogue(CHARACTERS, { rng: () => 0 }).reply('citizen', 'why are the tiles getting redder', { place: 'block', about: { role, person: 'p', day: 1 } });
+    assert.ok(on(role).includes(said.text), `${role}: ${said.text}`);
+  }
 });

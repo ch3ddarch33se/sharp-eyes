@@ -131,6 +131,13 @@ window.addEventListener('focus', () => {
   lostFocus = false;
 });
 
+// Somebody who has had enough walks off, and the conversation closes by itself: just when the
+// player reaches for Esc to close it. That Esc, or the second half of a double press, was meant
+// for the conversation. It must not bring up the menu.
+const LATE_ESC_MS = { byItself: 2200, closed: 700 };
+let talkGoneUntil = -1e9;
+const talkJustGone = () => performance.now() < talkGoneUntil;
+
 // --- Things on top of the world: a close-up, the map, a conversation ---------------------------------
 
 const overlayOpen = () => reader.isOpen || cityMap.isOpen || talkBox.isOpen;
@@ -215,6 +222,7 @@ const talk = createTalk({
   },
   respond: (question) => ai.respond(question),
   onClose(was) {
+    talkGoneUntil = performance.now() + (was.byItself ? LATE_ESC_MS.byItself : LATE_ESC_MS.closed);
     // The scene first: the person carries on, walks off, comes along, or reports what was said.
     if (active.talkEnded) active.talkEnded({ act: was.act, where: was.ending ? was.ending.where : '' });
     afterTalk();
@@ -593,7 +601,7 @@ document.addEventListener('fullscreenchange', () => {
   }
   if (mode !== 'play') return;
   // Something was closed with Esc a moment ago, and the same press ended full screen: carry on.
-  if (calm()) {
+  if (calm() || talkJustGone()) {
     keepCalm();
     if (!overlayOpen()) controls.capture();
     return;
@@ -671,7 +679,8 @@ controls.on('escape', ({ source } = {}) => {
     return;
   }
   if (mode !== 'play' || closeTop()) return;
-  if (source === 'unlock' && calm()) controls.capture();
+  if (talkJustGone()) keepCalm(); // the same press may end full screen a moment later
+  if (talkJustGone() || (source === 'unlock' && calm())) controls.capture();
   else openMenu();
 });
 

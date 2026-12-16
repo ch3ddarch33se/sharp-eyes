@@ -19,8 +19,11 @@ import {
   UNLOCKS,
   VOICE_SAMPLES,
   OPEN_PLACES,
+  CANON_ABOUT,
   CANON_INTRO,
   CANON_RULE,
+  TALK_INTRO,
+  TALK_RULE,
   TAG_RULE,
   MACHINE_TAG_RULE,
   FORBIDDEN_TALK,
@@ -28,6 +31,7 @@ import {
   MOODS,
   TRUST_NOTES,
   QUIRKS,
+  CHILD_QUIRKS,
 } from '../src/data/dialogue/prompts.js';
 import { ROLES, ERRANDS } from '../src/data/routines.js';
 import { weekdayName, partOfDay, clockText } from '../src/game/week.js';
@@ -169,7 +173,7 @@ const titleCase = (w) => w.charAt(0) + w.slice(1).toLowerCase();
 
 // The person in words: who they are, what they are doing, when it is, how well they know the
 // player, and the one habit that makes them sound like nobody else. [] when nothing is known.
-export function describeAbout(about = {}) {
+export function describeAbout(about = {}, { habit = true } = {}) {
   const lines = [];
   if (about.role) lines.push(ROLES[about.role].is);
   if (about.errand) lines.push(`Right now: ${ERRANDS[about.errand].doing}`);
@@ -188,7 +192,11 @@ export function describeAbout(about = {}) {
   // `met` counts this conversation too.
   if (about.met >= 4) lines.push('You have already talked to them several times, and you wonder why they keep coming back.');
   else if (about.met >= 2) lines.push('You have talked to them before.');
-  if (about.who !== undefined) lines.push(QUIRKS[about.who % QUIRKS.length]);
+  // Not the two in grey coats, nor those who watch: how they talk is who they are.
+  if (habit && about.who !== undefined && about.role !== 'official' && about.role !== 'observer') {
+    const habits = about.role === 'child' ? CHILD_QUIRKS : QUIRKS;
+    lines.push(`One small habit of yours, which may show this time: ${habits[about.who % habits.length]}`);
+  }
   return lines;
 }
 
@@ -196,6 +204,7 @@ export function describeAbout(about = {}) {
 export function forbiddenTalk(about = {}, home = false) {
   if (home) return FORBIDDEN_TALK.home;
   if (about.role === 'observer') return FORBIDDEN_TALK.observer;
+  if (about.role === 'official') return FORBIDDEN_TALK.official;
   if ((about.trust || 0) >= 2) return FORBIDDEN_TALK.trusted;
   return FORBIDDEN_TALK.wary;
 }
@@ -217,14 +226,17 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
   const topics = [...(VOICE_SAMPLES[id] || []), ...earned.flatMap((u) => UNLOCKS[u].samples || [])];
   const hint = sample.group && topics.includes(sample.group) ? sample.text : '';
   // After the walk: everything the character has to say on the topic, so nothing is made up.
-  const canon = OPEN_PLACES.includes(place) ? dialogue.linesOn(id, text, { place }) : [];
+  const asked = OPEN_PLACES.includes(place) ? dialogue.topicOn(id, text, { place, role: about.role, mood: about.mood, errand: about.errand }) : null;
+  const canon = asked ? asked.lines : [];
   // Somebody at home is who they are: only the day and the time come from the game.
-  const person = describeAbout(who.home ? { day: about.day, minutes: about.minutes, truant: about.truant, walked: about.walked } : about);
+  // Their habit is mentioned for one reply in three, or it would be in every single one.
+  const turn = plainHistory(history).filter((l) => l.who === 'you').length;
+  const person = describeAbout(who.home ? { day: about.day, minutes: about.minutes, truant: about.truant, walked: about.walked } : about, { habit: (turn + (about.who || 0)) % 3 === 0 });
   const where = (about.minutes !== undefined && PLACE_NOW[place]) || PLACE_NOTES[place] || null;
   const system = [
     WORLD_PROMPT,
     '',
-    who.voice,
+    (who.voiceAs && about.role && who.voiceAs[about.role]) || who.voice,
     placeVoice || null,
     who.listener,
     where,
@@ -242,7 +254,9 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
     who.machine || !person.length ? null : `- ${forbiddenTalk(about, who.home)}`,
     `- ${who.machine ? MACHINE_TAG_RULE : TAG_RULE}`,
     ...(canon.length
-      ? ['', CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
+      ? asked.talk
+        ? ['', TALK_INTRO, ...canon.map((l) => `- ${l}`), TALK_RULE]
+        : ['', ...(asked.topic ? [CANON_ABOUT.replace('{topic}', asked.topic)] : []), CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
       : [hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null]),
   ]
     .filter((l) => l !== null)
@@ -289,6 +303,8 @@ const AI_WORD = /(^|[^A-Za-z])AI([^A-Za-z]|$)/;
 const THE_NAME = /\b(marr|elias)\b/i;
 const SCORE_POINTS =
   /\b(score[sd]?|earn(ed|s)?|get|gets|got|worth|los[et]|plus|minus|bonus)\b[^.!?]{0,24}\b\d+\s+points?\b|\b\d+\s+points?\s+(for|per|each|if|when)\b|\bpoints? (for|per) (each|every|a)\b/i;
+// "Losing points", with no number: only the word is wrong.
+const LOOSE_POINTS = /\b(los(?:e|es|ing|t)|earn(?:s|ed|ing)?|gain(?:s|ed|ing)?|get(?:s|ting)?|got|more|extra|bonus|fewer) points\b/gi;
 const SPEAKER_LABEL =
   /^(theo|mom|mum|mother|the civic kiosk|civic kiosk|the kiosk|kiosk|the neighbou?r|neighbou?r|the second grader|second grader|kid|child|daniel|danny|character|reply|response)\s*(\([^)]{0,48}\))?\s*:\s*/i;
 const DOT = '\u0001'; // stands in for the dot of "Mr." while sentences are counted
@@ -323,7 +339,7 @@ export function cleanReply(raw, opts) {
   if (OUT_OF_WORLD.test(text) || AI_WORD.test(text) || (!desk && DESK_TALK.test(text))) return '';
   if (THE_NAME.test(text) && !THE_NAME.test(typed)) return ''; // the name is never volunteered
   if (SCORE_POINTS.test(text)) return ''; // scores are percentiles
-  return text;
+  return text.replace(LOOSE_POINTS, '$1 percentiles');
 }
 
 // The tag at the end of a reply says whether the character walks off or reports the player.

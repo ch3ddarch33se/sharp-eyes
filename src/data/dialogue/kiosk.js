@@ -3,6 +3,8 @@
 // capitals. Treats every question as a record request or a concern. Never "I feel".
 // Answers lore with records or RECORDS UNAVAILABLE. Logs every concern.
 
+import { ANY_OFFICIAL, COAT_WORDS, HALLWAY_WORDS, ARE_YOU_ONE, OFFICIALS_ARE, THE_WALKER_IS } from './words.js';
+
 // Asking the way somewhere, however it is put.
 const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'direction', 'how far'];
 
@@ -215,6 +217,36 @@ export default {
         'NEVER TRUST A FACE. Please keep your eyes on the details.',
         'Hallway fixtures are maintained to standard. Earlier fixtures: RECORDS UNAVAILABLE.',
         'Questions about hallway doors are logged as concerns. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
+      ],
+    },
+    {
+      id: 'notMe',
+      keywords: ARE_YOU_ONE,
+      lines: [
+        'This is a Civic Kiosk. Every kiosk works for the city. THANK YOU FOR ASKING.', // NEW
+        'This terminal is not a person. This terminal has never followed anyone.', // NEW
+        'Your question has been recorded. It is a good question. THANK YOU.', // NEW
+      ],
+    },
+    {
+      id: 'walker', // the man who walks past on every lap of the hallway
+      topic: THE_WALKER_IS,
+      keywords: COAT_WORDS,
+      also: HALLWAY_WORDS,
+      lines: [
+        'No person is assigned to the hallway. RECORDS UNAVAILABLE.', // NEW
+        'Loop zero is correct. Anything present in loop zero is correct. THANK YOU.', // NEW
+        'Citizens do not meet other citizens in the hallway. THANK YOU FOR CHECKING.', // NEW
+      ],
+    },
+    {
+      id: 'officials',
+      topic: OFFICIALS_ARE,
+      keywords: ANY_OFFICIAL,
+      lines: [
+        'Officials assist citizens who need support. If you need support, one will find you.', // NEW
+        'There is no need to approach an official. They will approach you. THANK YOU.', // NEW
+        'PLEASE DO NOT RUN. Officials are never in a hurry.', // NEW
       ],
     },
     {
