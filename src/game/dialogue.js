@@ -738,7 +738,8 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     const group = t ? matchGroup(char, text, place) : null;
 
     // The same question again: shorter, crosser, and the third time they go.
-    const key = intent && !SOCIAL.has(intent) ? `i:${intent}` : group && !intent ? `g:${group}` : '';
+    // (Never the time: it is a different one by now.)
+    const key = intent === 'time' ? '' : intent && !SOCIAL.has(intent) ? `i:${intent}` : group && !intent ? `g:${group}` : '';
     if (key) {
       const same = earlier(history, (h) => {
         const i = intentOf(h);
