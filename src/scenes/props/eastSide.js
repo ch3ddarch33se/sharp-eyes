@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY } from './cityPlan.js';
+import { HOURS, isWorkday, darkness, clockText } from '../../game/week.js';
 import { COLOURS, FONT, makeCanvas, toTexture, fitFont, signTexture, clamp } from './cityKit.js';
 import { createPractice, SLOTS } from '../../game/practice.js';
-import { EAST_LABELS, SCHOOL_DOOR, COAT, DRAWINGS, DRAWING_CAPTION, HOPSCOTCH, PRACTICE, GAP, BARRIER_SIGN } from '../../data/eastSide.js';
+import { EAST_LABELS, SCHOOL_DOOR, TIMETABLE, BIKES, COAT, DRAWINGS, DRAWING_CAPTION, HOPSCOTCH, PRACTICE, GAP, BARRIER_SIGN, UNDER } from '../../data/eastSide.js';
 
 // The east end of the city: Eastgate Elementary with its yard and practice hallway (a small
 // game of its own, rules in src/game/practice.js), and the wall going up at the city's edge.
@@ -28,6 +30,23 @@ export const EDGE = { wall: CITY.EDGE.wall, panel: 4, h: 12, gapZ0: -69, gapZ1: 
 const TEAR = new THREE.Vector3(66.05, 1.6, -73.3);
 
 // --- Small pure helpers (tested) --------------------------------------------------------------------
+
+// Where the school is in its day: 'weekend' | 'early' | 'open' | 'late' | 'closed' | 'after'.
+// 'open' and 'late' are when the front door lets you in (late after the bell).
+export function schoolState(minutes, day) {
+  if (!isWorkday(day)) return 'weekend';
+  const m = ((Number(minutes) || 0) % 1440 + 1440) % 1440;
+  if (m < HOURS.schoolOpens) return 'early';
+  if (m < HOURS.schoolBell) return 'open';
+  if (m < HOURS.schoolCloses) return 'late';
+  if (m < HOURS.schoolDone) return 'closed';
+  return 'after';
+}
+// Children are inside: the classroom lights are on and the bicycles are in the rack.
+export const inSession = (minutes, day) => ['open', 'late', 'closed'].includes(schoolState(minutes, day));
+
+// After dark the work lamp at the gap is off and the tarpaulin has come loose at the bottom.
+export const loose = (minutes) => darkness(minutes) > 0.9;
 
 // Read wherever the player is, whatever shape it comes in: { pos }, { position } or { x, z }.
 function readPlayer(player, out) {
@@ -506,6 +525,57 @@ function ballTexture() {
   return toTexture(c);
 }
 
+// The timetable by the door: the hours come from week.js, so they always agree with the game.
+function timetableTexture() {
+  const [c, g] = makeCanvas(256, 320);
+  g.fillStyle = '#f4f1e6';
+  g.fillRect(0, 0, 256, 320);
+  g.strokeStyle = P.paintBlue;
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, 246, 310);
+  g.fillStyle = INK;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  fitFont(g, TIMETABLE.title, 34, 210);
+  g.fillText(TIMETABLE.title, 128, 40);
+  TIMETABLE.rows.forEach(([what, key], i) => {
+    const y = 96 + i * 46;
+    g.textAlign = 'left';
+    fitFont(g, what, 22, 140, 'normal');
+    g.fillText(what, 22, y);
+    g.textAlign = 'right';
+    fitFont(g, clockText(HOURS[key]), 26, 80);
+    g.fillText(clockText(HOURS[key]), 234, y);
+  });
+  g.textAlign = 'center';
+  fitFont(g, TIMETABLE.foot, 15, 220, 'normal');
+  g.fillText(TIMETABLE.foot, 128, 290);
+  return toTexture(c);
+}
+
+// A box painted one colour, for the meshes that colour each piece separately.
+function tinted(geo, hex) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  const col = new THREE.Color(hex);
+  const n = g.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
+// A bicycle along X, its middle at (x, z): two wheels, a frame, a saddle and handlebars.
+function bicycle(x, z, colour) {
+  const out = [];
+  for (const s of [-1, 1]) out.push(tinted(new THREE.TorusGeometry(0.3, 0.025, 4, 14).translate(x + s * 0.5, 0.32, z), '#2a2b2e'));
+  out.push(tinted(new THREE.BoxGeometry(1.0, 0.04, 0.04).rotateZ(-0.12).translate(x, 0.55, z), colour));
+  out.push(tinted(new THREE.BoxGeometry(0.04, 0.42, 0.04).rotateZ(0.3).translate(x - 0.08, 0.5, z), colour));
+  out.push(tinted(new THREE.BoxGeometry(0.22, 0.05, 0.1).translate(x - 0.18, 0.76, z), '#2a2b2e'));
+  out.push(tinted(new THREE.BoxGeometry(0.04, 0.06, 0.46).translate(x + 0.44, 0.84, z), '#2a2b2e'));
+  return out;
+}
+
 // --- The build -------------------------------------------------------------------------------------------
 
 export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.random } = {}) {
@@ -516,6 +586,16 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   };
   const sound = () => io.sound || {};
   const say = (text, who = '') => typeof io.say === 'function' && text && io.say(text, who);
+  // The time and the day, from the game when it can tell us; otherwise a weekday noon.
+  let today = 1;
+  const minutes = () => {
+    const m = io.minutes?.();
+    return Number.isFinite(m) ? m : 12 * 60;
+  };
+  const day = () => {
+    const d = io.day?.();
+    return Number.isFinite(d) ? d : today;
+  };
   const walls = []; // big solid things nobody may stand inside (for the tests)
   const wall = (part, x0, x1, z0, z1) => {
     part.solid(x0, x1, z0, z1);
@@ -585,14 +665,41 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   }
   const doorPos = worldOf(m, doorL, 1.2, 0.1);
   let doorLine = 0;
+  // In school hours the door lets you in and the game takes it from there (io.duty); out of
+  // them it is locked, and what you see through the glass depends on the time.
   spots.push({
     id: 'schoolDoor',
     pos: doorPos,
     radius: 2.2,
-    label: EAST_LABELS.door,
+    label: () => {
+      const st = schoolState(minutes(), day());
+      return st === 'open' ? EAST_LABELS.goIn : st === 'late' ? EAST_LABELS.goInLate : EAST_LABELS.door;
+    },
     use() {
+      const st = schoolState(minutes(), day());
+      if ((st === 'open' || st === 'late') && typeof io.duty === 'function') {
+        sound().creak?.();
+        io.duty('school');
+        return;
+      }
       sound().rattle?.();
-      say(SCHOOL_DOOR[doorLine++ % SCHOOL_DOOR.length]);
+      const list = SCHOOL_DOOR[st] || SCHOOL_DOOR.closed;
+      say(list[doorLine++ % list.length]);
+    },
+  });
+
+  // The timetable in a frame beside the door, at an adult's eye height.
+  const ttAt = worldOf(m, doorL + 1.8, 1.55, 0.05);
+  S.box('trim', 0.04, 1.02, 0.82, ttAt.x - 0.01, ttAt.y, ttAt.z);
+  S.sign(timetableTexture(), 0.72, 0.9, ttAt.x - 0.035, ttAt.y, ttAt.z, -Math.PI / 2).name = 'schoolTimetable';
+  spots.push({
+    id: 'timetable',
+    pos: new THREE.Vector3(ttAt.x - 0.05, ttAt.y, ttAt.z),
+    radius: 2.2,
+    minDot: 0.85,
+    label: EAST_LABELS.timetable,
+    use() {
+      io.read?.({ kind: 'look', title: TIMETABLE.title, lines: [...TIMETABLE.rows.map(([w, k]) => `${w}  ${clockText(HOURS[k])}`), TIMETABLE.foot] });
     },
   });
 
@@ -613,6 +720,55 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
       io.read?.({ ...COAT });
     },
   });
+
+  // In school hours: lit classrooms, coats on every hook, bicycles in the rack. Two meshes,
+  // shown and hidden together by the clock.
+  const litGeos = [];
+  for (const f of [0, 1]) {
+    for (let lx = -10.5; lx <= 10.6; lx += 3) {
+      if (f === 0 && Math.abs(lx - doorL) < 2.2) continue;
+      litGeos.push(new THREE.PlaneGeometry(1.1, 1.4).translate(lx, 1.9 + f * 3, 0.067).applyMatrix4(m));
+    }
+  }
+  const lit = new THREE.Mesh(mergeGeometries(litGeos, false), new THREE.MeshBasicMaterial({ color: '#efe2b4' }));
+  litGeos.forEach((g) => g.dispose());
+  lit.name = 'schoolLit';
+  const busy = [];
+  const COATS = ['#5d7fa6', '#c9774a', '#7f9a62', '#d8b84a', '#9a5f6e', '#6d6f73'];
+  hookZ.forEach((z, i) => {
+    if (z === coatZ) return;
+    const col = COATS[Math.floor(random() * COATS.length) % COATS.length];
+    busy.push(tinted(new THREE.BoxGeometry(0.1, 0.5 + (i % 3) * 0.06, 0.34).translate(Y.x1 - 0.1, 0.9, z), col));
+  });
+  const BIKE = { x: 60.7, z0: -34.4, n: 9, step: 0.48 };
+  for (let i = 0; i < BIKE.n; i++) busy.push(...bicycle(BIKE.x, BIKE.z0 - i * BIKE.step, COATS[Math.floor(random() * COATS.length) % COATS.length]));
+  const busyMesh = new THREE.Mesh(mergeGeometries(busy, false), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  busy.forEach((g) => g.dispose());
+  busyMesh.name = 'schoolBusy';
+  S.group.add(lit, busyMesh);
+  // The rack itself is always there: a low rail with hoops.
+  const rackZ1 = BIKE.z0 - (BIKE.n - 1) * BIKE.step;
+  S.box('metal', 0.05, 0.05, BIKE.z0 - rackZ1 + 0.4, BIKE.x + 0.35, 0.42, (BIKE.z0 + rackZ1) / 2);
+  for (let i = 0; i < BIKE.n; i++) S.box('metal', 0.04, 0.42, 0.04, BIKE.x + 0.35, 0.21, BIKE.z0 - i * BIKE.step);
+  S.solid(BIKE.x - 0.85, Y.x1, BIKE.z0 + 0.3, rackZ1 - 0.3);
+  spots.push({
+    id: 'bikes',
+    pos: new THREE.Vector3(BIKE.x - 0.5, 0.6, (BIKE.z0 + rackZ1) / 2),
+    radius: 2.4,
+    minDot: 0.7,
+    label: () => (busyMesh.visible ? EAST_LABELS.bikes : ''),
+    use() {
+      sound().click?.();
+      io.read?.({ ...BIKES });
+    },
+  });
+  let session = null; // whether the school is in session, as last shown
+  const showSession = (on) => {
+    if (on === session) return;
+    session = on;
+    lit.visible = on;
+    busyMesh.visible = on;
+  };
 
   // Hopscotch: two rows of squares, nearly the same. One square in the second row is bigger.
   const odd = 3 + Math.floor(random() * 5);
@@ -671,6 +827,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     { minX: HALL.x0 - 0.15, maxX: HALL.x1 + 0.15, minZ: HALL.zN - 0.1, maxZ: Y.zS + 0.5 }, // the practice hallway, solid to the fence
     { minX: 45.1, maxX: 46.3, minZ: -22.0, maxZ: -17.4 }, // slide
     { minX: 60.7, maxX: Y.x1 + 0.5, minZ: -21.5, maxZ: -19.5 }, // bench
+    { minX: BIKE.x - 0.85, maxX: Y.x1 + 0.5, minZ: rackZ1 - 0.3, maxZ: BIKE.z0 + 0.3 }, // the bicycle rack
   ];
   const lastP = { x: 0, z: 0, yaw: NaN, ok: false };
   const player = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -875,6 +1032,63 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   }
   const billow = (u, v, t, amp) =>
     amp * Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * (Math.sin(t * 1.7 + u * 5 + v * 3) + 0.4 * Math.sin(t * 2.9 - u * 4));
+  // Where the bottom edge comes loose after dark: right in front of the gap in the barrier.
+  // Each corner of the cloth there lifts toward you and up, leaving a hole underneath.
+  const HOLE = { z: -73.2, half: 0.75 };
+  const looseX = new Float32Array(tarpPos.count);
+  const looseY = new Float32Array(tarpPos.count);
+  for (let j = 0; j < tarpPos.count; j++) {
+    const dz = Math.abs(tarpBase[j * 3 + 2] - HOLE.z);
+    if (tarpV[j] > 0.01 || dz > HOLE.half + 0.3) continue;
+    const k = clamp(1 - dz / (HOLE.half + 0.3), 0, 1);
+    looseX[j] = -0.5 * k;
+    looseY[j] = 0.55 * k;
+  }
+  let flap = 0; // 0 tied down, 1 loose
+  let isLoose = false;
+
+  // By day the bottom edge is tied to pegs and a work lamp shines on it; boards behind.
+  kit.mat('workLamp', '#f4f0dc', { emissive: new THREE.Color('#fff1c0') });
+  E.box('metal', 0.05, 1.6, 0.05, 64.6, 0.8, -70.9);
+  for (const a of [0, 2.1, 4.2]) E.box('metal', 0.04, 0.04, 0.5, 64.6 + Math.sin(a) * 0.2, 0.02, -70.9 + Math.cos(a) * 0.2);
+  E.push('workLamp', new THREE.BoxGeometry(0.22, 0.18, 0.3).rotateY(-0.9).rotateZ(0.5).translate(64.65, 1.65, -71.0));
+  const ties = [];
+  for (let z = EDGE.gapZ0 - 0.4; z > EDGE.gapZ1 + 0.3; z -= 0.5) {
+    const near = Math.abs(z - HOLE.z) < HOLE.half + 0.2;
+    const rope = new THREE.BoxGeometry(0.3, 0.015, 0.015).rotateZ(0.5).translate(W - 0.04, 0.07, z);
+    const peg = new THREE.BoxGeometry(0.04, 0.12, 0.04).translate(W - 0.17, 0.06, z);
+    if (near) ties.push(tinted(rope, '#c9c2a4'), tinted(peg, '#6b5a40'));
+    else {
+      E.push('wood', rope);
+      E.push('wood', peg);
+    }
+  }
+  for (let i = 0; i < 4; i++) ties.push(tinted(new THREE.BoxGeometry(0.03, 0.14, HOLE.half * 2 + 0.4).translate(W + 0.32, 0.08 + i * 0.15, HOLE.z), i % 2 ? '#8a7350' : '#7a6646'));
+  // Behind the boards, darkness: only seen at night, when the boards are gone.
+  E.push('void', new THREE.PlaneGeometry(HOLE.half * 2 + 0.4, 0.62).rotateY(-Math.PI / 2).translate(W + 0.4, 0.31, HOLE.z));
+  const dayOnly = new THREE.Mesh(mergeGeometries(ties, false), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  ties.forEach((g) => g.dispose());
+  dayOnly.name = 'wallTies';
+  E.group.add(dayOnly);
+  let underLooked = false; // looked under it tonight: now you can go
+  spots.push({
+    id: 'underWall',
+    pos: new THREE.Vector3(W - 0.15, 0.15, HOLE.z),
+    radius: 1.9,
+    minDot: 0.5,
+    low: true,
+    label: () => (isLoose && underLooked ? EAST_LABELS.underGo : EAST_LABELS.underLook),
+    use() {
+      if (isLoose && underLooked) {
+        sound().rustle?.();
+        io.leave?.('under');
+        return;
+      }
+      sound().whisper?.();
+      io.read?.({ ...(isLoose ? UNDER.night : UNDER.day) });
+      underLooked = isLoose;
+    },
+  });
   let gapView = GAP.views[0];
   spots.push({
     id: 'gap',
@@ -1004,6 +1218,19 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
       }
     }
 
+    // The clock: classrooms lit in school hours; after dark the lamp is off and the cloth loose.
+    const now = minutes();
+    showSession(inSession(now, day()));
+    const night = loose(now);
+    if (night !== isLoose) {
+      isLoose = night;
+      dayOnly.visible = !night;
+      kit.mats.workLamp.emissive.set(night ? '#000000' : '#fff1c0');
+      kit.mats.workLamp.color.set(night ? '#55534c' : '#f4f0dc');
+      if (!night) underLooked = false;
+    }
+    flap += ((isLoose ? 1 : 0) - flap) * Math.min(1, dt * 2);
+
     // The wall: the crane's load sways, the tarpaulin moves (only when someone is there).
     if (p.ok && p.x > 40 && p.z < -40) {
       crane.rotation.z = Math.sin(time * 0.45) * 0.025;
@@ -1015,7 +1242,8 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
         const u = tarpU[j];
         const v = tarpV[j];
         const b = billow(u, v, time, amp);
-        tarpPos.array[j * 3] = tarpBase[j * 3] + b;
+        tarpPos.array[j * 3] = tarpBase[j * 3] + b + looseX[j] * flap;
+        tarpPos.array[j * 3 + 1] = tarpBase[j * 3 + 1] + looseY[j] * flap;
         // The slope of the cloth, for its shading: facing west, tilted by how it bulges.
         const du = (billow(u + e, v, time, amp) - b) / (e * TW);
         const dv = (billow(u, v + e, time, amp) - b) / (e * TH);
@@ -1045,7 +1273,11 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     const n = GAP.views.length;
     const d = Number.isFinite(day) ? Math.floor(day) - 1 : Math.floor(random() * n);
     gapView = GAP.views[((d % n) + n) % n];
-    doorLine = Math.floor(random() * SCHOOL_DOOR.length);
+    doorLine = Math.floor(random() * 4);
+    if (Number.isFinite(day)) today = Math.max(1, Math.floor(day));
+    underLooked = false;
+    session = null;
+    showSession(inSession(minutes(), today));
   }
   reset({});
 

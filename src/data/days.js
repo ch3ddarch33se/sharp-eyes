@@ -197,35 +197,8 @@ function laterDay(n) {
   };
 }
 
-// The cards for a walk that did not end at the top of the stairs.
-export const CARDS = {
-  // Took the hallway's own way out.
-  walker: {
-    title: 'WALKER', // the world bible's word for them
-    lines: [
-      "You've walked enough. Rest.", // the brief
-      'You keep your eyes down. You pass through every loop.', // NEW, from the world bible's description of walkers
-    ],
-  },
-  // Gave it up.
-  forfeit: {
-    title: 'FORFEIT', // NEW
-    lines: [
-      'Nobody shouts. They find you a chair.', // NEW
-      'In front of the chair there is a screen, and on the screen there is a corridor.', // NEW
-      'Eight hundred laps. If you blink, it begins again.', // NEW
-    ],
-  },
-  // Stood still once too often.
-  slow: {
-    title: 'LEFT STANDING', // NEW
-    lines: [
-      'You stood still for too long.', // NEW
-      'At the end of the shift they switch off the lights.', // NEW
-      'In the morning they paint the wall, politely, round you.', // NEW
-    ],
-  },
-};
+// Across the screen when you take the hallway's own way out. The card after it is in endings.js.
+export const WALKER_REST = "You've walked enough. Rest."; // the brief
 
 // Any day from 1 up. The same object for the same day, every time it is asked for.
 const laterDays = new Map();

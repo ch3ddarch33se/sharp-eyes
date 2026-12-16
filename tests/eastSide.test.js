@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCityKit, seededRandom } from '../src/scenes/props/cityKit.js';
-import { buildEast, stepBall, windAt, YARD } from '../src/scenes/props/eastSide.js';
+import { buildEast, stepBall, windAt, YARD, schoolState, inSession } from '../src/scenes/props/eastSide.js';
 import { createPractice, CHANGES, PICTURES, MAX_STARS, arrangePictures } from '../src/game/practice.js';
 import { THING, WORLD_SIGNS } from '../src/data/world.js';
 
@@ -280,4 +280,62 @@ test('no building footprint covers a spot or an anchor (they would be hidden)', 
   const inBlock = (x, z) => kit.blocks.some((r) => x > r.minX + SKIN && x < r.maxX - SKIN && z > r.minZ + SKIN && z < r.maxZ - SKIN);
   for (const s of east.spots) assert.ok(!inBlock(s.pos.x, s.pos.z), `spot ${s.id}`);
   for (const [k, a] of Object.entries(east.anchors)) assert.ok(!inBlock(a.x, a.z), `anchor ${k}`);
+});
+
+test('the school keeps its hours: in at opening time, late after the bell, shut otherwise', () => {
+  assert.equal(schoolState(7 * 60, 1), 'early');
+  assert.equal(schoolState(8 * 60, 1), 'open');
+  assert.equal(schoolState(10 * 60, 1), 'late');
+  assert.equal(schoolState(13 * 60, 1), 'closed');
+  assert.equal(schoolState(15 * 60, 1), 'after');
+  assert.equal(schoolState(8 * 60, 6), 'weekend', 'Saturday');
+  assert.equal(inSession(10 * 60, 2), true);
+  assert.equal(inSession(19 * 60, 2), false);
+  let now = 8 * 60;
+  const duties = [];
+  const { east, calls } = build({ minutes: () => now, day: () => 1, duty: (w) => duties.push(w) });
+  const door = east.spots.find((s) => s.id === 'schoolDoor');
+  assert.equal(door.label(), 'Go in to school');
+  door.use();
+  assert.deepEqual(duties, ['school']);
+  now = 9.5 * 60;
+  assert.equal(door.label(), 'Go in late');
+  now = 16 * 60;
+  assert.equal(door.label(), 'Try the door');
+  door.use();
+  assert.equal(duties.length, 1, 'shut after school');
+  assert.ok(calls.some((c) => c.startsWith('say::Locked.')));
+  // The lights and the bicycles follow the clock.
+  east.update(0.1, { x: 50, z: -26 });
+  const lit = east.parts[0].group.getObjectByName('schoolLit');
+  assert.equal(lit.visible, false);
+  now = 10 * 60;
+  east.update(0.1, { x: 50, z: -26 });
+  assert.equal(lit.visible, true);
+  assert.ok(east.spots.find((s) => s.id === 'timetable'));
+});
+
+test('under the wall: boarded by day; after dark, look, then crawl under', () => {
+  let now = 12 * 60;
+  const left = [];
+  const { east, calls } = build({ minutes: () => now, leave: (w) => left.push(w) });
+  const under = east.spots.find((s) => s.id === 'underWall');
+  assert.equal(under.low, true, 'only for somebody crawling');
+  assert.ok(under.pos.y < 0.45);
+  under.use();
+  under.use();
+  assert.equal(left.length, 0, 'never by day');
+  assert.ok(calls.includes('read:UNDER THE TARPAULIN'));
+  assert.equal(under.label(), 'Look under the tarpaulin');
+  now = 21 * 60;
+  for (let i = 0; i < 30; i++) east.update(0.1, { x: 64, z: -73, yaw: -Math.PI / 2 });
+  assert.equal(east.parts[2].group.getObjectByName('wallTies').visible, false, 'untied');
+  under.use();
+  assert.equal(under.label(), 'Crawl under');
+  under.use();
+  assert.deepEqual(left, ['under']);
+  // Morning again: tied down, and you have to look again.
+  now = 9 * 60;
+  east.update(0.1, { x: 64, z: -73 });
+  assert.equal(under.label(), 'Look under the tarpaulin');
 });

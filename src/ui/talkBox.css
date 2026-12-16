@@ -68,14 +68,7 @@
 }
 
 .tb-busy {
-  color: #8f989d;
-  animation: tb-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes tb-pulse {
-  50% {
-    opacity: 0.35;
-  }
+  color: #b9c1c5;
 }
 
 .tb-row {
@@ -160,4 +153,46 @@
 /* Story captions wait out of sight while the player is typing. */
 #ui:has(.tb) .cap {
   opacity: 0;
+}
+
+/* "..." while they think: three dots that breathe in turn. */
+.tb-busy .tb-dot {
+  display: inline-block;
+  margin-right: 0.08em;
+  font-size: 1.6em;
+  line-height: 0.5;
+  animation: tb-dot 1s ease-in-out infinite;
+}
+
+.tb-busy .tb-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.tb-busy .tb-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes tb-dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-0.12em);
+  }
+}
+
+/* The letters of a reply still to come: they take their room, unseen, so nothing jumps. */
+.tb-ghost {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-busy .tb-dot {
+    animation: none;
+    opacity: 0.6;
+  }
 }

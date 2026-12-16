@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { PEOPLE } from './people.js';
 import * as L from '../../data/streetLife.js';
+import { ROLES } from '../../data/routines.js';
+import { lookFor } from '../../game/looks.js';
+import { MINUTES_PER_SECOND } from '../../game/week.js';
+import { makeCast, planDay, observersFor, whereAt, present, nightPatrol, groupCount, TRAVEL, mix } from '../../game/schedule.js';
 
 // Everybody in the street: what they are doing, and what they do about the player.
 // Nothing here is a story. People walk the pavements, stand and chat, sit, queue, paint, play
@@ -9,7 +13,12 @@ import * as L from '../../data/streetLife.js';
 // Conventions (see cityPlan.js): metres, north is -Z, yaw 0 faces -Z and grows toward -X.
 // A person at rotation.y = yaw faces (-sin yaw, -cos yaw).
 //
-// Cost: no allocation in update(); path searches only when someone sets off.
+// Cost: no allocation in update(); path searches only when someone sets off, at most two a frame.
+//
+// The townspeople (kind 'walker') live by src/game/schedule.js: each has a role, a house and a
+// plan for the day, comes out of a front door, walks the footpaths to school, work, the walk, the
+// cartons or the square, and goes in through another door. They appear and vanish only in a
+// doorway or where the player cannot see. The clock is io.minutes() (08:00 if there is none).
 
 const TAU = Math.PI * 2;
 const PLAYER_GAP = 0.75; // player radius 0.3 + person 0.35 + a little air
@@ -37,7 +46,21 @@ const faceYaw = (dx, dz) => Math.atan2(-dx, -dz);
 // `way` is how to get there on foot (src/engine/wayfinder.js).
 const OPEN_GROUND = { straight: () => true, path: (ax, az, x, z) => [{ x, z }] };
 
-export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1 } = {}) {
+// When nobody passes kit.doors: the front doors along home street and street B (cityKit.js).
+const DEFAULT_DOORS = [
+  ...[-4.9, -10.9, -16.9, -22.9].flatMap((z) => [
+    { x: -3.5, z, rotY: Math.PI / 2 },
+    { x: 3.5, z, rotY: -Math.PI / 2 },
+  ]),
+  { x: 3.5, z: -56.9, rotY: -Math.PI / 2 },
+  { x: 3.5, z: -68.9, rotY: -Math.PI / 2 },
+];
+const MAX_SEARCHES = 2; // path searches a frame
+const NOW_DEFAULT = 480;
+
+// `doors`: the city's front doors (kit.doors: { x, z, rotY, id, empty }); the townspeople live
+// behind the ordinary ones. `townSeed` fixes who lives where (the same every day).
+export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1, doors = DEFAULT_DOORS, townSeed = 7, residents = 52 } = {}) {
   const R = typeof rng === 'function' ? rng : Math.random;
   const rand = (a, b) => a + (b - a) * R();
   const pickOf = (list) => list[Math.floor(R() * list.length) % list.length];
@@ -214,7 +237,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     if (ignoreOthers) return true;
     for (let i = 0; i < people.length; i++) {
       const o = people[i];
-      if (o === a || o.hidden) continue;
+      if (o === a || o.hidden || o === a.mateA || o.mateA === a) continue; // side by side with their own
       const d = (nx - o.x) ** 2 + (nz - o.z) ** 2;
       if (d < PEER_GAP * PEER_GAP && d < (a.x - o.x) ** 2 + (a.z - o.z) ** 2) return false;
     }
@@ -458,8 +481,106 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
   const teacher = add('teacher', { ...PEOPLE.adult(11), longCoat: true }, { place: 'proud', box: CLASS_BOX });
 
+  // --- The townspeople's houses and places -------------------------------------------------------
+  // A place is where a walk along the footpaths ends: a node of the net, then (for a door) a few
+  // steps off it into the doorway, where they go out of sight.
+  const notDoorNode = nodeIds.filter((n) => !/door|gate|site/.test(n));
+  function nearOf(list, x, z) {
+    let best = list[0];
+    let bd = Infinity;
+    for (const n of list) {
+      const d = (N[n].x - x) ** 2 + (N[n].z - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+  const houses = [];
+  for (const [i, d] of doors.entries()) {
+    if (!d || d.empty || d.id === 'home' || !Number.isFinite(d.x) || !Number.isFinite(d.z)) continue;
+    const ox = Math.sin(d.rotY || 0);
+    const oz = Math.cos(d.rotY || 0);
+    const outX = d.x + ox * 0.5;
+    const outZ = d.z + oz * 0.5;
+    const node = nearOf(notDoorNode, outX, outZ);
+    if (!node || Math.hypot(N[node].x - outX, N[node].z - outZ) > 7.5 || !way.straight(outX, outZ, N[node].x, N[node].z)) continue;
+    houses.push({ node, x: d.x, z: d.z, steps: [{ x: outX, z: outZ }, { x: d.x - ox * 0.3, z: d.z - oz * 0.3 }], indoor: true, door: i });
+  }
+  // The order in which the houses fill up: two on the home street, then all over the city, and
+  // the rest of the home street last. The houses left over are the odd doors (doorPlan.js).
+  const onHomeStreet = (h) => Math.abs(h.x) < 4 && h.z < -3 && h.z > -24;
+  const first = new Set(houses.filter(onHomeStreet).slice(3, 5));
+  const turn = (h) => (first.has(h) ? 0 : onHomeStreet(h) ? 2 : 1) + mix(townSeed, h.door, 5) * 0.99;
+  houses.sort((p, q) => turn(p) - turn(q));
+  if (!houses.length) houses.push({ node: notDoorNode[0], x: N[notDoorNode[0]].x, z: N[notDoorNode[0]].z, steps: [], indoor: true, door: 0 });
+  const nodeOr = (id, x, z) => (N[id] ? id : nearOf(nodeIds, x, z));
+  const ADULT_DOOR = anchors.adultDoor || { x: 2.2, z: -82 };
+  const PLACE = {
+    school: { node: nodeOr('door.school', 61, -26), steps: [{ x: 61.75, z: -26 }], indoor: true },
+    work: { node: nodeOr('door.work', -54, -73), steps: [{ x: -54.9, z: -73 }], indoor: true },
+    station: { node: nodeOr('door.station', -57, -27), steps: [{ x: -57.7, z: -27 }], indoor: true },
+    // The entrance and the cartons: past the queue on its east side, into the adults' door.
+    walk: { node: nodeOr('plaza.e2.2', 2.2, -77.6), steps: [{ x: 3.1, z: -79.4 }, { x: ADULT_DOOR.x + 0.5, z: ADULT_DOOR.z - 0.3 }], indoor: true, adultDoor: true },
+    wall: { node: nodeOr('wall.site', 59, -73), steps: [], indoor: false },
+    kiosk: { node: nodeOr('sq.kiosk', 5.6, -38), steps: [], indoor: false },
+    bus: { node: nodeOr('w.forecourt', -50, -27), steps: [], indoor: false },
+    square: { node: nodeOr('sq.m.b', 0, -44), steps: [], indoor: false },
+    loop: { node: nodeOr('sq.w.top', -9.9, -29.8), steps: [], indoor: false },
+    park: { node: nodeOr('b.m1', 0, -60), steps: [], indoor: false },
+    player: { node: '', steps: [], indoor: false },
+  };
+  PLACE.shop = PLACE.walk;
+  PLACE.home = null; // each person's own house
+  // The stroller's lap round the square.
+  const LOOP = ['sq.w.top', 'sq.w.bottom', 'sq.e.bottom', 'sq.e.top'].filter((n) => N[n]);
+  // Where people stand about in the square, two by two: off the route lines and clear of the
+  // statue, the class, the kiosk and the benches.
+  const SQUARE_SPOTS = [];
+  for (const id of nodeIds) {
+    if (!/^sq\./.test(id)) continue;
+    for (const [dx, dz] of [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]]) {
+      const x = N[id].x + dx;
+      const z = N[id].z + dz;
+      if (x < -10 || x > 10 || z > -30.6 || z < -51) continue;
+      if (x > -8 && x < -1 && z < -34.5 && z > -42.5) continue; // the class and the statue
+      if (Math.hypot(x - 7, z + 38) < 1.6 || Math.abs(z + 47) < 1.2) continue; // the kiosk, the benches
+      SQUARE_SPOTS.push({ x, z, node: id, taken: null });
+    }
+  }
+
+  // --- The townspeople ---------------------------------------------------------------------------
+  const cast = makeCast({ seed: townSeed, houses: houses.length, count: residents });
   const walkers = [];
-  for (let i = 0; i < 16; i++) walkers.push(add('walker', PEOPLE.adult(i + 20)));
+  const byRes = [];
+  for (const r of cast) {
+    const kid = r.role === 'child';
+    const base = kid ? PEOPLE.child(r.id * 3 + 50) : PEOPLE.adult(r.id + 100);
+    const look = lookFor({ seed: townSeed * 1000 + r.id, role: r.role, day });
+    const a = add('walker', { ...base, ...look, ...(r.role === 'worker' ? PALE : null) }, { character: kid ? 'secondGrader' : 'citizen' });
+    a.res = r;
+    a.role = r.role;
+    a.coat = r.role === 'worker' ? PALE.coat : look.coat || base.coat;
+    a.house = houses[r.home % houses.length];
+    a.plan = [];
+    a.li = 0;
+    a.leg = null;
+    a.doing = 'in'; // in | out | go | there | back | enter | follow | wait | rejoin | homeSoon
+    a.inPlace = a.house;
+    a.phaseOff = R() * 10;
+    a.seenT = 0;
+    a.side = 1;
+    a.target = null; // the place they are walking to
+    a.steps = null; // the free steps left, into or out of a doorway
+    a.si = 0;
+    a.mateA = null;
+    a.spot = null;
+    a.trail = [];
+    a.think = 0;
+    walkers.push(a);
+    byRes[r.id] = a;
+  }
 
   const standers = [];
   for (let i = 0; i < 10; i++) standers.push(add('group', PEOPLE.adult(i + 40)));
@@ -500,6 +621,10 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
 
   const ROUTED = new Set(['walker', 'extra', 'scarf', 'follower', 'official']);
   for (const a of people) a.routed = ROUTED.has(a.kind);
+  // Everybody's role (src/data/routines.js), for conversations and the model's instructions.
+  const ROLE_OF = { kid: 'child', yard: 'child', teacher: 'teacher', sitter: 'elder', worker: 'worker', follower: 'official', official: 'official' };
+  for (const a of people) if (!a.role) a.role = ROLE_OF[a.kind] || 'adult';
+  const ERRAND_OF = { kid: 'chant', yard: 'play', teacher: 'chant', sitter: 'sit', queue: 'shop_go', group: 'chat', neighbour: 'watch', wall: 'sit' };
 
   // --- Places --------------------------------------------------------------------------------------
   // Group spots, off the route lines' middles and away from doors and benches.
@@ -544,7 +669,6 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
     return best;
   }
-  const walkable = nodeIds.filter((n) => !/door/.test(n));
   const groupSpots = GROUP_SPOTS.filter((g) => edgeDist(g.x, g.z) > 1.3);
 
   // --- The class ---------------------------------------------------------------------------------
@@ -639,7 +763,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         if (all || cls.t > 10) classChant(0);
       }
     }
-    const chanting = cls.mode === 'chant' && !frozen;
+    const chanting = cls.mode === 'chant' && !frozen && !teacher.hidden;
     const d = Math.hypot(P.x - S.x, P.z - (S.z + 4));
     const want = chanting ? clamp(1 - (d - 3) / 32, 0, 1) : 0;
     cls.out += (want - cls.out) * Math.min(1, dt * 3);
@@ -741,73 +865,467 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
   }
 
-  // --- Walkers -----------------------------------------------------------------------------------
+  // --- The townspeople ---------------------------------------------------------------------------
+  let now = NOW_DEFAULT; // the clock: minutes after midnight
+  let searches = MAX_SEARCHES; // path searches left this frame
+  let watchers = [];
+  const goneKeys = new Set();
   const WALK_ACTS = ['window', 'band', 'camera', 'stand', 'window'];
+  const CARRY_OF = { shop_home: 'box', deliver: 'box', work_go: 'sheet', kiosk: 'sheet' };
 
-  function walkerSetOff(a) {
-    const list = a.local || nodeIds;
-    for (let i = 0; i < 4; i++) {
-      const dest = pickOf(list);
-      if (dest !== endNode(a) && goTo(a, dest)) {
-        a.task = 'go';
-        return;
+  function search(a, dest) {
+    if (searches <= 0) return false;
+    searches--;
+    return goTo(a, dest);
+  }
+  // The node a walk to `pl` ends at. The observers' place is wherever the player is.
+  function nodeFor(pl) {
+    if (pl !== PLACE.player) return pl.node;
+    const n = nodeAt(rand(7, 11));
+    return n;
+  }
+  // Where a person comes out of (or goes into) a place: the last of its steps is the doorway.
+  const doorwayOf = (pl) => (pl.steps.length ? pl.steps[pl.steps.length - 1] : N[pl.node]);
+  const outsideOf = (pl) => (pl.steps.length ? pl.steps[0] : N[pl.node]);
+  // Nobody appears where the player could see it happen.
+  // `late`: minutes they have been kept waiting; after a while only a straight look stops them.
+  function canAppear(pl, late = 0) {
+    const o = outsideOf(pl);
+    const d = distP(o.x, o.z);
+    if (d < 3) return false;
+    if (late > 20 && (d > 10 || !inView(o.x, o.z, 0.8))) return true;
+    // Far off, a figure stepping out of a dark doorway is just somebody leaving the house
+    // (the 'door' event lets the city swing the door for them).
+    return d > 18 || !inView(o.x, o.z, 0.2) || !clear(o.x, o.z, P.x, P.z);
+  }
+  function doorEvent(a, pl, open) {
+    if (pl.adultDoor) {
+      emit('adultDoor', 1);
+      q.doorT = 2.2;
+    } else if (pl.door !== undefined) emit('door', { door: pl.door, x: pl.x, z: pl.z, open, key: a.key });
+  }
+  function dressFor(a, errand) {
+    a.errand = errand;
+    const look = lookFor({ seed: townSeed * 1000 + a.res.id, role: a.res.role, errand, day });
+    if (a.res.role !== 'worker') a.person.dress?.(look);
+    setCarry(a, CARRY_OF[errand] || null);
+  }
+  function speedFor(a, leg) {
+    const s = leg && leg.speed ? leg.speed : a.res.speed;
+    return a.role === 'observer' ? Math.min(1.05, s) : s;
+  }
+
+  // Out of the doorway of `from`, on the way to `to`. false: not now (seen, or no search left).
+  function setOff(a, from, to, errand, next, speed, late = 0) {
+    if (!canAppear(from, late) || searches <= 0) return false;
+    const dest = nodeFor(to);
+    if (!dest) return false;
+    atNode(a, from.node);
+    if (dest !== from.node && !search(a, dest)) return false;
+    const dw = doorwayOf(from);
+    show(a, dw.x, dw.z, 0);
+    a.hidden = false;
+    a.target = to;
+    a.next = next;
+    a.speedWant = speed;
+    a.doing = 'out';
+    a.free = true;
+    a.box = null;
+    a.steps = from.steps;
+    a.si = from.steps.length - 2; // walk the steps backwards, out of the doorway
+    a.stepsBack = true;
+    a.hurry = errand === 'late' ? 999 : 0;
+    dressFor(a, errand);
+    doorEvent(a, from, 1);
+    return true;
+  }
+  // Walk the free steps (into a doorway, or out of one to the node). true when done.
+  function walkSteps(a, dt, speed) {
+    for (;;) {
+      const out = a.stepsBack;
+      if (out ? a.si < -1 : a.si >= a.steps.length) return true;
+      const p = out && a.si === -1 ? N[a.path[0]] : a.steps[a.si];
+      if (!moveTo(a, p.x, p.z, speed, dt, true)) return false;
+      a.si += out ? -1 : 1;
+      dt = 0;
+    }
+  }
+  function arrive(a) {
+    const pl = a.target;
+    if (a.doing === 'back' || pl.indoor) {
+      // Turning round at once at the school gate: the child goes in, the parent home.
+      if (a.doing === 'go' && a.leg && a.leg.errand === 'school_run') return goHome(a);
+      a.doing = 'enter';
+      doorEvent(a, a.target, 1); // it is opened for them, or by them
+      a.free = true;
+      a.steps = pl.steps;
+      a.si = 0;
+      a.stepsBack = false;
+      return;
+    }
+    a.doing = 'there';
+    a.task = '';
+    a.taskT = 0;
+    a.leaveAt = a.leg && a.leg.until ? a.leg.until : now + 8;
+    if (pl === PLACE.square || pl === PLACE.park) takeSpot(a);
+  }
+  function takeSpot(a) {
+    let best = null;
+    let bd = Infinity;
+    for (const s of SQUARE_SPOTS) {
+      if (s.taken) continue;
+      const d = Math.hypot(s.x - a.x, s.z - a.z) + R() * 6;
+      if (d < bd) {
+        bd = d;
+        best = s;
       }
     }
-    a.task = 'stand';
-    a.taskT = 3;
+    if (!best) return;
+    best.taken = a;
+    a.spot = best;
+    a.free = true;
+    a.task = 'toSpot';
+  }
+  function freeSpot(a) {
+    if (a.spot) a.spot.taken = null;
+    a.spot = null;
+  }
+  function goneIn(a) {
+    const pl = a.target;
+    doorEvent(a, pl, 0);
+    hide(a);
+    freeSpot(a);
+    a.mateA = null;
+    a.doing = 'in';
+    a.inPlace = pl;
+    if (pl === a.house) a.leg = null;
+    else a.leaveAt = a.leg && a.leg.until ? a.leg.until : now + 10;
+  }
+  // From wherever they are on the footpaths, home.
+  function goHome(a) {
+    freeSpot(a);
+    if (!search(a, a.house.node)) {
+      a.doing = 'homeSoon'; // tried with no search left this frame: again next frame
+      return false;
+    }
+    a.doing = 'back';
+    a.target = a.house;
+    a.free = false;
+    a.box = null;
+    if (a.leg) dressFor(a, a.leg.back);
+    return true;
+  }
+
+  // Every half second, for the people indoors: is it time to come out?
+  function due(a) {
+    if (a.doing !== 'in' || a.gone) return;
+    if (a.inPlace === a.house) {
+      let l = a.plan[a.li];
+      // A whole outing missed while nobody could come out: skip it.
+      while (l && now > Math.max(l.at, l.until) + TRAVEL) l = a.plan[++a.li];
+      if (!l || now < l.at) return;
+      const m = l.mate >= 0 ? byRes[l.mate] : null;
+      if (m && !m.gone && now < l.at + 20) {
+        if (m.hidden && m.inPlace === a.house && m.leg !== l) {
+          const ml = m.plan[m.li];
+          if (ml && ml.at <= now && ml.to === l.to) return; // they go first
+        }
+      }
+      const to = l.to === 'home' ? a.house : PLACE[l.to] || PLACE.square;
+      if (!setOff(a, a.house, to, l.errand, 'go', speedFor(a, l), now - l.at)) return;
+      a.leg = l;
+      a.li++;
+      walkBeside(a, m, to);
+    } else if (now >= a.leaveAt) {
+      const m = a.leg && a.leg.backMate >= 0 ? byRes[a.leg.backMate] : null;
+      if (m && !m.gone && m.hidden && m.inPlace === a.inPlace && now < a.leaveAt + 15) return;
+      if (!setOff(a, a.inPlace, a.house, a.leg ? a.leg.back : 'evening', 'back', speedFor(a, a.leg), now - a.leaveAt)) return;
+      walkBeside(a, m, a.house);
+    }
+  }
+  // Side by side with whoever they go with, if that person has just set off the same way.
+  function walkBeside(a, m, to) {
+    a.mateA = null;
+    if (!m || m.gone || m.hidden || Math.hypot(m.x - a.x, m.z - a.z) > 8) return;
+    if (m.target !== to && !(to === a.house && m.target === m.house && m.house === a.house)) return;
+    a.mateA = m;
+    a.lane = m.lane > 0 ? -0.25 : 0.25;
+    m.lane = -a.lane;
+    a.speedWant = m.speedWant;
+  }
+
+  // Walking with somebody: keep level with them.
+  function besideSpeed(a, sp) {
+    const m = a.mateA;
+    if (!m || m.hidden || m.gone || (m.doing !== a.doing && m.doing !== 'out')) {
+      a.mateA = null;
+      return sp;
+    }
+    const dx = m.x - a.x;
+    const dz = m.z - a.z;
+    const ahead = dx * -Math.sin(a.yaw) + dz * -Math.cos(a.yaw);
+    return clamp(m.v + ahead * 0.8, 0, Math.max(sp, m.speedWant) * 1.4);
   }
 
   function updateWalker(a, dt) {
-    a.mood = a.hurry > 0 ? 'hurrying' : 'busy';
-    if (a.task === 'go') {
-      const sp = a.hurry > 0 ? Math.min(2.4, a.speedWant * 1.7) : a.speedWant;
-      if (routeMove(a, sp, dt)) {
-        a.task = a.hurry > 0 ? 'go' : endNode(a) === 'sq.kiosk' ? 'kiosk' : pickOf(WALK_ACTS);
-        a.taskT = rand(2.5, 6);
-        if (a.task === 'window') a.yawT = a.yaw + (R() < 0.5 ? 1.4 : -1.4);
-        if (a.hurry > 0) walkerSetOff(a);
+    const observer = a.role === 'observer';
+    a.mood = a.hurry > 0 && !observer ? 'hurrying' : a.doing === 'there' ? 'idle' : 'busy';
+    const sp = a.hurry > 0 && !observer ? Math.max(2.3, a.speedWant) : a.speedWant;
+    switch (a.doing) {
+      case 'out':
+        if (walkSteps(a, dt, Math.min(sp, 1.2))) {
+          a.free = false;
+          a.doing = a.next;
+          a.steps = null;
+        }
+        break;
+      case 'go':
+      case 'back':
+        if (routeMove(a, besideSpeed(a, sp), dt)) arrive(a);
+        glance(a);
+        break;
+      case 'homeSoon':
+        a.v = 0;
+        goHome(a);
+        break;
+      case 'enter':
+        if (walkSteps(a, dt, Math.min(sp, 1.1))) goneIn(a);
+        break;
+      case 'there':
+        updateThere(a, dt);
+        break;
+      case 'follow':
+        updateFollow(a, dt);
+        break;
+      case 'wait':
+        a.v = 0;
+        a.taskT -= dt;
+        a.hyT = Math.sin(time * 0.5 + a.phaseOff) * 0.8;
+        if (distP(a.x, a.z) < 5) lookAtPlayer(a, false);
+        if (a.taskT <= 0) rejoin(a);
+        break;
+      case 'rejoin':
+        updateRejoin(a, dt);
+        break;
+      default:
+        a.v = 0;
+    }
+  }
+  // Glance at the player, then look away.
+  function glance(a) {
+    const d = distP(a.x, a.z);
+    if (d < 4 && a.glanceCd <= 0) {
+      a.glanceT = 1.0;
+      a.glanceCd = 7;
+    }
+    if (a.glanceT > 0) lookAtPlayer(a, false);
+    else if (a.glanceCd > 5) a.hpT = 0.4;
+  }
+
+  // At a place in the open: chatting in the square, the stroller's laps, the kiosk, the wall,
+  // or (the observers) somewhere near the player.
+  function updateThere(a, dt) {
+    if (now >= a.leaveAt && a.task !== 'toNode') {
+      if (a.free) {
+        a.task = 'toNode';
+        a.tx = N[endNode(a)].x;
+        a.tz = N[endNode(a)].z;
+      } else {
+        goHome(a);
+        return;
       }
-      // Glance at the player, then look away.
-      const d = distP(a.x, a.z);
-      if (d < 4 && a.glanceCd <= 0) {
-        a.glanceT = 1.0;
-        a.glanceCd = 7;
+    }
+    const pl = a.target;
+    if (a.task === 'toNode') {
+      if (moveTo(a, a.tx, a.tz, a.speedWant, dt)) {
+        a.free = false;
+        atNode(a, endNode(a));
+        goHome(a);
       }
-      if (a.glanceT > 0) lookAtPlayer(a, false);
-      else if (a.glanceCd > 5) a.hpT = 0.4;
+      return;
+    }
+    if (a.task === 'toSpot' && a.spot) {
+      if (moveTo(a, a.spot.x, a.spot.z, a.speedWant, dt) || a.wait > 4) a.task = 'stand';
+      return;
+    }
+    if (pl === PLACE.loop) {
+      if (!onRoute(a)) {
+        const i = LOOP.indexOf(endNode(a));
+        search(a, LOOP[(i + 1) % LOOP.length]);
+      }
+      routeMove(a, a.speedWant, dt);
+      a.hpT = 0.45; // eyes on the stroller
+      return;
+    }
+    if (pl === PLACE.player) return updateWatch(a, dt);
+    a.v = 0;
+    a.taskT -= dt;
+    if (pl === PLACE.kiosk) {
+      lookAt(a, KIOSK.x, 1.5, KIOSK.z);
+      raise(a, 'R', 1.2, 0);
+    } else if (pl === PLACE.wall) {
+      a.yawT = -Math.PI / 2;
+      raise(a, 'L', 1.1 + Math.sin(time * 2 + a.phaseOff) * 0.3, 0.1);
+      raise(a, 'R', 1.1 + Math.sin(time * 2 + a.phaseOff) * 0.3, -0.1);
+      a.hpT = 0.3;
+    } else {
+      // Standing in the square: with whoever is at the next spot, or watching the day go by.
+      let near = null;
+      for (const o of walkers) {
+        if (o === a || o.hidden || o.doing !== 'there' || !o.spot) continue;
+        if (Math.hypot(o.x - a.x, o.z - a.z) < 1.9) {
+          near = o;
+          break;
+        }
+      }
+      if (a.role === 'child') {
+        a.y = a.task === 'hop' ? Math.abs(Math.sin(time * 9 + a.phaseOff)) * 0.14 : 0;
+        if (a.taskT <= 0) {
+          a.task = pickOf(['hop', 'stand', 'spin', 'stand']);
+          a.taskT = rand(1.5, 4);
+        }
+        if (a.task === 'spin') a.yawT = a.yaw + 2;
+      } else if (near) {
+        a.yawT = faceYaw(near.x - a.x, near.z - a.z);
+        if (Math.sin(time * 0.7 + a.phaseOff) > 0.2) raise(a, 'R', 0.55 + Math.sin(time * 5 + a.phaseOff) * 0.3, 0.3);
+        a.hyT = Math.sin(time * 0.9 + a.phaseOff) * 0.3;
+      } else {
+        if (a.taskT <= 0) {
+          a.task = pickOf(WALK_ACTS);
+          a.taskT = rand(3, 7);
+          a.lampI = -1;
+        }
+        if (a.task === 'band') {
+          raise(a, 'L', 1.4, -0.3);
+          a.hpT = 0.6;
+        } else if (a.task === 'camera') {
+          const i = a.lampI >= 0 ? a.lampI : (a.lampI = nearestLamp(a));
+          if (a.taskT > 2 && i >= 0) lookAt(a, lampHeads[i].x, lampHeads[i].y, lampHeads[i].z, false);
+          else a.hpT = 0.5;
+        } else {
+          a.hyT = Math.sin(time * 0.3 + a.phaseOff) * 0.8;
+          if (distP(a.x, a.z) < 4) lookAtPlayer(a, false);
+        }
+      }
+    }
+  }
+
+  // The observers: never far from the player, never in a hurry, and when the player looks
+  // straight at them they look away, a moment too late.
+  function updateWatch(a, dt) {
+    const d = distP(a.x, a.z);
+    if (onRoute(a)) {
+      // Near enough: stop at the end of this stretch.
+      if (!routeMove(a, a.speedWant, dt) && d < 7 && a.path.length > a.seg + 2) a.path.length = a.seg + 2;
       return;
     }
     a.v = 0;
     a.taskT -= dt;
-    switch (a.task) {
-      case 'band':
-        raise(a, 'L', 1.4, -0.3);
-        a.hpT = 0.6;
-        a.hyT = 0.25;
-        break;
-      case 'camera': {
-        const i = a.lampI >= 0 ? a.lampI : (a.lampI = nearestLamp(a));
-        // Up at the camera for a second, then quickly down again.
-        if (a.taskT > 2 && i >= 0) lookAt(a, lampHeads[i].x, lampHeads[i].y, lampHeads[i].z, false);
-        else a.hpT = 0.5;
-        break;
-      }
-      case 'window':
-        a.hpT = -0.05;
-        break;
-      case 'kiosk':
-        lookAt(a, KIOSK.x, 1.5, KIOSK.z);
-        raise(a, 'R', 1.2, 0);
-        break;
-      default:
-        a.hpT = 0.25;
-        if (distP(a.x, a.z) < 4) lookAtPlayer(a, false);
+    if ((d > 15 || d < 3) && a.taskT <= 0) {
+      a.taskT = 4;
+      const n = nodeAt(rand(7, 10));
+      if (n !== endNode(a)) search(a, n);
+      return;
     }
-    if (a.taskT <= 0) {
-      a.lampI = -1;
-      walkerSetOff(a);
-    }
+    const dx = a.x - P.x;
+    const dz = a.z - P.z;
+    const seen = (dx * -Math.sin(P.yaw) + dz * -Math.cos(P.yaw)) / (d || 1) > 0.96 && d < 14;
+    a.seenT = seen ? a.seenT + dt : Math.max(0, a.seenT - dt);
+    if (a.seenT > 0.7) {
+      // Too late: caught looking, so now the shop window is very interesting.
+      a.hyT = 1.1;
+      a.hpT = 0.35;
+      a.seenT = Math.min(a.seenT, 3);
+    } else lookAtPlayer(a, true);
   }
+
+  // --- Doing what they were asked --------------------------------------------------------------
+  function updateFollow(a, dt) {
+    a.taskT -= dt;
+    const d = distP(a.x, a.z);
+    if (a.taskT <= 0 || d > 25) {
+      overhear(a, pickOf(L.FOLLOW_DONE), speakerOf(a));
+      rejoin(a);
+      return;
+    }
+    // A step behind the player and to one side.
+    const fx = -Math.sin(P.yaw);
+    const fz = -Math.cos(P.yaw);
+    const tx = P.x - fx * 1.3 - fz * 0.8 * a.side;
+    const tz = P.z - fz * 1.3 + fx * 0.8 * a.side;
+    if (Math.hypot(tx - a.x, tz - a.z) < 0.5) {
+      a.v = 0;
+      a.yawT = P.yaw;
+      lookAtPlayer(a, false);
+      return;
+    }
+    seek(a, tx, tz, dt, clamp(P.speed + 0.4, 1.2, 3.4));
+  }
+  // Back to the nearest corner on foot, then on with the day from there.
+  function rejoin(a) {
+    a.doing = 'rejoin';
+    a.free = true;
+    a.box = null;
+    a.trail = [];
+    a.think = 0;
+    a.via = routes.near(a.x, a.z);
+  }
+  function updateRejoin(a, dt) {
+    const n = N[a.via];
+    seek(a, n.x, n.z, dt, a.speedWant);
+    if (Math.hypot(n.x - a.x, n.z - a.z) > 0.4) return;
+    atNode(a, a.via);
+    a.free = false;
+    const l = a.leg;
+    const to = a.goTo || (l && l.until > now && a.target !== a.house ? a.target : null);
+    a.goTo = null;
+    if (to && to !== a.house && search(a, nodeFor(to))) {
+      a.target = to;
+      a.doing = 'go';
+    } else if (!goHome(a)) a.doing = 'homeSoon';
+  }
+
+  const GO_PLACES = { school: 'school', square: 'square', home: 'home', walk: 'walk', station: 'station', wall: 'wall', kiosk: 'kiosk', bus: 'bus' };
+  // After a conversation: 'follows', 'waits' or 'goes' (to place). true if they do it.
+  function obey(key, act, { place = '' } = {}) {
+    const a = byKey(key);
+    if (!a || a.hidden) return false;
+    a.talking = false;
+    if (act === 'waits') {
+      if (a.kind !== 'walker') return true; // they were staying where they are anyway
+      a.doing = 'wait';
+      a.taskT = 60;
+      a.v = 0;
+      freeSpot(a);
+      a.free = true;
+      return true;
+    }
+    if (a.kind !== 'walker') return false; // the class, the queue and the rest keep to their place
+    if (act === 'follows') {
+      freeSpot(a);
+      a.doing = 'follow';
+      a.taskT = 90;
+      a.free = true;
+      a.box = null;
+      a.trail = [];
+      a.think = 0;
+      a.hurry = 0;
+      a.side = R() < 0.5 ? 1 : -1;
+      return true;
+    }
+    if (act === 'goes') {
+      const id = GO_PLACES[place] || 'home';
+      freeSpot(a);
+      rejoin(a);
+      if (id !== 'home') {
+        a.goTo = PLACE[id];
+        a.leg = { to: id, errand: a.errand, at: now, until: now + (PLACE[id].indoor ? 20 : 10), back: 'evening', mate: -1 };
+      }
+      return true;
+    }
+    return false;
+  }
+  const speakerOf = (a) => (ROLES[a.role] || ROLES.adult).label;
 
   // --- Groups, the neighbour, sitters, the queue, workers, the yard, the wall ----------------------
   const groups = [];
@@ -1331,6 +1849,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       return;
     }
     if (ev.i >= ev.list.length || time < ev.nextAt) return;
+    if (!present('events', day, now)) return; // the small strange things happen by day
     if (people.some((a) => a.talking) || officials.state === 'coming' || officials.state === 'caught') return;
     const id = ev.list[ev.i];
     if (!EVENTS[id].start()) {
@@ -1388,7 +1907,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
 
   // Walks up to (x, z), round anything in between. -> true when there (or as near as can be).
-  function seek(a, x, z, dt) {
+  function seek(a, x, z, dt, speed = 2.0) {
     a.think -= dt;
     if (a.think <= 0) {
       a.think = 0.3;
@@ -1401,7 +1920,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.v = 0;
       return true;
     }
-    if (moveTo(a, a.trail[0].x, a.trail[0].z, 2.0, dt, true)) a.trail.shift();
+    if (moveTo(a, a.trail[0].x, a.trail[0].z, speed, dt, true)) a.trail.shift();
     return false;
   }
 
@@ -1484,7 +2003,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         lookAtPlayer(a, false);
       }
       // Near enough, and not through a wall.
-      if (best <= 1.2 && way.straight(bx, bz, P.x, P.z, 0.6)) {
+      // (1.0: in a gap in a fence the last metre to the player may not count as open ground.)
+      if (best <= 1.2 && way.straight(bx, bz, P.x, P.z, 1.0)) {
         officials.state = 'caught';
         for (const a of officers) a.v = 0;
         emit('caught', { x: bx, z: bz });
@@ -1565,24 +2085,344 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.reportT = 2.6;
       a.afterReport = true;
     } else if (act === 'leaves') leave(a);
+    else if (act === 'follows' || act === 'waits' || act === 'goes') obey(key, act);
   }
   function leave(a) {
     a.away = 90;
     a.mood = 'away';
-    if (a.kind === 'walker' && a.path.length) {
+    if (a.kind === 'walker' && a.role !== 'observer') {
+      // Home, quickly, the long way round if need be.
       a.hurry = 20;
-      const n = farthestFromPlayer(a.local || nodeIds);
-      if (goTo(a, n)) a.task = 'go';
+      if (a.doing === 'go' || a.doing === 'back' || a.doing === 'there') {
+        if (a.free) rejoin(a);
+        else if (!goHome(a)) a.doing = 'homeSoon';
+      } else if (a.doing === 'follow' || a.doing === 'wait') rejoin(a);
     } else {
       a.turnAway = 20; // people who keep to their place turn their back instead
     }
   }
 
+  // --- The day going by ---------------------------------------------------------------------------
+  function clock() {
+    const m = io.minutes?.();
+    return Number.isFinite(m) ? m : NOW_DEFAULT;
+  }
+
+  // Who of the people who keep to one place is there at this hour. They come and go only where
+  // the player cannot see (or all at once, on a new morning: `cut`).
+  const FIXED = [
+    { kind: 'class', list: [...kids, teacher], x: S.x, z: -37 },
+    { kind: 'yard', list: yard, x: 53, z: -26 },
+    { kind: 'queue', list: queue, x: QX, z: QZ },
+    { kind: 'painters', list: workers, x: 2.5, z: -30 },
+    { kind: 'groups', list: standers, x: 0, z: -40 },
+    { kind: 'sitters', list: sitters, x: 0, z: -47 },
+    { kind: 'neighbour', list: [neighbour], x: 2.95, z: -7 },
+    { kind: 'wall', list: [wallFacer], x: 0, z: -14 },
+  ];
+  function presence(cut = false) {
+    for (const f of FIXED) {
+      const want = present(f.kind, day, now);
+      for (const a of f.list) {
+        if (!a.today || a.talking) continue;
+        const unseen = cut || !inView(a.x, a.z, 0.2) || distP(a.x, a.z) > 50 || !clear(a.x, a.z, P.x, P.z);
+        if (!want && !a.hidden && unseen && a.reportT <= 0) {
+          hide(a);
+          if (f.kind === 'queue' && q.inside === a) q.inside = null;
+        } else if (want && a.hidden && (cut || (!inView(a.home0.x, a.home0.z, 0.2) && distP(a.home0.x, a.home0.z) > 4))) {
+          show(a, a.home0.x, a.home0.z, a.home0.yaw);
+          a.y = a.home0.y;
+          if (f.kind === 'class') classChant(0);
+          if (f.kind === 'queue') {
+            a.task = '';
+            q.inside = null;
+          }
+        }
+      }
+    }
+  }
+
+  // Everybody in the town where their plan puts them at this moment: a new morning, or the
+  // player coming back out after a while indoors.
+  function placeAll() {
+    watchers = observersFor(cast, day, townSeed);
+    for (const s of SQUARE_SPOTS) s.taken = null;
+    for (const a of walkers) {
+      hide(a);
+      a.gone = goneKeys.has(a.key);
+      a.role = watchers.includes(a.res.id) ? 'observer' : a.res.role;
+      a.plan = planDay(a.res, day, { seed: townSeed, cast, watchers });
+      a.leg = null;
+      a.li = 0;
+      a.mateA = null;
+      a.spot = null;
+      a.doing = 'in';
+      a.inPlace = a.house;
+      a.free = false;
+      a.box = null;
+      a.hurry = 0;
+      a.lane = rand(-0.15, 0.15);
+      a.coat = a.res.role === 'worker' ? PALE.coat : a.coat;
+      a.sameState = 0;
+      recolour(a, a.coat);
+      if (a.gone) continue;
+      const w = whereAt(a.plan, now);
+      a.li = a.plan.findIndex((l) => l.at > now);
+      if (a.li < 0) a.li = a.plan.length;
+      dressFor(a, w === 'home' ? 'evening' : w.phase === 'back' ? w.leg.back : w.leg.errand);
+      if (w === 'home') continue;
+      const l = w.leg;
+      a.leg = l;
+      a.li = a.plan.indexOf(l) + 1;
+      const to = PLACE[l.to] || PLACE.square;
+      a.speedWant = speedFor(a, l);
+      const arriveAt = l.at + TRAVEL;
+      if (w.phase === 'there') {
+        if (to.indoor) {
+          a.inPlace = to;
+          a.leaveAt = l.until ? Math.max(l.until, arriveAt) : arriveAt + 8;
+          continue;
+        }
+        const n = to === PLACE.player ? nodeAt(rand(8, 12)) : to.node;
+        put(a, n, n, 0);
+        a.target = to;
+        a.doing = 'there';
+        a.leaveAt = l.until || now + 5;
+        a.task = '';
+        if (to === PLACE.square || to === PLACE.park) {
+          takeSpot(a);
+          if (a.spot) {
+            a.x = a.spot.x;
+            a.z = a.spot.z;
+            a.task = 'stand';
+          }
+        }
+        continue;
+      }
+      // On the way: as far along as they would have walked by now.
+      const from = w.phase === 'going' ? a.house : to;
+      const dest = w.phase === 'going' ? to : a.house;
+      const leftAt = w.phase === 'going' ? l.at : Math.max(l.until || 0, arriveAt);
+      const metres = ((now - leftAt) / MINUTES_PER_SECOND) * a.speedWant;
+      if (!put(a, from.node || nodeAt(10), dest.node || nodeAt(10), metres)) continue;
+      a.target = dest;
+      a.doing = w.phase === 'going' ? 'go' : 'back';
+    }
+    // Side by side, those who set off together.
+    for (const a of walkers) {
+      if (a.hidden || !a.leg) continue;
+      const id = a.doing === 'back' ? a.leg.backMate : a.leg.mate;
+      const m = id >= 0 ? byRes[id] : null;
+      if (m && !m.hidden && m.target === a.target && m.path.join() === a.path.join()) {
+        a.mateA = m;
+        a.lane = m.lane > 0 ? -0.25 : 0.25;
+        m.lane = -a.lane;
+        a.u = m.u;
+        a.seg = m.seg;
+        setSeg(a);
+        a.off = a.lane;
+        routePos(a, a.u);
+        a.x = RX;
+        a.z = RZ;
+      }
+    }
+  }
+  // Put somebody `metres` along the way from node a to node b. false if they would already be
+  // there, or would stand on the player's doorstep.
+  function put(a, from, to, metres) {
+    const p = routes.path(from, to);
+    if (!p.length) return false;
+    a.path = p.length === 1 ? [from] : p;
+    a.seg = 0;
+    a.u = 0;
+    if (p.length < 2) {
+      show(a, N[from].x, N[from].z, 0);
+      return true;
+    }
+    setSeg(a);
+    let m = Math.max(0, metres);
+    while (m > a.len && a.seg < a.path.length - 2) {
+      m -= a.len;
+      a.seg++;
+      setSeg(a);
+    }
+    if (m >= a.len) return false;
+    a.u = m;
+    a.off = a.lane;
+    routePos(a, a.u);
+    if (AVOID.some((s) => Math.hypot(RX - s.x, RZ - s.z) < 3)) return false;
+    show(a, RX, RZ, faceYaw(a.dx, a.dz));
+    return true;
+  }
+
+  // --- How they take the player --------------------------------------------------------------------
+  // On the road, running, crawling, or standing much too close: somebody notices, and does what
+  // anybody would. One remark at most every few seconds.
+  const rx = { t: 0, said: -99, closeT: 0, onRoad: false };
+  function onRoad(x, z) {
+    const ax = Math.abs(x);
+    if (ax > 2.7 && ax < 46 && ((z < -24.4 && z > -29.6) || (z < -70.4 && z > -75.6))) return true;
+    return ax > 30.4 && ax < 35.6 && z < -30.4 && z > -69.6;
+  }
+  function react(dt) {
+    rx.t -= dt;
+    if (rx.t > 0) return;
+    rx.t = 0.3;
+    const crawling = P.eyeY < 1.0;
+    const running = P.speed > 3.7;
+    const road = onRoad(P.x, P.z);
+    rx.closeT = P.moving ? 0 : rx.closeT + 0.3;
+    let best = null;
+    let bd = 9;
+    for (const a of people) {
+      if (a.hidden || a.talking || a.kind === 'official' || a.kind === 'follower' || a.kind === 'wall' || a.kind === 'scarf') continue;
+      const d = distP(a.x, a.z);
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    if (!best) return;
+    const a = best;
+    const sayOK = time - rx.said > 9;
+    let line = null;
+    if (crawling && bd < 4) {
+      a.glanceT = 2;
+      if (a.kind === 'walker' && a.v > 0) a.aside = 2;
+      a.hpT = 0.9;
+      line = L.REACT_LINES.crawl;
+    } else if (running && bd < 3.5) {
+      a.aside = 2; // a step out of the way
+      a.glanceT = 1.2;
+      if (R() < 0.4) line = L.REACT_LINES.run;
+    } else if (road && bd < 9 && clear(a.x, a.z, P.x, P.z)) {
+      a.glanceT = 1.5;
+      if (!rx.onRoad) line = L.REACT_LINES.road;
+    } else if (rx.closeT > 3 && bd < 1.3 && a.v === 0) {
+      a.glanceT = 2;
+      if (a.box === null && a.kind === 'walker' && a.doing === 'there') a.aside = 2;
+      line = L.REACT_LINES.close;
+      rx.closeT = -6;
+    }
+    rx.onRoad = road;
+    if (line && sayOK && overhear(a, pickOf(line), speakerOf(a))) rx.said = time;
+    if (a.glanceT > 0 && a.kind !== 'walker' && !a.sitting) lookAtPlayer(a, false);
+  }
+
+  // --- After curfew ------------------------------------------------------------------------------
+  // Two officials walk the streets; if they see the player, they come for them.
+  const patrol = { on: false, t: 0 };
+  function updatePatrol(dt) {
+    const night = nightPatrol(now);
+    if (!patrol.on) {
+      if (!night || officials.state !== 'none') return;
+      const n = hiddenNode(25, 70) || nodeAt(40);
+      officers.forEach((a, i) => {
+        show(a, N[n].x, N[n].z, 0);
+        atNode(a, n);
+        a.free = false;
+        a.via = '';
+        a.trail = [];
+        a.task = 'patrol';
+        a.lane = i ? 0.28 : -0.28;
+        a.mateA = i ? officers[0] : null;
+      });
+      patrol.on = true;
+      patrol.t = 0;
+      return;
+    }
+    if (officials.state !== 'none') return; // coming for the player: updateOfficials does it
+    const [a, b] = officers;
+    if (a.hidden && b.hidden) {
+      patrol.on = false; // called off, or gone home after losing the player
+      return;
+    }
+    if (!night) {
+      for (const o of officers) o.vanishWhenUnseen = true;
+      if (a.hidden && b.hidden) patrol.on = false;
+    }
+    for (const o of officers) {
+      if (o.hidden) continue;
+      o.mood = 'calm';
+      if (!onRoute(o)) {
+        if (o === a) search(o, pickOf(nodesNear(routes.near(P.x, P.z), 45)));
+        else {
+          atNode(o, endNode(o));
+          search(o, endNode(a));
+        }
+      }
+      routeMove(o, o === b ? besideSpeed(o, 1.3) || 0.6 : 1.25, dt, true);
+      // In plain sight, not too far, and looking this way.
+      const d = distP(o.x, o.z);
+      const facing = ((P.x - o.x) * -Math.sin(o.yaw) + (P.z - o.z) * -Math.cos(o.yaw)) / (d || 1);
+      if (night && d < 16 && facing > 0.2 && clear(o.x, o.z, P.x, P.z)) {
+        chase();
+        return;
+      }
+    }
+  }
+  function chase() {
+    const pn = cornerByPlayer();
+    for (const o of officers) {
+      o.vanishWhenUnseen = false;
+      o.mateA = null;
+      if (o.hidden) continue;
+      o.task = 'chase';
+      atNode(o, routes.near(o.x, o.z));
+      goTo(o, pn);
+    }
+    off.farT = 0;
+    off.repath = 1.5;
+    off.target = pn;
+    officials.state = 'coming';
+    emit('coming', { x: officers[0].x, z: officers[0].z, night: true });
+  }
+
+  // --- What the city and the conversations ask -----------------------------------------------------
+  // An observer, or an official, within 9 m of (x, z) with nothing in between: their key, or ''.
+  function observerNear(x, z, not = null) {
+    for (const a of people) {
+      if (a.hidden || a === not) continue;
+      if (a.role !== 'observer' && a.role !== 'official') continue;
+      if (Math.hypot(a.x - x, a.z - z) <= 9 && clear(a.x, a.z, x, z)) return a.key;
+    }
+    return '';
+  }
+  // What a conversation knows about the person: see "What a conversation knows" in the plan.
+  function about(key) {
+    const a = byKey(key);
+    if (!a) return null;
+    const role = a.role || 'adult';
+    return {
+      person: a.key,
+      role,
+      label: (ROLES[role] || ROLES.adult).label,
+      errand: a.kind === 'walker' ? a.errand || '' : ERRAND_OF[a.kind] || '',
+      carrying: a.carryK || '',
+      mood: a.mood || '',
+      observerNear: !!observerNear(a.x, a.z, a),
+    };
+  }
+
+  // Which doors somebody lives behind (their places in `doors`), and who lives behind one.
+  const lived = [...new Set(walkers.map((a) => a.house.door))];
+  const livingAt = (door) => walkers.filter((a) => a.house.door === door).map((a) => a.key);
+  const doorOf = (key) => {
+    const a = byKey(key);
+    return a && a.house ? a.house.door : -1;
+  };
+
   // --- A new morning -----------------------------------------------------------------------------
-  function start({ day: d = day, walked = false } = {}) {
+  // `gone`: keys of people the player informed on; they are not seen again, and whoever walked
+  // with them walks alone. `memory`: endings this player has already seen (not used here yet).
+  function start({ day: d = day, walked = false, gone = [] } = {}) {
     day = d;
     time = 0;
     lastSay = -99;
+    goneKeys.clear();
+    for (const k of gone || []) goneKeys.add(k);
+    now = clock();
+    patrol.on = false;
     for (const a of people) {
       a.talking = false;
       a.away = a.hurry = a.reportT = a.turnAway = a.freeze = a.stare = a.glanceT = 0;
@@ -1632,39 +2472,9 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     cls.out = 0;
     cls.saidAt = -99;
 
-    // Walkers: each on a random stretch of pavement, minding their own part of town.
-    const middle = walkable.filter((n) => Math.abs(N[n].x) < 15);
-    const placed = [];
-    for (const a of walkers) {
-      a.coat = a.coat || '#6b7178';
-      recolour(a, a.coat);
-      a.sameState = 0;
-      a.speedWant = rand(1.0, 1.5);
-      a.lane = rand(-0.15, 0.15);
-      for (let tries = 0; tries < 20; tries++) {
-        const home = pickOf(R() < 0.65 && middle.length ? middle : walkable);
-        const nb = routes.neighbours(home);
-        if (!nb.length) continue;
-        const to = pickOf(nb);
-        a.path = [home, to];
-        a.seg = 0;
-        setSeg(a);
-        a.u = rand(0, a.len);
-        a.off = a.lane;
-        routePos(a, a.u);
-        const clash = AVOID.some((p) => Math.hypot(RX - p.x, RZ - p.z) < 4) || placed.some((p) => Math.hypot(RX - p.x, RZ - p.z) < 1.2);
-        if (clash && tries < 19) continue;
-        show(a, RX, RZ, faceYaw(a.dx, a.dz));
-        a.local = nodesNear(home, 40).filter((n) => !/door/.test(n));
-        a.task = 'go';
-        placed.push({ x: RX, z: RZ });
-        break;
-      }
-    }
-
     // Groups: four of the spots, two or three people at each.
     groups.length = 0;
-    const spots = groupSpots.slice().sort(() => R() - 0.5).slice(0, 4);
+    const spots = groupSpots.slice().sort(() => R() - 0.5).slice(0, groupCount(day) + 1);
     let si = 0;
     for (const s of spots) {
       const g = { x: s.x, z: s.z, members: [], quiet: false, speaker: 0, t: rand(1, 3), sayT: rand(2, 6) };
@@ -1743,6 +2553,14 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     const w = pickOf(WALL_SPOTS);
     wallFacer.box = { minX: w.x - 0.1, maxX: w.x + 0.1, minZ: w.z - 0.1, maxZ: w.z + 0.1 };
     show(wallFacer, w.x, w.z, w.yaw);
+
+    // Where each of the people who keep to one place stands today, then who is there at this hour.
+    for (const a of people) {
+      a.today = !a.hidden && a.kind !== 'walker';
+      if (a.today) a.home0 = { x: a.x, z: a.z, yaw: a.yaw, y: a.y };
+    }
+    presence(true);
+    placeAll();
 
     // Events: two or three, in a random order.
     const ids = Object.keys(EVENTS).sort(() => R() - 0.5);
@@ -1881,6 +2699,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     a.eye.set(a.x, eyeY(a), a.z);
   }
 
+  const tick = { hidden: 0, presence: 0 };
   function update(dt, player) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05);
     if (player) {
@@ -1892,6 +2711,27 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       P.speed = Number.isFinite(player.speed) ? player.speed : 0;
     }
     time += dt;
+    searches = MAX_SEARCHES;
+    const m = clock();
+    // Back out after a while indoors: everybody is wherever the day has taken them.
+    if (Math.abs(m - now) > 10) {
+      now = m;
+      presence(true);
+      placeAll();
+    }
+    now = m;
+    tick.hidden -= dt;
+    if (tick.hidden <= 0) {
+      tick.hidden = 0.5;
+      for (const a of walkers) if (a.hidden) due(a);
+    }
+    tick.presence -= dt;
+    if (tick.presence <= 0) {
+      tick.presence = 2;
+      presence(false);
+    }
+    react(dt);
+    updatePatrol(dt);
     updateClass(dt);
     for (const a of people) if (!a.hidden) updateAgent(a, dt);
     for (const g of groups) updateGroup(g, dt);
@@ -1923,10 +2763,16 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     officials,
     callOff,
     on,
+    about,
+    obey,
+    observerNear: (x, z) => observerNear(x, z),
+    lived,
+    livingAt,
+    doorOf,
     get chant() {
       return cls.out;
     },
     // For tests and the debug panel.
-    debug: { ev, cls, groups, queue, kids, walkers, yard, officers, inView },
+    debug: { ev, cls, groups, queue, kids, walkers, yard, officers, inView, patrol, houses, PLACE, get now() { return now; } },
   };
 }

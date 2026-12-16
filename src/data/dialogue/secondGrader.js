@@ -5,6 +5,8 @@
 export default {
   id: 'secondGrader',
   name: 'Second grader',
+  role: 'child',
+  forbidden: 'own', // a question nobody asks gets their own answer first, then they go
   hint: 'Ask about the chant, the bronze man, the walk…',
   greeting: [
     'Forty days lost. One rule found. Sharp eyes keep us safe! Hi!',
@@ -20,6 +22,16 @@ export default {
         'That way! The bronze man is pointing right at it. See his hand?',
         'It\'s at the end of the street! We go right after the chant.',
         'You just go where the bronze man points. That\'s what he\'s for.',
+      ],
+    },
+    {
+      id: 'way_school', // NEW
+      keywords: ['school', 'eastgate', 'elementary', 'kiosk', 'station', 'home', 'house'],
+      also: ['where', 'wheres', 'which way', 'way to', 'get to', 'direction', 'how far', 'how do i get'],
+      lines: [
+        'School is at the east end! The kiosk is in the square! The station is shut. I know everything.', // NEW
+        'Ask the kiosk. It knows where everything is. It says it in capitals.', // NEW
+        'That way, then that way. I can\'t do left and right yet. That way!', // NEW
       ],
     },
     {

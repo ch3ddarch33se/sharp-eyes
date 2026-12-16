@@ -2,8 +2,19 @@ import './talkBox.css';
 
 // The box where the player types to a character. Words come from the caller and the
 // player; nothing here writes story text. All dynamic text goes in with textContent.
+//
+// It should feel like talking: while they think, a small "..." breathes; their reply then
+// comes out letter by letter, quickly, and any key (or a click on the log) shows the rest.
 
 const SHOWN_LINES = 6;
+export const MS_PER_LETTER = 14; // about seventy letters a second: quick, but you see it come
+const TICK_MS = 30;
+
+// How many letters of a line are showing after `ms`.
+export function lettersShown(ms, length) {
+  if (!(ms > 0)) return 0;
+  return Math.min(length, Math.floor(ms / MS_PER_LETTER) + 1);
+}
 
 // Keys the game listens for: kept from it while the box is open.
 const GAME_CODES = new Set([
@@ -34,7 +45,7 @@ function el(tag, className, text) {
   return node;
 }
 
-export function createTalkBox(root) {
+export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) => setInterval(fn, ms), stop = (t) => clearInterval(t) } = {}) {
   // Built once; open() attaches it, close() detaches it.
   const panel = el('div', 'tb');
   const head = el('div', 'tb-head');
@@ -43,7 +54,9 @@ export function createTalkBox(root) {
   closeBtn.type = 'button';
   head.append(nameTag, closeBtn);
   const log = el('div', 'tb-log');
-  const busyLine = el('div', 'tb-line tb-busy', '…');
+  // Three dots that breathe one after another (talkBox.css).
+  const busyLine = el('div', 'tb-line tb-busy');
+  for (let i = 0; i < 3; i++) busyLine.append(el('span', 'tb-dot', '.'));
   const row = el('div', 'tb-row');
   const input = el('input', 'tb-input');
   input.type = 'text';
@@ -62,6 +75,10 @@ export function createTalkBox(root) {
   let onSend = null;
   let onClose = null;
   let lines = [];
+  // The line being typed out: { entry, shown (its text node), rest (the hidden span), started },
+  // and the timer that types it.
+  let typing = null;
+  let typer = null;
 
   function updateCounter() {
     counter.textContent = `${String(input.value || '').length} / ${maxLength}`;
@@ -72,18 +89,59 @@ export function createTalkBox(root) {
     panel.classList.toggle('busy', busy);
   }
 
-  // Only the last few lines are kept in the DOM; the busy "…" sits after them.
+  // Only the last few lines are kept in the DOM; the busy "..." sits after them. The line being
+  // typed has its letters still to come in a hidden span, so the box does not grow as it types.
   function render() {
     lines = lines.slice(-SHOWN_LINES);
-    const nodes = lines.map(({ who, tag, text }) => {
+    if (typing && !lines.includes(typing.entry)) typing = null;
+    const nodes = lines.map((entry) => {
+      const { who, tag, text } = entry;
       const line = el('div', `tb-line ${who === 'you' ? 'tb-you' : 'tb-them'}`);
       if (who !== 'you' && tag) line.append(el('span', 'tb-who', tag));
-      line.append(el('span', 'tb-text', text));
+      if (typing && typing.entry === entry) {
+        const at = lettersShown(now() - typing.started, text.length);
+        typing.shown = document.createTextNode(text.slice(0, at));
+        typing.rest = el('span', 'tb-ghost', text.slice(at));
+        const span = el('span', 'tb-text');
+        span.append(typing.shown, typing.rest);
+        line.append(span);
+      } else {
+        line.append(el('span', 'tb-text', text));
+      }
       return line;
     });
     if (busy) nodes.push(busyLine);
     log.replaceChildren(...nodes);
     log.scrollTop = log.scrollHeight || 0;
+  }
+
+  // One step of typing: only the two spans of the typed line change.
+  function type() {
+    if (!typing) return stopTyping();
+    const { text } = typing.entry;
+    const at = lettersShown(now() - typing.started, text.length);
+    if (typing.shown) {
+      typing.shown.textContent = text.slice(0, at);
+      typing.rest.textContent = text.slice(at);
+    }
+    if (at >= text.length) finishTyping();
+  }
+
+  function stopTyping() {
+    if (typer !== null) stop(typer);
+    typer = null;
+  }
+
+  // Show the whole line now (any key, a click, the next line, or the box closing).
+  function finishTyping() {
+    stopTyping();
+    if (!typing) return;
+    const { shown, rest, entry } = typing;
+    typing = null;
+    if (shown) {
+      shown.textContent = entry.text;
+      rest.textContent = '';
+    }
   }
 
   function send() {
@@ -109,6 +167,7 @@ export function createTalkBox(root) {
   function onPanelKey(e) {
     e.stopPropagation();
     if (e.type !== 'keydown') return;
+    if (typing) finishTyping(); // any key shows the rest of their line
     if (isEscape(e)) {
       e.preventDefault();
       leave();
@@ -122,6 +181,7 @@ export function createTalkBox(root) {
   function onWindowKey(e) {
     if (!open) return;
     if (e.target && typeof panel.contains === 'function' && panel.contains(e.target)) return;
+    if (typing) finishTyping();
     if (!GAME_CODES.has(e.code) && !GAME_KEYS.has(e.key)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -133,11 +193,13 @@ export function createTalkBox(root) {
   input.addEventListener('input', updateCounter);
   sayBtn.addEventListener('click', send);
   closeBtn.addEventListener('click', leave);
+  log.addEventListener('click', () => finishTyping());
 
   function close() {
     if (!open) return;
     open = false;
     busy = false;
+    finishTyping();
     onSend = null;
     onClose = null;
     if (typeof window !== 'undefined') window.removeEventListener('keydown', onWindowKey, true);
@@ -156,6 +218,7 @@ export function createTalkBox(root) {
         onSend = typeof o.onSend === 'function' ? o.onSend : null;
         onClose = typeof o.onClose === 'function' ? o.onClose : null;
         busy = false;
+        finishTyping();
         lines = [];
         nameTag.textContent = name;
         closeBtn.textContent = str(o.closeLabel, 'Leave') || 'Leave';
@@ -186,7 +249,14 @@ export function createTalkBox(root) {
       const body = str(text);
       if (!body) return;
       const mine = who === 'you';
-      lines.push({ who: mine ? 'you' : 'them', tag: mine ? '' : str(lineName) || name, text: body });
+      const entry = { who: mine ? 'you' : 'them', tag: mine ? '' : str(lineName) || name, text: body };
+      finishTyping(); // a new line: the one before is shown whole
+      lines.push(entry);
+      // Their lines are typed out; the player's own appear at once. `instant` skips the typing.
+      if (!mine && open && !(line && line.instant)) {
+        typing = { entry, shown: null, rest: null, started: now() };
+        typer = every(type, TICK_MS);
+      }
       render();
     },
     setBusy(flag) {
@@ -205,5 +275,10 @@ export function createTalkBox(root) {
     get isOpen() {
       return open;
     },
+    // Whether a reply is still being typed out.
+    get typing() {
+      return !!typing;
+    },
+    finishTyping,
   };
 }

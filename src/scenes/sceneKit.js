@@ -60,6 +60,8 @@ export function createInteractables({ view, hud, clear = null }) {
     get current() {
       return current;
     },
+    // Everything there is to use, on offer now or not (for tests and the debug hook).
+    all: items,
     clear() {
       items.length = 0;
       current = null;

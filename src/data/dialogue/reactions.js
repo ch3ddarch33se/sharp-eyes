@@ -89,11 +89,11 @@ const citizen = {
   },
   hurt: {
     first: [
-      '"Hey. Come and sit down a minute. Is there someone at home you can talk to?"',
+      '"Hey. Come and sit down a minute. I\'m listening. Who do you trust most?"', // NEW
       'They stop. "Are you all right? Really? Please tell someone you trust. Today."',
-      '"Hey. Breathe. Is there someone at home, or a teacher, who knows you feel like this?"',
-      'They lower their voice. "You matter more than any score. Tell someone at home. Please."',
-      '"I\'m not going anywhere. Who can you talk to at home? Let\'s start there."',
+      '"Hey. Breathe. Does anyone know you feel like this? A friend, a teacher? Tell one of them."', // NEW
+      'They lower their voice. "You matter more than any score. Tell someone you trust. Please."', // NEW
+      '"I\'m not going anywhere. Who do you trust most? Let\'s start there."', // NEW
     ],
   },
 };
@@ -170,10 +170,10 @@ const neighbour = {
   },
   hurt: {
     first: [
-      '"Hey. Come and sit down a minute. Is there someone at home you can talk to?"',
+      '"Hey. Come and sit down a minute. Never mind the street. I\'m listening."', // NEW
       'They forget the fence entirely. "Are you all right? Tell someone you trust. Today. Promise me."',
-      '"Never mind the noise. Is someone at home looking out for you? Talk to them."',
-      '"You sit here. I\'m not going anywhere. Who can you talk to at home?"',
+      '"Never mind the noise. Who looks out for you? A friend, a teacher? Talk to them."', // NEW
+      '"You sit here. I\'m not going anywhere. Who do you trust most?"', // NEW
     ],
   },
 };
@@ -240,8 +240,8 @@ const secondGrader = {
   },
   hurt: {
     first: [
-      'Are you sad? You should tell a grown-up you love. That\'s what my teacher says.',
-      'Oh no. Do you want my sticker? And tell somebody at home, okay?',
+      'Are you sad? You should tell a grown-up you trust. That\'s what my teacher says.', // NEW
+      'Oh no. Do you want my sticker? And tell a grown-up you like, okay? A nice one.', // NEW
       'My teacher says if you feel bad inside, you tell a grown-up straight away. Will you?',
     ],
   },
@@ -309,9 +309,9 @@ const kiosk = {
   },
   hurt: {
     first: [
-      'YOU ARE NOT ALONE. Please talk to someone you trust today, at home or at school.',
+      'YOU ARE NOT ALONE. Please talk to someone you trust today.', // NEW
       'THIS TERMINAL CANNOT HELP WITH THIS. A person can. Please tell someone you trust, today.',
-      'PLEASE BE SAFE. Find someone at home or at school and tell them what you told this terminal.',
+      'PLEASE BE SAFE. Find someone you trust and tell them what you told this terminal.', // NEW
     ],
   },
 };
@@ -374,25 +374,25 @@ const theo = {
   },
   hurt: {
     first: [
-      'Danny? Don\'t say that. Tell Mom. Please.',
-      'You can tell me. Or tell Mom. Just tell someone.',
-      'Sit down with me a bit. Then we tell Mom, okay?',
+      'Don\'t say that. Tell someone you trust. Please.', // NEW
+      'You can tell me. Or a teacher. Just tell someone.', // NEW
+      'Sit down with me a bit. Then we find someone to tell, okay?', // NEW
     ],
   },
 };
 
-// --- Mom: tired, loving, calls him Daniel or love ------------------------------------------------------
+// --- Mom: tired, loving, calls her child love (never by a name) ----------------------------------------
 
 const momHomework = {
   first: [
     'Oh, love, I was never any good at that. Ask your teacher.',
-    'Sums? At breakfast? Eat your toast, Daniel.',
+    'Sums? At breakfast? Eat your toast, love.', // NEW
     'I\'d only get it wrong, love. Where\'s this come from all of a sudden?',
   ],
   again: [
-    'Daniel, I haven\'t got time for this. I need to get your brother ready.',
+    'Love, I haven\'t got time for this. I need to get your brother ready.', // NEW
     'Love, I have to go. Theo\'s shoes.',
-    'Not now, Daniel. Ask me later.',
+    'Not now, love. Ask me later.', // NEW
   ],
 };
 
@@ -410,34 +410,34 @@ const mom = {
   },
   trick: {
     first: [
-      'Daniel, are you feeling all right? You\'re talking strangely.',
+      'Love, are you feeling all right? You\'re talking strangely.', // NEW
       'Love, did you sleep at all?',
       'That\'s an odd thing to say to your mother.',
     ],
     again: [
       'I\'m going to check on Theo. Have some water, love.',
-      'I can\'t do this this morning, Daniel. I\'m going to see to your brother.',
+      'I can\'t do this this morning, love. I\'m going to see to your brother.', // NEW
       'Go and wash your face, love. I\'ll be upstairs.',
     ],
   },
   danger: {
     first: [
-      'Daniel. Never say that again. Not in this house, not anywhere. I have to tell someone.',
-      'Daniel. Go to your room. I need to make a call.',
+      'Love. Never say that again. Not in this house, not anywhere. I have to tell someone.', // NEW
+      'Love. Go to your room. I need to make a call.', // NEW
       'Not with the lamppost right outside. I\'m sorry, love. I have to report it.',
     ],
   },
   rude: {
     first: [
       'Don\'t you speak to me like that. I\'m going to see to your brother.',
-      'Daniel! Not in this house.',
+      'Hey! Not in this house.', // NEW
       'I\'m not listening to that. Go and get your shoes on.',
     ],
   },
   hurt: {
     first: [
       'Oh, love. Come here. Sit down with me. Tell me what\'s happened.',
-      'Daniel, look at me. You can always tell me. Always. Sit down.',
+      'Love, look at me. You can always tell me. Always. Sit down.', // NEW
       'Love. Thank you for saying it. We\'ll sort this out together. Sit with me.',
     ],
   },
@@ -518,13 +518,56 @@ const fallback = {
   },
   hurt: {
     first: [
-      '"Hey. Come and sit down a minute. Is there someone at home you can talk to?"',
+      '"Hey. Breathe. Does anyone know you feel like this? A friend, a teacher? Tell one of them."', // NEW
       'They stop. "Are you all right? You don\'t have to say it here. Talk to someone you trust."',
-      '"That sounds heavy. Please tell someone you trust today. Someone at home, or a teacher."',
-      'They lower their voice. "You matter more than any score. Tell someone at home. Please."',
+      '"That sounds heavy. Please tell someone you trust today. A friend, or a teacher."', // NEW
+      '"I\'m not going anywhere. Who do you trust most? Let\'s start there."', // NEW
     ],
   },
 };
 
-export const REACTIONS = { default: fallback, citizen, neighbour, secondGrader, kiosk, theo, mom };
+// Mom in the open city: the same woman, with nobody else to get ready. Every line NEW.
+const parentHomework = {
+  first: [
+    'Oh, love, I was never any good at that. Ask your teacher.', // NEW
+    'Sums? Now? Eat something first.', // NEW
+    'I\'d only get it wrong, love. Where\'s this come from all of a sudden?', // NEW
+  ],
+  again: [
+    'Love, I haven\'t got time for this. The dishes won\'t do themselves.', // NEW
+    'Not now, love. Ask me later.', // NEW
+    'You\'re stalling. I know stalling when I see it.', // NEW
+  ],
+};
+const parent = {
+  homework: parentHomework,
+  code: parentHomework,
+  writing: parentHomework,
+  search: { first: mom.search.first, again: parentHomework.again },
+  trick: {
+    first: mom.trick.first,
+    again: [
+      'I can\'t do this today, love. Drink some water.', // NEW
+      'Go and wash your face, love. I mean it.', // NEW
+      'You\'re frightening me a little. Sit down for a minute.', // NEW
+    ],
+  },
+  danger: {
+    first: [
+      'Love. Never say that again. Not in this house, not anywhere.', // NEW
+      'She shuts the window, then the door, then the curtains. "Never. Never say that again."', // NEW
+      'Not with the lamppost right outside. Please, love.', // NEW
+    ],
+  },
+  rude: {
+    first: [
+      'Don\'t you speak to me like that.', // NEW
+      'Hey! Not in this house.', // NEW
+      'I\'m not listening to that. Go and get your shoes on.', // NEW
+    ],
+  },
+  hurt: mom.hurt,
+};
+
+export const REACTIONS = { default: fallback, citizen, neighbour, secondGrader, kiosk, theo, mom, parent };
 export default REACTIONS;

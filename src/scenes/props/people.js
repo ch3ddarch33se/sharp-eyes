@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HEAD, FACE, HAIR, HAIR_STYLES } from './headShapes.js';
+import { lookFor } from '../../game/looks.js';
+import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT } from './headShapes.js';
 
 // Low-poly people: Theo, the man in the grey coat, and the citizens on the street.
 // Every person is a handful of scaled unit boxes plus one squashed sphere for the head,
@@ -26,17 +27,119 @@ function clamp(v, lo, hi) {
 
 // Accept 0x123456 or '#123456'; anything else falls back to the default.
 function colour(v, def) {
-  return typeof v === 'number' || typeof v === 'string' ? v : def;
+  return isColour(v) ? v : def;
 }
+const isColour = (v) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
+
+// What is worn on top decides how far down the torso goes and how wide it is. A skirt or a
+// dress adds a SKIRT below; 'long' is the long coat, shoulders to knees.
+const TOPS = ['coat', 'raincoat', 'long', 'jacket', 'sweater', 'hoodie', 'dress', 'overalls', 'uniform', 'shirt'];
+// An old-style `longCoat` still wins, either way, so { ...look, longCoat: true } works.
+export function topOf(o) {
+  const top = TOPS.includes(o.top) ? o.top : 'shirt';
+  if (o.longCoat === true) return 'long';
+  if (o.longCoat === false && top === 'long') return 'coat';
+  return top;
+}
+
+// Proportions as fractions of height, shared with the crowd (crowd.js) so both build exactly
+// the same body. Children get a bigger head and shorter legs; build 0..1 runs from slight to
+// broad (0.5 is the old, middle size); stoop 0..1 leans an old back forward from the hips.
+export function bodySizes(o = {}) {
+  const H = clamp(num(o.height, 1.75), 0.8, 2.3);
+  const child = H < 1.5;
+  const b = clamp(num(o.build, 0.5), 0, 1) - 0.5;
+  const wide = 1 + b * 0.24;
+  const thick = 1 + b * 0.16;
+  const headH = H * (child ? 0.16 : 0.13);
+  const hipY = H * (child ? 0.44 : 0.48);
+  const neck = H * 0.03;
+  const torsoH = H - hipY - neck - headH;
+  const torsoW = H * (child ? 0.235 : 0.25) * wide;
+  const torsoD = H * 0.12 * thick;
+  const armT = H * 0.055 * thick;
+  const armLen = H * (child ? 0.31 : 0.33);
+  const shoeH = H * 0.035;
+  const lean = clamp(num(o.stoop, 0), 0, 1) * 0.16;
+  const d = {
+    H,
+    child,
+    headH,
+    headW: headH * 0.84,
+    headD: headH * 0.94,
+    hipY,
+    neck,
+    torsoH,
+    torsoW,
+    torsoD,
+    armT,
+    armLen,
+    handLen: H * 0.06,
+    legW: H * 0.075 * thick,
+    legD: H * 0.08 * thick,
+    shoeH,
+    shoeL: H * 0.15,
+    legLen: hipY - shoeH,
+    shoulderY: hipY + torsoH - armT * 0.5,
+    shoulderX: torsoW / 2 + armT / 2,
+    hipX: torsoW / 4,
+    headY: neck + headH / 2,
+    lean,
+    cos: Math.cos(lean),
+    sin: Math.sin(lean),
+  };
+  return d;
+}
+
+// Where a point fixed to the torso goes when the torso leans forward about the hips.
+export function leaned(d, y, z = 0) {
+  const r = y - d.hipY;
+  return [d.hipY + r * d.cos - z * d.sin, -r * d.sin + z * d.cos];
+}
+
+// The torso box for what is worn on top: [width, height, depth, centre y].
+export function torsoBox(d, top) {
+  const top0 = d.hipY + d.torsoH;
+  let low = d.hipY;
+  let w = 1;
+  let dd = 1;
+  if (top === 'long') {
+    low = d.H * 0.28;
+    w = 1.04;
+    dd = 1.2;
+  } else if (top === 'coat' || top === 'raincoat') {
+    low = d.hipY - d.H * 0.09;
+    w = 1.03;
+    dd = 1.1;
+  } else if (top === 'jacket') {
+    low = d.hipY - d.H * 0.03;
+    w = 1.02;
+    dd = 1.05;
+  }
+  return [d.torsoW * w, top0 - low, d.torsoD * dd, (top0 + low) / 2];
+}
+
+// The skirt, if any: [waist width, length, waist depth, centre y], or null.
+export function skirtBox(d, top, skirt) {
+  if (top !== 'dress' && !skirt) return null;
+  const waist = d.hipY + d.H * 0.02;
+  const hem = d.H * (top === 'dress' ? 0.27 : 0.3);
+  return [d.torsoW * 1.25, waist - hem, d.torsoD * 1.7, (waist + hem) / 2];
+}
+
+// How far the legs swing: less inside a long coat or a skirt, so they stay under it.
+export const strideOf = (top, skirt) => (top === 'long' || top === 'dress' || skirt ? 0.3 : 0.45);
 
 export function makePerson(opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
-  const H = clamp(num(o.height, 1.75), 0.8, 2.3);
-  const child = H < 1.5;
+  const d = bodySizes(o);
+  const { H, headH, headW, headD, hipY, torsoH, torsoW, torsoD, armT, armLen, handLen, legW, legD, shoeH, shoeL, legLen, shoulderY, shoulderX, hipX, headY } = d;
   const castShadow = o.castShadow !== false;
-  const longCoat = !!o.longCoat;
+  const top = topOf(o);
+  const skirt = isColour(o.skirt) ? o.skirt : null;
   const hasBand = !!o.band;
   const face = o.face === 'none' ? 'none' : 'eyes';
+  const style = HAIR_STYLES[o.hairStyle] || HAIR_STYLES.short;
 
   const mats = {
     coat: new THREE.MeshLambertMaterial({ color: colour(o.coat, '#6b7178') }),
@@ -46,31 +149,12 @@ export function makePerson(opts = {}) {
     shoes: new THREE.MeshLambertMaterial({ color: colour(o.shoes, '#2b2d30') }),
     eyes: new THREE.MeshLambertMaterial({ color: '#1c1e20' }),
   };
+  if (skirt) mats.skirt = new THREE.MeshLambertMaterial({ color: skirt });
+  if (isColour(o.glasses)) mats.glasses = new THREE.MeshLambertMaterial({ color: o.glasses });
   if (hasBand) {
     mats.band = new THREE.MeshLambertMaterial({ color: '#1f2326' });
     mats.led = new THREE.MeshBasicMaterial({ color: LED_OFF });
   }
-
-  // --- Proportions as fractions of height; children get a bigger head and shorter legs ---
-  const headH = H * (child ? 0.16 : 0.13);
-  const headW = headH * 0.84;
-  const headD = headH * 0.94;
-  const hipY = H * (child ? 0.44 : 0.48);
-  const neck = H * 0.03;
-  const torsoH = H - hipY - neck - headH;
-  const torsoW = H * (child ? 0.235 : 0.25);
-  const torsoD = H * 0.12;
-  const armT = H * 0.055;
-  const armLen = H * (child ? 0.31 : 0.33);
-  const handLen = H * 0.06;
-  const legW = H * 0.075;
-  const legD = H * 0.08;
-  const shoeH = H * 0.035;
-  const shoeL = H * 0.15;
-  const legLen = hipY - shoeH;
-  const shoulderY = hipY + torsoH - armT * 0.5;
-  const shoulderX = torsoW / 2 + armT / 2;
-  const hipX = torsoW / 4;
 
   let meshCount = 0;
   function box(mat, sx, sy, sz, x, y, z, parent) {
@@ -89,52 +173,42 @@ export function makePerson(opts = {}) {
   const body = new THREE.Group();
   group.add(body);
 
-  if (longCoat) {
-    // One straight box from shoulders to knees keeps the mesh budget; it is a little deeper
-    // than a plain torso so the swinging thighs stay hidden inside it.
-    const kneeY = H * 0.28;
-    const top = hipY + torsoH;
-    box(mats.coat, torsoW * 1.04, top - kneeY, torsoD * 1.2, 0, (top + kneeY) / 2, 0, body);
-  } else {
-    box(mats.coat, torsoW, torsoH, torsoD, 0, hipY + torsoH / 2, 0, body);
-  }
+  // The torso, leaning forward about the hips if they stoop; the head and shoulders go with it.
+  const [tw, th, td, ty] = torsoBox(d, top);
+  const [cy, cz] = leaned(d, ty);
+  const torso = box(mats.coat, tw, th, td, 0, cy, cz, body);
+  torso.rotation.x = -d.lean;
+  const sk = skirtBox(d, top, skirt);
+  if (sk) box(skirt ? mats.skirt : mats.coat, sk[0], sk[1], sk[2], 0, sk[3], 0, body).geometry = SKIRT;
 
   // --- Head, pivoting at the neck ---
   const head = new THREE.Group();
-  head.position.set(0, hipY + torsoH, 0);
+  const [ny, nz] = leaned(d, hipY + torsoH);
+  head.position.set(0, ny, nz);
   head.rotation.order = 'YXZ'; // turn first, then nod, like a real neck
   body.add(head);
-  const headY = neck + headH / 2;
-  const skull = new THREE.Mesh(HEAD, mats.skin);
-  skull.scale.set(headW, headH, headD);
-  skull.position.y = headY;
-  skull.castShadow = castShadow;
-  head.add(skull);
-  meshCount++;
-  const hairPiece = (size, at) => {
-    const m = new THREE.Mesh(HAIR, mats.hair);
-    m.scale.set(headW * size[0], headH * size[1], headD * size[2]);
-    m.position.set(headW * at[0], headY + headH * at[1], headD * at[2]);
+  const onHead = (geo, mat, sx, sy, sz, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
     m.castShadow = castShadow;
     head.add(m);
     meshCount++;
+    return m;
   };
-  hairPiece([1, 1, 1], [0, 0, 0]);
-  const style = HAIR_STYLES[o.hairStyle];
-  if (style) hairPiece(style.size, style.at);
-  if (face === 'eyes') {
-    const eyes = new THREE.Mesh(FACE, mats.eyes);
-    eyes.scale.set(headW, headH, headD);
-    eyes.position.y = headY;
-    eyes.castShadow = castShadow;
-    head.add(eyes);
-    meshCount++;
+  onHead(HEAD, mats.skin, headW, headH, headD, 0, headY, 0);
+  for (const { size, at } of style) {
+    onHead(HAIR, mats.hair, headW * size[0], headH * size[1], headD * size[2], headW * at[0], headY + headH * at[1], headD * at[2]);
   }
+  if (face === 'eyes') onHead(FACE, mats.eyes, headW, headH, headD, 0, headY, 0);
+  if (o.beard) onHead(BEARD, mats.hair, headW, headH, headD, 0, headY, 0);
+  if (mats.glasses) onHead(GLASSES, mats.glasses, headW, headH, headD, 0, headY, 0).castShadow = false;
 
   // --- Arms, pivoting at the shoulders ---
   function makeArm(side) {
     const arm = new THREE.Group();
-    arm.position.set(side * shoulderX, shoulderY, 0);
+    const [ay, az] = leaned(d, shoulderY);
+    arm.position.set(side * shoulderX, ay, az);
     body.add(arm);
     box(mats.coat, armT, armLen, armT * 1.05, 0, -armLen / 2, 0, arm);
     box(mats.skin, armT * 0.8, handLen, armT * 0.9, 0, -armLen - handLen / 2, 0, arm);
@@ -170,7 +244,7 @@ export function makePerson(opts = {}) {
   const override = { L: false, R: false };
   let walkArmL = 0;
   let walkArmR = 0;
-  const swingLeg = 0.45;
+  const swingLeg = strideOf(top, skirt);
   const swingArm = 0.32;
   const bob = H * 0.012;
 
@@ -239,21 +313,19 @@ export function makePerson(opts = {}) {
 
 // --- Presets: plain option objects for makePerson ---
 
-// Muted, desaturated palettes for the citizens; nothing warm enough to read as red or orange.
-const COATS = ['#6b7178', '#5d6670', '#646a60', '#77746c', '#555b63', '#6e6a73', '#5a5f58', '#7a7e80', '#4f5660'];
-const PANTS = ['#3e4146', '#45474a', '#383c42', '#4a4b47', '#34373b', '#50524f'];
-const SKINS = ['#bfa594', '#a88a74', '#8a6d58', '#cbb6a6', '#6f5748', '#b09684'];
-const HAIRS = ['#3a332e', '#2a2725', '#5b5148', '#6e675f', '#1f1e1d', '#4a3f36', '#8a8580'];
-const SHOES = ['#2b2d30', '#38352f', '#25282b', '#3d3f42'];
-const STYLES = ['short', 'long', 'short', 'bun', 'short', 'long', 'short'];
-
 function idx(i) {
   return Math.abs(Math.floor(num(i, 0)));
 }
 
-// Different strides per list so neighbouring citizens do not repeat whole outfits.
-function pick(list, n, stride) {
-  return list[(n * stride + (n >> 2)) % list.length];
+// A citizen by number, from the same looks as the street (src/game/looks.js), always as they
+// are on a Monday so the same number is always exactly the same person. Empty-handed: whoever
+// uses them gives them something to carry.
+function citizen(n, role) {
+  const look = lookFor({ seed: (role === 'child' ? 70001 : 50021) + n * 131, role, day: 1 });
+  delete look.carry;
+  delete look.bright;
+  look.band = true;
+  return look;
 }
 
 export const PEOPLE = {
@@ -281,30 +353,9 @@ export const PEOPLE = {
     band: false,
   },
   adult(i) {
-    const n = idx(i);
-    return {
-      height: 1.6 + ((n * 37) % 27) / 100,
-      coat: pick(COATS, n, 5),
-      pants: pick(PANTS, n, 7),
-      skin: pick(SKINS, n, 5),
-      hair: pick(HAIRS, n, 3),
-      hairStyle: pick(STYLES, n, 1),
-      shoes: pick(SHOES, n, 3),
-      longCoat: n % 3 === 0,
-      band: true,
-    };
+    return citizen(idx(i), 'adult');
   },
   child(i) {
-    const n = idx(i);
-    return {
-      height: 1.12 + ((n * 23) % 31) / 100,
-      coat: pick(COATS, n, 4),
-      pants: pick(PANTS, n, 5),
-      skin: pick(SKINS, n, 7),
-      hair: pick(HAIRS, n, 2),
-      hairStyle: pick(STYLES, n, 3),
-      shoes: pick(SHOES, n, 5),
-      band: true,
-    };
+    return citizen(idx(i), 'child');
   },
 };

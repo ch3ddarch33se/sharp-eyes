@@ -1,29 +1,51 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLOURS, DOOR, makeCanvas, toTexture, seededRandom, fitFont, FONT, clamp } from './cityKit.js';
-import { planDoors, makeCycler } from '../../game/doorPlan.js';
+import { planDoors, makeCycler, createStory, knockStory, sceneById, doorKey } from '../../game/doorPlan.js';
+import { HOURS, MINUTES_PER_SECOND } from '../../game/week.js';
 import * as TEXT from '../../data/doors.js';
 
 // Every front door in the city. All the leaves are one instanced mesh (and their handles a
 // second), so any door can swing by setting its matrix; painted doors are a third. What a door
-// does is decided each day by doorPlan.js. What is behind an open door is one of a small pool
-// of reveal groups, moved into the recess of the door being opened: at most POOL doors are
-// open at once, and a reveal is only placed or taken away while its door is shut.
+// is, and the one scene behind it, is decided each day by doorPlan.js; knocking again moves
+// that door's own scene on, and it comes to rest and stays there. What is behind or under a
+// door (a brick wall, a light under it, an eye in the gap) is one of a small pool of reveal
+// groups, moved to the door that needs it: at most POOL - 1 doors show something at once, and
+// the first group is kept for the day's nest of doors, which stays open as far as you got.
 //
 // Door local frame (see cityKit): origin at the middle of the opening's bottom on the wall face,
 // +Z out to the street, +X along the front. The leaf hinges on the left (-X, as seen from the
 // street) and opens inward (-Z), into the recess DOOR.depth deep.
 
-const POOL = 3;
+const POOL = 4; // the first is the nest of doors'
 const LEAF_W = DOOR.w - 0.02;
 const LEAF_H = DOOR.h - 0.01;
 const LEAF_T = 0.05;
 const HINGE_Z = -0.085; // the back face of a shut leaf
 const OPEN = 1.42; // radians; still inside the recess
+const OPEN_NEST = 1.55; // flat against the side, out of the way of the doors behind it
 const CRACK = 0.42; // a hand's width at the far edge
 const AWAY = 6; // metres: an open door shuts when the player is further than this
+const HEARD = 16; // metres: how far off a door shutting can be heard
 const HANDLE = new THREE.Vector3(0.86, 1.0, LEAF_T); // on the leaf, from the hinge
 const SAY_GAP = 2.2; // seconds between two lines from inside
+const PEST_DOORS = 6; // doors knocked on within a minute...
+const PEST_SAME = 8; // ...or knocks on the same door, before the street notices
+const PEST_SUSPECT = 6;
+
+// The nest of doors, behind the front door: each smaller, a different colour, painted a little
+// more simply, with a number one lower. From the third of these (the fourth door counting the
+// front one) they are only in reach of somebody crawling.
+const NEST = [
+  { w: 0.7, h: 1.7, z: -0.2, c: '#b8322a' },
+  { w: 0.56, h: 1.3, z: -0.38, c: '#d9a531' },
+  { w: 0.44, h: 0.95, z: -0.55, c: '#2f7d4f' },
+  { w: 0.36, h: 0.7, z: -0.7, c: '#2d5fa8' },
+  { w: 0.28, h: 0.5, z: -0.84, c: '#7a3f8f' },
+  { w: 0.2, h: 0.28, z: -0.96, c: '#e6dcc4' },
+];
+const NEST_STANDING = 2; // inner doors that can be opened standing up
+const NEST_SWING = 1.2; // radians, outward toward the street
 
 // --- Geometry --------------------------------------------------------------------------------
 
@@ -251,9 +273,218 @@ function eyeTexture() {
   return toTexture(c);
 }
 
+
+// Light from under a door: a bright line along the bottom, fading up the leaf. With `feet`,
+// somebody is standing in it.
+function underTexture(feet) {
+  const [c, g] = makeCanvas(128, 32);
+  const glow = g.createLinearGradient(0, 32, 0, 0);
+  glow.addColorStop(0, 'rgba(255,214,140,0.95)');
+  glow.addColorStop(0.18, 'rgba(255,200,120,0.55)');
+  glow.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 128, 32);
+  if (feet) {
+    g.fillStyle = 'rgba(10,8,6,0.92)';
+    g.fillRect(40, 20, 18, 12);
+    g.fillRect(70, 21, 18, 11);
+  }
+  return toTexture(c);
+}
+
+// Two eyes looking out through the letter flap.
+function flapTexture() {
+  const [c, g] = makeCanvas(128, 32);
+  g.fillStyle = '#050505';
+  g.fillRect(0, 0, 128, 32);
+  for (const x of [44, 84]) {
+    g.fillStyle = '#e8e4da';
+    g.beginPath();
+    g.ellipse(x, 16, 15, 8, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#3a2c20';
+    g.beginPath();
+    g.arc(x + 2, 16, 6, 0, Math.PI * 2);
+    g.fill();
+  }
+  return toTexture(c);
+}
+
+// Four fingers round the edge of a door.
+function handTexture() {
+  const [c, g] = makeCanvas(64, 64);
+  g.clearRect(0, 0, 64, 64);
+  g.fillStyle = '#d9b9a0';
+  for (let k = 0; k < 4; k++) {
+    g.beginPath();
+    g.ellipse(30, 12 + k * 13, 26, 5.5, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = 'rgba(120,80,60,0.5)';
+  for (let k = 0; k < 4; k++) g.fillRect(50, 10 + k * 13, 3, 4); // nails
+  return toTexture(c);
+}
+
+// The painted fronts of the nest of doors, side by side, and a patch of brass for the knockers.
+// Each is painted like a nesting doll, more simply than the one before.
+const ATLAS_W = 1024;
+const ATLAS_H = 320;
+const BRASS = [1000 / ATLAS_W, 1 - 10 / ATLAS_H];
+function nestTiles() {
+  let x = 0;
+  return NEST.map((d) => {
+    const w = Math.round((ATLAS_H * d.w) / d.h);
+    const t = { x, w };
+    x += w + 4;
+    return t;
+  });
+}
+function nestAtlas(numbers) {
+  const [c, g] = makeCanvas(ATLAS_W, ATLAS_H);
+  const tiles = nestTiles();
+  const H = ATLAS_H;
+  const flower = (x, y, r, petal, centre) => {
+    g.fillStyle = petal;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      g.beginPath();
+      g.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.7, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = centre;
+    g.beginPath();
+    g.arc(x, y, r * 0.6, 0, Math.PI * 2);
+    g.fill();
+  };
+  NEST.forEach((d, k) => {
+    const { x, w } = tiles[k];
+    const cx = x + w / 2;
+    g.fillStyle = d.c;
+    g.fillRect(x, 0, w, H);
+    const light = 'rgba(255,248,230,0.85)';
+    g.strokeStyle = light;
+    g.lineWidth = Math.max(2, 6 - k);
+    g.strokeRect(x + 10, 10, w - 20, H - 20);
+    // Fewer and plainer flowers each time; the last has a single dot.
+    if (k === 0) {
+      g.fillStyle = light;
+      for (let y = 22; y < H - 16; y += 18) {
+        g.beginPath();
+        g.arc(x + 20, y, 3, 0, Math.PI * 2);
+        g.arc(x + w - 20, y, 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      flower(cx, H * 0.55, 16, '#f2e3b3', '#2a5a3a');
+      flower(cx - 26, H * 0.75, 11, '#f2e3b3', '#2a5a3a');
+      flower(cx + 26, H * 0.75, 11, '#f2e3b3', '#2a5a3a');
+      g.strokeStyle = '#2a5a3a';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(cx, H * 0.6);
+      g.quadraticCurveTo(cx - 30, H * 0.68, cx - 26, H * 0.75);
+      g.moveTo(cx, H * 0.6);
+      g.quadraticCurveTo(cx + 30, H * 0.68, cx + 26, H * 0.75);
+      g.stroke();
+    } else if (k === 1) {
+      flower(cx, H * 0.58, 18, '#b8322a', '#f7f0dc');
+      flower(cx - 22, H * 0.8, 9, '#b8322a', '#f7f0dc');
+      flower(cx + 22, H * 0.8, 9, '#b8322a', '#f7f0dc');
+    } else if (k === 2) {
+      flower(cx - 18, H * 0.55, 10, '#f2d36b', '#b8322a');
+      flower(cx + 14, H * 0.62, 8, '#f2d36b', '#b8322a'); // and then they stopped
+    } else if (k === 3) {
+      flower(cx, H * 0.6, 14, '#f7f0dc', '#d9a531');
+    } else if (k === 4) {
+      g.fillStyle = light;
+      for (let a = 0; a < 8; a++) {
+        g.beginPath();
+        g.arc(cx + Math.cos((a / 8) * Math.PI * 2) * 22, H * 0.6 + Math.sin((a / 8) * Math.PI * 2) * 22, 5, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else {
+      g.fillStyle = '#7a3f8f';
+      g.beginPath();
+      g.arc(cx, H * 0.6, 12, 0, Math.PI * 2);
+      g.fill();
+    }
+    // The number, in a little oval near the top, and a painted knocker ring under it.
+    g.fillStyle = '#f2e3b3';
+    g.beginPath();
+    g.ellipse(cx, H * 0.18, Math.min(30, w * 0.28), 26, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#2a2420';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold 34px ${FONT}`;
+    g.fillText(numbers[k] || '', cx, H * 0.18 + 2);
+    g.strokeStyle = '#c9a548';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(cx, H * 0.34, 12, 0, Math.PI * 2);
+    g.stroke();
+  });
+  g.fillStyle = '#c9a548';
+  g.fillRect(ATLAS_W - 30, 0, 30, 20);
+  return toTexture(c);
+}
+
+// One inner door of the nest: a slab whose front shows its painted tile, with a little brass
+// knocker. Origin at the hinge on its front face, bottom left; x 0..w, z -t..0.
+function nestLeafGeometry(k) {
+  const d = NEST[k];
+  const tile = nestTiles()[k];
+  const w = d.w - 0.01;
+  const h = d.h - 0.005;
+  const t = 0.03;
+  const slab = new THREE.BoxGeometry(w, h, t).translate(w / 2, h / 2, -t / 2);
+  const uv = slab.attributes.uv;
+  const u0 = tile.x / ATLAS_W;
+  const u1 = (tile.x + tile.w) / ATLAS_W;
+  for (let v = 0; v < uv.count; v++) {
+    if (v >= 16 && v < 20) uv.setXY(v, u0 + uv.getX(v) * (u1 - u0), uv.getY(v)); // the front
+    else uv.setXY(v, u0 + 4 / ATLAS_W, 0.5); // edges: the plain base colour
+  }
+  const s = Math.max(0.012, d.w * 0.05);
+  const knocker = new THREE.BoxGeometry(s, s * 1.4, s * 0.8).translate(w / 2, h * 0.66, s * 0.4);
+  const kuv = knocker.attributes.uv;
+  for (let v = 0; v < kuv.count; v++) kuv.setXY(v, BRASS[0], BRASS[1]);
+  const g = mergeGeometries([slab, knocker]);
+  slab.dispose();
+  knocker.dispose();
+  return g;
+}
+
+// The walls of the nest, merged: each fills the doorway in front of it and has the next,
+// smaller doorway in it, painted the colour of the door that opened onto it (a shade darker).
+function nestWallsGeometry() {
+  const parts = [];
+  const col = new THREE.Color();
+  NEST.forEach((d, k) => {
+    const ww = k === 0 ? 0.86 : NEST[k - 1].w + 0.04;
+    const wh = k === 0 ? DOOR.h - 0.01 : NEST[k - 1].h + 0.03;
+    col.set(k === 0 ? '#9a958b' : NEST[k - 1].c).multiplyScalar(0.72);
+    const side = (ww - d.w) / 2;
+    const add = (w, h, x, y) => {
+      const p = new THREE.PlaneGeometry(w, h).translate(x, y, d.z);
+      const a = new Float32Array(p.attributes.position.count * 3);
+      for (let v = 0; v < a.length; v += 3) [a[v], a[v + 1], a[v + 2]] = [col.r, col.g, col.b];
+      p.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      p.deleteAttribute('uv');
+      parts.push(p);
+    };
+    add(side, wh, -d.w / 2 - side / 2, wh / 2);
+    add(side, wh, d.w / 2 + side / 2, wh / 2);
+    add(d.w, wh - d.h, 0, d.h + (wh - d.h) / 2);
+  });
+  const g = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  return g;
+}
+
 // --- The doors -----------------------------------------------------------------------------------
 
 // createCityDoors(kit, { doors, io, rng, extra }): see the end of this file for what it returns.
+// io (all optional): say, talk, sound, minutes(), suspect(amount, why), ending(id).
 export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.random, extra = [] } = {}) {
   const sound = io.sound || {};
   const say = (text, speaker = '') => text && io.say?.(text, speaker);
@@ -293,7 +524,7 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
   const col = new THREE.Color();
   doors.forEach((d, i) => leaves.setColorAt(i, col.set(d.color || COLOURS.door)));
 
-  // --- The pool of things behind doors ---
+  // --- The pool of things behind and under doors ---
   const M = {
     brick: lambert({ map: keep(brickTexture()) }),
     black: basic({ color: '#000000', side: THREE.BackSide }),
@@ -306,9 +537,15 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     stripped: lambert({ map: keep(strippedTexture()) }),
     bare: lambert({ color: '#bdb8ae' }),
     bareFloor: lambert({ color: '#9c968b' }),
-    wall: lambert({ color: COLOURS.wall }),
     eye: basic({ map: keep(eyeTexture()) }),
-    inner: lambert({ vertexColors: true, color: COLOURS.door }),
+    light: basic({ map: keep(underTexture(false)), transparent: true, depthWrite: false }),
+    shadow: basic({ map: keep(underTexture(true)), transparent: true, depthWrite: false }),
+    flap: basic({ map: keep(flapTexture()) }),
+    hand: lambert({ map: keep(handTexture()), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+    chain: lambert({ color: '#9a9ea3' }),
+    nest: lambert({ map: keep(nestAtlas(TEXT.NESTED_NUMBERS)) }),
+    nestWall: lambert({ vertexColors: true }),
+    glow: basic({ color: '#ffd98a' }),
   };
   const D = DOOR.depth;
   const planeGeo = geo(new THREE.PlaneGeometry(1, 1));
@@ -329,26 +566,29 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
   };
   const W = DOOR.w - 0.02;
   const Hh = DOOR.h - 0.01;
-  // A wall standing across the recess at depth z, with a doorway of w x h in the middle.
-  const wallWithDoorway = (z, ww, wh, w, h) => {
-    const g = new THREE.Group();
-    const side = (ww - w) / 2;
-    g.add(quad(M.wall, side, wh, -w / 2 - side / 2, wh / 2, z));
-    g.add(quad(M.wall, side, wh, w / 2 + side / 2, wh / 2, z));
-    g.add(quad(M.wall, w, wh - h, 0, h + (wh - h) / 2, z));
-    return g;
-  };
-  // A small leaf of its own (the same leaf, scaled), hinged on the left of a doorway.
-  const smallLeaf = (z, w, h) => {
-    const m = new THREE.Mesh(leafGeo, M.inner);
-    const pivot = new THREE.Group();
-    pivot.position.set(-w / 2, 0.003, z - LEAF_T * 0.6);
-    m.scale.set(w / LEAF_W, h / LEAF_H, 0.6);
-    pivot.add(m);
-    return pivot;
-  };
+  // Where the free edge of a leaf opened a hand's width is, in the door's frame.
+  const edgeX = -LEAF_W / 2 + LEAF_W * Math.cos(CRACK);
+  const edgeZ = HINGE_Z - LEAF_W * Math.sin(CRACK);
+  const nestLeafGeos = NEST.map((_, k) => geo(nestLeafGeometry(k)));
+  const nestWallGeo = geo(nestWallsGeometry());
 
-  function revealGroup() {
+  // The nest of doors: walls with smaller and smaller doorways, a leaf in each, and at the
+  // very back a tiny lit room.
+  function nestGroup() {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(nestWallGeo, M.nestWall));
+    const last = NEST[NEST.length - 1];
+    g.add(quad(M.glow, last.w + 0.04, last.h + 0.03, 0, (last.h + 0.03) / 2, last.z - 0.1));
+    const inner = NEST.map((d, k) => {
+      const pivot = new THREE.Mesh(nestLeafGeos[k], M.nest);
+      pivot.position.set(-d.w / 2 + 0.005, 0.008, d.z - 0.005);
+      g.add(pivot);
+      return pivot;
+    });
+    return { g, inner };
+  }
+
+  function revealGroup(k) {
     const g = new THREE.Group();
     g.visible = false;
     const v = {};
@@ -357,13 +597,6 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     // Nothing at all: a black box with no floor to it. Lifted 4 mm so its bottom is not in the
     // same plane as the recess lining's floor (5 mm above the sill), which would flicker.
     v.nothing = block(M.black, W - 0.01, Hh - 0.01, D - 0.1, 0, Hh / 2 + 0.004, -0.06 - (D - 0.1) / 2);
-    // Another door, and another, and a tiny one.
-    v.another = new THREE.Group();
-    v.another.add(wallWithDoorway(-0.25, 0.9, 2.0, 0.7, 1.5));
-    v.another.add(wallWithDoorway(-0.85, 0.64, 1.9, 0.45, 1.0));
-    v.another.add(quad(M.wall, 0.6, 1.8, 0, 0.9, -1.27));
-    const inner = [smallLeaf(-0.25, 0.7, 1.5), smallLeaf(-0.85, 0.45, 1.0), smallLeaf(-1.255, 0.25, 0.55)];
-    inner.forEach((p) => v.another.add(p));
     // The hallway: tiles running in, white sides, and the corridor painted at the end.
     v.hallway = new THREE.Group();
     v.hallway.add(quad(M.hall, W, Hh, 0, Hh / 2, -1.2));
@@ -385,19 +618,46 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     v.empty.add(quad(M.bare, 1.15, Hh, 0.485, Hh / 2, -0.68, 0, -Math.PI / 2));
     // An eye in the gap by the door's free edge.
     v.eye = quad(M.eye, 0.1, 0.05, 0.445, 1.52, -0.62);
-    for (const k of Object.keys(v)) {
-      v[k].visible = false;
-      g.add(v[k]);
+    // Light under a shut door, with or without somebody standing in it.
+    v.light = quad(M.light, W, 0.09, 0, 0.045, -0.028);
+    v.shadow = quad(M.shadow, W, 0.09, 0, 0.045, -0.028);
+    // Eyes at the letter flap of a shut leaf (the slot is 1.085 up, on its front face).
+    v.flap = quad(M.flap, 0.28, 0.06, 0, 1.087, HINGE_Z + LEAF_T + 0.016);
+    // Fingers round the free edge of a door opened a hand's width.
+    const nx = Math.sin(CRACK) * (LEAF_T + 0.008); // just off the leaf's front face
+    const nz = Math.cos(CRACK) * (LEAF_T + 0.008);
+    v.hand = quad(M.hand, 0.13, 0.13, edgeX + nx - 0.04 * Math.cos(CRACK), 1.3, edgeZ + nz + 0.04 * Math.sin(CRACK), 0, CRACK);
+    // A chain across the gap, from the frame to the leaf.
+    const jx = DOOR.w / 2 - 0.01;
+    const jz = -0.2;
+    const len = Math.hypot(edgeX - jx, edgeZ - jz);
+    v.chain = block(M.chain, 0.014, 0.014, len, (jx + edgeX) / 2, 1.32, (jz + edgeZ) / 2);
+    v.chain.rotation.y = Math.atan2(edgeX - jx, edgeZ - jz);
+    let inner = [];
+    if (k === 0) {
+      const nest = nestGroup();
+      v.another = nest.g;
+      inner = nest.inner;
+    }
+    for (const key of Object.keys(v)) {
+      v[key].visible = false;
+      g.add(v[key]);
     }
     group.add(g);
     return { group: g, views: v, inner, owner: -1 };
   }
-  const pool = Array.from({ length: POOL }, revealGroup);
+  const pool = Array.from({ length: POOL }, (_, k) => revealGroup(k));
 
   // --- Per door state ---
-  const cyc = {};
-  const cycler = (key) => cyc[key] || (cyc[key] = makeCycler(TEXT[key], rng));
-  let plan = { kinds: [], knock: [], hallway: -1 };
+  let plan = { kinds: [], knock: [], hallway: -1, nested: -1, scenes: [], wet: [], offset: [] };
+  let day = 1;
+  let clock = 0; // seconds since the day's plan was made
+  let startMinutes = HOURS.wake;
+  let carried = null; // what today's plan followed on from
+  const now = () => {
+    const m = io.minutes?.();
+    return typeof m === 'number' && Number.isFinite(m) ? m : startMinutes + clock * MINUTES_PER_SECOND;
+  };
   const state = doors.map(() => ({
     kind: '',
     knock: false,
@@ -408,15 +668,25 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     slot: -1,
     open: 0, // seconds since it was opened
     hold: 0, // and how long it stays open
+    keep: 0, // seconds a shut door keeps its reveal (a light under it)
+    passing: false, // open for somebody who lives there, not for the player
     step: 0, // for 'another': how many inner doors are open
-    answered: false,
-    queue: [], // [{ t, fn }]: things that happen a little later
+    story: createStory(''),
+    tries: 0, // for a door that opens onto something: the next line in its list
+    offset: 0,
+    wet: false,
+    after: false,
+    uses: 0,
+    queue: [], // [{ at, fn }]: things that happen a little later, by the clock
     toPaint: false,
     cooldown: 0,
     dirty: true,
   }));
   const homeIndex = doors.findIndex((d) => d.id === 'home');
 
+  const leafM = new THREE.Matrix4();
+  const handleM = new THREE.Matrix4();
+  const rot = new THREE.Matrix4();
   function place(i) {
     const s = state[i];
     if (s.kind === 'paint') {
@@ -435,23 +705,31 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     handles.instanceMatrix.needsUpdate = true;
     paint.instanceMatrix.needsUpdate = true;
   }
-  const leafM = new THREE.Matrix4();
-  const handleM = new THREE.Matrix4();
-  const rot = new THREE.Matrix4();
 
-  // Take a reveal from the pool and put it in door i's recess (only ever while it is shut).
-  function takeSlot(i, view, eye = false) {
-    const k = pool.findIndex((p) => p.owner < 0);
+  // Show these views (a Set or one name) in door i's reveal.
+  function show(i, see) {
+    const p = pool[state[i].slot];
+    if (!p) return;
+    for (const [name, obj] of Object.entries(p.views)) obj.visible = typeof see === 'string' ? name === see : see.has(name);
+  }
+  // Take a reveal from the pool and put it at door i (only ever while it is shut). The first
+  // is kept for the nest of doors.
+  function takeSlot(i, see) {
+    const nest = state[i].kind === 'another';
+    const k = nest ? (pool[0].owner < 0 ? 0 : -1) : pool.findIndex((p, j) => j > 0 && p.owner < 0);
     if (k < 0) return false;
     const p = pool[k];
     p.owner = i;
     p.group.matrixAutoUpdate = false;
     p.group.matrix.copy(frames[i]).multiply(rot.makeTranslation(0, doors[i].y, 0));
     p.group.matrixWorldNeedsUpdate = true;
-    for (const [name, obj] of Object.entries(p.views)) obj.visible = name === view || (eye && name === 'eye');
-    p.inner.forEach((q) => (q.rotation.y = 0));
+    p.inner.forEach((q) => {
+      q.rotation.y = 0;
+      q.userData.target = 0;
+    });
     p.group.visible = true;
     state[i].slot = k;
+    show(i, see);
     return true;
   }
   function freeSlot(i) {
@@ -463,15 +741,26 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     s.slot = -1;
   }
 
-  // Swing door i open onto `view` for `hold` seconds. False if the pool is full.
-  function openDoor(i, view, { hold = 6, to = OPEN, speed = 1.6, eye = false } = {}) {
+  // Swing door i open onto `see` for `hold` seconds. False if the pool is full.
+  function openDoor(i, see, { hold = 6, to = OPEN, speed = 1.6 } = {}) {
     const s = state[i];
-    if (s.slot < 0 && !takeSlot(i, view, eye)) return false;
+    if (s.slot < 0 && !takeSlot(i, see)) return false;
+    if (s.slot >= 0) show(i, see);
     s.target = to;
     s.speed = speed;
     s.open = 0;
     s.hold = hold;
-    s.step = 0;
+    s.passing = false;
+    return true;
+  }
+  // Somebody who lives there is on their way in or out: the door opens onto a dark hall, and
+  // shuts behind them. Not when the player is busy with that door, or knows it to be bolted.
+  function pass(i) {
+    const s = state[i];
+    if (!s || i === homeIndex || s.busy || s.slot >= 0 || s.story.facts.lock) return false;
+    if (s.kind !== 'locked' && s.kind !== 'answers') return false;
+    if (!openDoor(i, 'nothing', { hold: 1.3, speed: 2.6 })) return false;
+    s.passing = true;
     return true;
   }
   function shutDoor(i, speed = 2.2) {
@@ -479,110 +768,153 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     s.target = 0;
     s.speed = speed;
     s.queue.length = 0;
-    if (s.slot >= 0) pool[s.slot].inner.forEach((q) => (q.userData.target = 0));
+    s.busy = false;
   }
-  const later = (i, t, fn) => state[i].queue.push({ t, fn });
+  // Something door i does `t` seconds from now. Kept in time order.
+  const later = (i, t, fn) => {
+    const q = state[i].queue;
+    q.push({ at: clock + t, fn });
+    q.sort((a, b) => a.at - b.at);
+  };
   const isOpen = (s) => s.angle > 0.001 || s.target > 0;
-
-  function locked(i) {
+  // The next line from a door's own list: it walks through it in order, never at random.
+  const line = (i, key) => {
+    const list = TEXT[key] || [];
     const s = state[i];
-    sound.rattle?.();
-    s.dip = 0.45;
-    const line = cycler('LOCKED')();
-    if (line) {
-      say(line.text);
-      if (line.sound) later(i, 0.6, () => sound[line.sound]?.());
+    return list.length ? list[(s.offset + s.tries++) % list.length] : '';
+  };
+
+  // --- Knocking: the door's own scene, a beat at a time ---
+  function knock(i) {
+    const s = state[i];
+    const scene = sceneById(s.story.scene);
+    const tryIt = s.kind === 'eyes' || (scene?.label === 'try' && s.story.knocks === 0);
+    if (tryIt) {
+      sound.rattle?.();
+      s.dip = 0.45;
+    } else sound.knock?.();
+    const { beat, from, see } = knockStory(s.story, { minutes: now(), day });
+    if (!beat) return;
+    s.busy = true;
+    later(i, tryIt ? 0.5 : 1 + rng() * 0.4, () => playBeat(i, beat, see, scene, from));
+  }
+
+  function playBeat(i, beat, see, scene, from) {
+    const s = state[i];
+    const speaker = scene?.speaker || TEXT.ANSWERS_SPEAKER;
+    const lines = [];
+    for (const l of [].concat(beat.speak || [])) lines.push([l, speaker]);
+    if (beat.say) lines.push([beat.say, '']);
+    const crack = see.has('crack') && s.kind !== 'eyes';
+    see.delete('crack');
+    const end = 0.3 + lines.length * SAY_GAP;
+    if (crack) {
+      if (openDoor(i, see, { hold: 60, to: CRACK, speed: 0.9 })) sound.creak?.();
+    } else if (see.size && s.angle === 0 && (s.slot >= 0 || takeSlot(i, see))) {
+      show(i, see);
+      s.keep = end + 2;
+    }
+    if (beat.light === 'off') {
+      later(i, 1.1, () => {
+        const p = pool[s.slot];
+        if (p) p.views.light.visible = p.views.shadow.visible = false;
+        sound.click?.();
+      });
+    }
+    if (beat.echo) later(i, 1, () => sound.knock?.());
+    if (beat.sound) later(i, 0.4, () => sound[beat.sound]?.());
+    if (beat.suspect) io.suspect?.(beat.suspect, 'door');
+    lines.forEach(([text, who], k) => later(i, 0.3 + k * SAY_GAP, () => say(text, who)));
+    later(i, end, () => {
+      s.busy = false;
+      if (!crack) return;
+      if (beat.talk && from === 'day') {
+        if (s.far) return void shutDoor(i, 1.2); // you have already gone
+        s.hold = s.open + 25; // stays ajar while you talk
+        io.talk?.('citizen', { place: 'nervous' });
+      } else shutDoor(i, 1.2);
+    });
+  }
+
+  // --- Knocking like a pest ---
+  const recent = []; // [{ t, i }]: doors used in the last minute
+  let pestQuiet = 0;
+  function pester(i) {
+    const s = state[i];
+    s.uses++;
+    while (recent.length && recent[0].t < clock - 60) recent.shift();
+    recent.push({ t: clock, i });
+    const many = new Set(recent.map((r) => r.i)).size >= PEST_DOORS;
+    const scene = sceneById(s.story.scene);
+    // Asked once too often: tomorrow there is a chain.
+    if (scene && s.story.knocks >= scene.beats.length + 2 && !s.story.marks.includes('pest')) s.story.marks.push('pest');
+    if ((many || s.uses === PEST_SAME) && clock >= pestQuiet) {
+      pestQuiet = clock + 60;
+      recent.length = 0;
+      io.suspect?.(PEST_SUSPECT, 'knocking');
+      later(i, 3 + (s.busy ? SAY_GAP * 2 : 0), () => {
+        sound.notice?.();
+        say(TEXT.PEST[Math.floor(rng() * TEXT.PEST.length)]);
+      });
     }
   }
 
-  function answer(i) {
+  // --- The nest of doors ---
+  function nest(i, low) {
     const s = state[i];
-    sound.knock?.();
-    if (s.answered) {
-      later(i, 1.2, () => say(cycler('KNOCK_AGAIN')()));
-      return;
-    }
-    s.answered = true;
-    s.busy = true;
-    const ex = cycler('ANSWERS')() || { lines: [] };
-    later(i, 1 + rng(), () => {
-      if (!openDoor(i, 'eye', { hold: 60, to: CRACK, speed: 0.9, eye: false })) {
-        s.busy = false;
-        say(cycler('NOBODY')());
+    if (!isOpen(s)) {
+      if (!openDoor(i, 'another', { hold: Infinity, to: OPEN_NEST, speed: 1.4 })) {
+        sound.rattle?.();
         return;
       }
-      pool[s.slot].views.eye.visible = !!ex.eye;
-      sound.creak?.();
-      ex.lines.forEach((line, k) => later(i, 0.5 + k * SAY_GAP, () => say(line, TEXT.ANSWERS_SPEAKER)));
-      const end = 0.5 + ex.lines.length * SAY_GAP;
-      if (ex.talk) {
-        later(i, end - SAY_GAP + 1.2, () => {
-          s.busy = false;
-          if (s.far) return void shutDoor(i, 1.2); // you have already gone
-          s.hold = s.open + 25; // stays ajar while you talk
-          io.talk?.('citizen', { place: 'nervous' });
-        });
-      } else {
-        later(i, end, () => {
-          s.busy = false;
-          shutDoor(i, 1.2);
-        });
-      }
-    });
+      sound.creak?.({ pitch: 1 });
+      later(i, 0.7, () => say(TEXT.NESTED.first));
+      return;
+    }
+    if (s.angle < OPEN_NEST * 0.8 || s.slot < 0) return;
+    const inner = pool[s.slot].inner;
+    if (s.step >= inner.length) return void say(TEXT.NESTED.shut);
+    if (s.step >= NEST_STANDING && !low) return void say(TEXT.NESTED.tooLow);
+    const k = s.step++;
+    inner[k].userData.target = -NEST_SWING; // outward, toward you
+    sound.creak?.({ pitch: 1 + 0.25 * (k + 1) }); // higher each time, where the sound can
+    later(i, 0.8, () => say(TEXT.NESTED.open[k]));
+    if (k === inner.length - 1) later(i, 4, () => io.ending?.('doors'));
   }
 
   function use(i) {
     const s = state[i];
     if (s.busy) return;
-    // An open door: the next inner door, or shut it.
+    if (s.kind === 'another') return nest(i, false);
+    pester(i);
+    // An open door: shut it.
     if (isOpen(s) && s.kind !== 'eyes') {
-      if (s.kind === 'another' && s.slot >= 0 && s.angle > OPEN * 0.8) {
-        const inner = pool[s.slot].inner;
-        if (s.step < 2) {
-          inner[s.step].userData.target = s.step === 0 ? 0.9 : 0.85;
-          s.step++;
-          s.hold = s.open + 8;
-          sound.creak?.();
-          say(cycler('ANOTHER_DEEPER')());
-        } else {
-          sound.rattle?.();
-          say(cycler('ANOTHER_LAST')());
-        }
-        return;
-      }
       shutDoor(i);
       return;
     }
     switch (s.kind) {
-      case 'locked':
-        if (s.knock) {
-          sound.knock?.();
-          later(i, 1.4, () => say(cycler('NOBODY')()));
-        } else locked(i);
-        break;
       case 'eyes':
         if (isOpen(s)) shutDoor(i, 8);
-        sound.rattle?.();
-        s.dip = 0.45;
         s.cooldown = 4;
-        say(cycler('EYES')());
+        knock(i);
+        break;
+      case 'locked':
+      case 'answers':
+        knock(i);
         break;
       case 'paint':
         sound.thud?.();
-        say(cycler(s.wasHallway ? 'HALLWAY_AFTER' : 'PAINT')());
-        break;
-      case 'answers':
-        answer(i);
+        say(line(i, s.wasHallway ? 'HALLWAY_AFTER' : 'PAINT'));
         break;
       case 'brick':
       case 'chair':
       case 'empty':
-      case 'another':
       case 'nothing':
       case 'hallway': {
-        const hold = { brick: 6, chair: 8, empty: 10, another: 10, nothing: 5, hallway: 4 }[s.kind];
+        const hold = { brick: 6, chair: 8, empty: 10, nothing: 5, hallway: 4 }[s.kind];
         if (!openDoor(i, s.kind, { hold, speed: s.kind === 'nothing' ? 0.9 : 1.6 })) {
-          locked(i);
+          sound.rattle?.();
+          s.dip = 0.45;
           break;
         }
         sound.creak?.();
@@ -591,23 +923,29 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
           later(i, 0.4, () => sound.flicker?.());
           s.toPaint = true;
         }
-        say(cycler(s.kind === 'hallway' ? 'HALLWAY' : s.kind.toUpperCase())());
+        const key = s.wet ? 'BRICK_WET' : s.after ? 'EMPTY_AFTER' : s.kind.toUpperCase();
+        say(line(i, key));
         break;
       }
       default:
-        locked(i);
+        sound.rattle?.();
+        s.dip = 0.45;
     }
   }
 
   function label(i) {
     const s = state[i];
     if (s.busy || (s.angle > 0.001 && Math.abs(s.angle - s.target) > 0.05 && s.kind !== 'eyes')) return '';
-    if (isOpen(s) && s.kind !== 'eyes') {
-      if (s.kind === 'another' && s.step < 3 && s.slot >= 0) return s.step < 2 ? TEXT.LABELS.next : TEXT.LABELS.try;
-      return TEXT.LABELS.shut;
+    if (s.kind === 'another') {
+      if (!isOpen(s)) return TEXT.LABELS.try;
+      if (s.step < NEST_STANDING) return TEXT.LABELS.next;
+      return s.step < NEST.length ? TEXT.LABELS.tooLow : '';
     }
-    if (s.kind === 'answers') return s.answered ? TEXT.LABELS.knockAgain : TEXT.LABELS.knock;
-    if (s.kind === 'locked' && s.knock) return TEXT.LABELS.knock;
+    if (isOpen(s) && s.kind !== 'eyes') return TEXT.LABELS.shut;
+    if (s.story.scene && s.kind !== 'eyes') {
+      if (s.story.knocks > 0) return TEXT.LABELS.knockAgain;
+      return s.knock ? TEXT.LABELS.knock : TEXT.LABELS.try;
+    }
     return TEXT.LABELS.try;
   }
 
@@ -623,6 +961,23 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
       use: () => use(i),
     });
   });
+  // The low doors of the nest, for somebody crawling. Moved to the day's nest on reset.
+  const nestSpot = {
+    id: 'door:nest-low',
+    pos: new THREE.Vector3(0, -100, 0),
+    radius: 2.2,
+    minDot: 0.55,
+    low: true,
+    bonus: 0.3, // when crawling, the low door is the one you meant
+    enabled: () => plan.nested >= 0 && isOpen(state[plan.nested]),
+    label: () => {
+      const s = state[plan.nested];
+      if (!s || s.busy || Math.abs(s.angle - s.target) > 0.05 || s.step >= NEST.length) return '';
+      return TEXT.LABELS.next;
+    },
+    use: () => plan.nested >= 0 && nest(plan.nested, true),
+  };
+  spots.push(nestSpot);
   const wellness = makeCycler(TEXT.WELLNESS, rng);
   for (const e of extra || []) {
     if (!e || !e.pos) continue;
@@ -639,25 +994,59 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     });
   }
 
-  function reset({ day = 1, seed } = {}) {
+  // What happened at the doors today, for tomorrow's plan: { day, doors: { [key]: { scene, beat, marks } } }.
+  // Plain data, so it can be kept anywhere.
+  function remember() {
+    const out = {};
+    state.forEach((s, i) => {
+      if (!s.story.scene && !s.story.marks.length) return;
+      out[doorKey(doors[i], i)] = { scene: s.story.scene, beat: s.story.beat, marks: s.story.marks.slice() };
+    });
+    return { day, doors: out };
+  }
+
+  // A new day. `memory` (optional) is what remember() gave on the day before; without it the
+  // doors follow on from the last day they were reset for, if that was yesterday. `gone`:
+  // keys of houses that have been emptied. `minutes`: the time now, if io.minutes is missing.
+  function reset({ day: d = 1, seed, minutes, gone, lived, memory } = {}) {
     const sd = typeof seed === 'number' && Number.isFinite(seed) ? seed : Math.floor(rng() * 1e9);
-    plan = planDoors(doors, { day, seed: sd });
+    const today = Math.max(1, Math.floor(Number(d)) || 1);
+    const before = memory && typeof memory === 'object' ? memory : remember();
+    let past = before.doors && (before.day === undefined || before.day === today - 1) ? before.doors : null;
+    if (!past && !memory && today === day) past = carried; // the same day again: the same follow-ons
+    carried = past;
+    day = today;
+    clock = 0;
+    pestQuiet = 0;
+    recent.length = 0;
+    startMinutes = typeof minutes === 'number' && Number.isFinite(minutes) ? minutes : HOURS.wake;
+    plan = planDoors(doors, { day, seed: sd, past, gone, lived });
+    const why = (i) => past?.[doorKey(doors[i], i)]?.marks || [];
     state.forEach((s, i) => {
       s.angle = 0;
       s.target = 0;
       s.dip = 0;
       s.queue.length = 0;
       s.busy = false;
-      s.answered = false;
       s.toPaint = false;
       s.wasHallway = false;
       s.step = 0;
+      s.keep = 0;
+      s.passing = false;
       s.cooldown = 0;
+      s.tries = 0;
+      s.uses = 0;
       freeSlot(i);
       s.kind = plan.kinds[i];
       s.knock = !!plan.knock[i];
+      s.wet = !!plan.wet[i];
+      s.after = s.kind === 'empty' && why(i).includes('centre');
+      s.offset = plan.offset[i] || 0;
+      s.story = createStory(plan.scenes[i], s.offset);
       place(i);
     });
+    if (plan.nested >= 0) nestSpot.pos.set(0, doors[plan.nested].y + 0.35, 0.1).applyMatrix4(frames[plan.nested]);
+    else nestSpot.pos.set(0, -100, 0);
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
   }
 
@@ -665,6 +1054,7 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
   // player: { x, z, yaw } or { position: Vector3, yaw }. yaw 0 faces -Z.
   function update(dt, player) {
     const step = Math.min(Math.max(num(dt), 0), 0.1);
+    clock += step;
     const px = player?.position ? player.position.x : num(player?.x);
     const pz = player?.position ? player.position.z : num(player?.z);
     const yaw = num(player?.yaw);
@@ -674,41 +1064,40 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
       const s = state[i];
       if (i === homeIndex) continue;
       // Things that happen a little later.
-      if (s.queue.length) {
-        s.queue[0].t -= step;
-        if (s.queue[0].t <= 0) s.queue.shift().fn();
-      }
+      while (s.queue.length && s.queue[0].at <= clock) s.queue.shift().fn();
       if (s.cooldown > 0) s.cooldown -= step;
+      if (s.keep > 0) s.keep -= step;
       const dx = doors[i].x - px;
       const dz = doors[i].z - pz;
       const dist = Math.hypot(dx, dz);
       s.far = dist > 2.8; // too far to be talking to whoever is inside
       // A door that watches: opens a crack while you look away, shuts when you look.
-      if (s.kind === 'eyes' && dist < 3 && s.cooldown <= 0) {
+      if (s.kind === 'eyes' && dist < 3 && s.cooldown <= 0 && !s.busy) {
         const facing = dist > 0.01 ? (dx * look.x + dz * look.z) / dist : 1;
         if (s.target === 0 && s.angle < 0.001 && facing < 0.6) {
-          if (openDoor(i, 'eye', { hold: 30, to: CRACK * 0.8, speed: 0.25, eye: true })) s.open = 0;
+          if (openDoor(i, 'eye', { hold: 30, to: CRACK * 0.8, speed: 0.25 })) s.open = 0;
         } else if (s.target > 0 && facing > 0.85) {
           shutDoor(i, 8);
           s.cooldown = 2;
         }
       }
-      // An open door shuts itself after a while, or when you walk off.
-      if (s.target > 0) {
+      // An open door shuts itself after a while, or when you walk off. Not the nest of doors:
+      // it stays as far open as you got, all day.
+      if (s.target > 0 && s.kind !== 'another') {
         s.open += step;
-        if (s.open > s.hold || dist > AWAY) {
-          s.busy = false;
-          shutDoor(i, s.kind === 'eyes' ? 8 : 1.8);
-        }
+        if (s.open > s.hold || (dist > AWAY && !s.passing)) shutDoor(i, s.kind === 'eyes' ? 8 : 1.8);
       }
       if (s.angle !== s.target) {
         const most = s.speed * step;
         s.angle += clamp(s.target - s.angle, -most, most);
         s.dirty = true;
-        if (s.angle === 0) sound.doorShut?.();
+        if (s.angle === 0) {
+          if (dist < HEARD) sound.doorShut?.();
+          s.passing = false;
+        }
       }
-      // Shut again (or never got going): the reveal goes back to the pool.
-      if (s.slot >= 0 && s.angle === 0 && s.target === 0) {
+      // Shut again (or never got going), and nothing left to show: the reveal goes back.
+      if (s.slot >= 0 && s.angle === 0 && s.target === 0 && s.keep <= 0 && !s.busy) {
         freeSlot(i);
         if (s.toPaint) {
           s.toPaint = false;
@@ -721,11 +1110,11 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
         s.dip = Math.max(0, s.dip - step * 1.5);
         s.dirty = true;
       }
-      // The inner doors of 'another'.
+      // The inner doors of the nest.
       if (s.slot >= 0 && s.kind === 'another') {
         for (const q of pool[s.slot].inner) {
           const t = q.userData.target || 0;
-          if (q.rotation.y !== t) q.rotation.y += clamp(t - q.rotation.y, -2 * step, 2 * step);
+          if (q.rotation.y !== t) q.rotation.y += clamp(t - q.rotation.y, -1.6 * step, 1.6 * step);
         }
       }
       if (s.dirty) place(i);
@@ -756,9 +1145,13 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     reset,
     update,
     openHome,
+    remember,
+    pass,
+    // Houses whose people are not there any more today: bricked up, or standing empty.
+    emptied: () => plan.kinds.map((k, i) => (k === 'empty' || (k === 'brick' && plan.wet[i]) ? i : -1)).filter((i) => i >= 0),
     dispose,
     // For tests only: what each door is and how it stands.
-    debug: { state, pool, leaves, handles, paint, frames, get plan() { return plan; }, use, label },
+    debug: { state, pool, leaves, handles, paint, frames, get plan() { return plan; }, use, label, nest, nestSpot },
   };
 }
 

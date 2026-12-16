@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from './cityPlan.js';
 import { signTexture, clamp } from './cityKit.js';
+import { weekdayName } from '../../game/week.js';
 import {
   TOY_LABELS, TOY_SIGNS, TOY_SPEAKERS, PHONE_CALLS, PHONE_DEAD, VENDING_LINES, SUGGESTION_SOUNDS,
   SUGGESTION_THANKS, NOTICES, NOTICE_FOOTERS, BUS_ROUTES, BUS_STATUS, BUS_TIMES, BUS_FOOTERS, BUS_BELL,
@@ -9,7 +10,7 @@ import {
 
 // Things in the street the player can use. Each is small and gives a different answer most
 // times: a telephone box that rings when you are near, a meal machine, a suggestion box, a
-// notice board, a bus stop with a bell, a scale and a coin viewer, and every bench.
+// notice board, a bus stop with a bell (the bus itself is in traffic.js), a scale and a coin viewer, and every bench.
 // (The drinking fountain was left out on purpose: in the story the fountain is gone, and its
 // absence belongs to the hallway.)
 //
@@ -220,7 +221,8 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
     if (i === notice.last && up.length > 1) i = up[(up.indexOf(i) + 1) % up.length];
     notice.last = i;
     const n = NOTICES[i];
-    const vars = { day: notice.day };
+    const name = weekdayName(notice.day);
+    const vars = { day: notice.day, weekday: name.charAt(0) + name.slice(1).toLowerCase() };
     sound().paper?.();
     io.read?.({ kind: 'paper', title: fill(n.title, vars), lines: n.lines.map((l) => fill(l, vars)), small: [nextFooter()] });
   });

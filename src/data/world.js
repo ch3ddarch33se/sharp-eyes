@@ -35,7 +35,7 @@ export const THINGS = [
     kind: 'sign',
     lines: ['INSTALLED FOR YOUR SAFETY.', 'SLEEP SOUNDLY.'], // Draft 3
     name: 'The lampposts',
-    text: 'A camera on every lamppost.', // Draft 3
+    text: 'A camera on every lamppost. The one by your door has newer screws.', // Draft 3, then NEW
   },
   {
     id: 'plaque',
@@ -43,7 +43,7 @@ export const THINGS = [
     kind: 'plaque',
     lines: ['FORTY DAYS LOST.', 'ONE RULE FOUND.', '', 'PROVED THROUGH SCIENTIFIC STUDY.'], // the chant (Draft 3) and the plaque (brief)
     name: 'The bronze man',
-    text: 'The plaque does not give his name.', // NEW
+    text: 'Polished bright at the hands. The plaque has no name on it.', // NEW
   },
   {
     id: 'news',
@@ -52,7 +52,7 @@ export const THINGS = [
     title: 'CIVIC NEWS', // NEW
     lines: ['SAFETY INCIDENTS THIS WEEK: 4', 'RESOLVED: 4'], // NEW (bible: news screens report "safety incidents", always resolved)
     name: 'The news',
-    text: 'Every incident is resolved. It never says what happened.', // NEW
+    text: 'Four incidents. Four resolved. Nothing else on the screen.', // NEW
   },
   {
     id: 'vigilance',
@@ -61,25 +61,25 @@ export const THINGS = [
     title: 'HOME VIGILANCE', // bible
     lines: ["Can't attend? We'll bring the walk to you."], // brief
     name: 'Home Vigilance',
-    text: 'A flyer on the back of the kiosk, for people who cannot travel.', // NEW (bible: it is for people who can't travel)
+    text: 'A flyer on the back of the kiosk. Someone has drawn a small door on it in pencil.', // NEW (bible: it is for people who can't travel)
   },
   {
     id: 'okafor',
     label: 'Look in the window',
     kind: 'look',
     title: 'THE OKAFOR HOUSE', // Draft 3
-    lines: ['The curtains are gone.', 'So is everything else.'], // Draft 3, then NEW
+    lines: ['The curtains are gone.', 'A glass of water stands on the step outside.'], // Draft 3, then NEW
     name: 'The Okafor house',
-    text: 'No curtains. Nobody home.', // NEW
+    text: 'No curtains. A glass of water on the step.', // NEW
   },
   {
     id: 'wellness',
     label: 'Look at the building',
     kind: 'look',
     title: SCREEN_TEXT.wellness, // Draft 3
-    lines: ['A long grey building with no windows.', 'The park used to be here.'], // Draft 3
+    lines: ['A long grey building with no windows.', 'One park bench is still bolted to the pavement outside.'], // Draft 3, then NEW
     name: 'The Wellness Centre',
-    text: 'A long grey building with no windows, where the park used to be.', // Draft 3
+    text: 'A long grey building with no windows. One bench left outside it.', // Draft 3, then NEW
   },
   {
     id: 'fence',
@@ -88,7 +88,7 @@ export const THINGS = [
     title: 'COMING SOON', // bible
     lines: ['CIVIC WELLNESS CENTRE.', 'FOR YOUR PEACE OF MIND.'], // bible
     name: 'The painted fence',
-    text: 'Smiling families, stacked up behind the building they were hiding.', // NEW (bible: the fence hid the building and came down days ago)
+    text: 'Smiling families, stacked in panels behind the building. One panel is face down.', // NEW (bible: the fence hid the building and came down days ago)
   },
   {
     id: 'trust',
@@ -96,7 +96,7 @@ export const THINGS = [
     kind: 'poster',
     lines: [SCREEN_TEXT.neverTrust.toUpperCase()], // Draft 3
     name: 'The class poster',
-    text: 'Every child in the city can say it without thinking.', // NEW (Draft 3: "It came out automatically, the way it did in class")
+    text: 'Laminated. Smaller handwriting underneath has been scrubbed off.', // NEW
   },
   {
     id: 'entrance',
@@ -104,9 +104,9 @@ export const THINGS = [
     kind: 'plaque',
     title: 'DAILY WALK', // brief
     lines: ['BUILT FOR YOUR SAFETY', 'YEAR 96'], // NEW (brief: "entrance plaque with a recent construction date")
-    small: ['The tiles behind the crack in the wall are much older than that.'], // NEW (brief: "over a much older tiled wall showing through a crack")
+    small: ['Behind a crack in the wall, older tiles. A different colour.'], // NEW (brief: "over a much older tiled wall showing through a crack")
     name: 'The entrance',
-    text: 'Built over something older.', // Draft 3
+    text: 'A crack by the door. Older tiles underneath.', // NEW
   },
   {
     id: 'observers',
@@ -114,7 +114,7 @@ export const THINGS = [
     kind: 'poster',
     lines: ['CIVIC OBSERVERS WALK AMONG YOU.', 'THANK THEM FOR YOUR SAFETY.'], // bible
     name: 'Civic Observers',
-    text: 'Anyone could be one. That is the idea.', // NEW
+    text: 'Three smiling people on the poster. One of them is looking at you.', // NEW
   },
   {
     id: 'station',
@@ -122,7 +122,7 @@ export const THINGS = [
     kind: 'sign',
     lines: ['MIND YOUR SURROUNDINGS.', 'LOOK UP.'], // bible
     name: 'The old station',
-    text: 'Somebody painted over the sign. You can still read it.', // NEW (brief: "painted over ... showing through")
+    text: 'Painted over in grey. The words show through when the light is low.', // NEW (brief: "painted over ... showing through")
   },
   {
     id: 'missing',
@@ -148,16 +148,16 @@ export const THINGS = [
     kind: 'wall',
     lines: ["YOU'RE NOT CRAZY"], // bible
     name: '“YOU\'RE NOT CRAZY”',
-    text: 'Across from the school, where everyone walks past it.', // NEW
+    text: 'Across from the school. Nobody has painted over it yet.', // NEW
   },
   {
     id: 'processing',
     label: 'Look at the building',
     kind: 'look',
     title: 'CIVIC SAFETY PROCESSING', // bible
-    lines: ['No windows. It hums.', 'The library used to be here.'], // NEW, then bible
+    lines: ['No windows. It hums.', 'Above the door, the stone still shows the outline of other letters.'], // NEW (bible: the library used to be here)
     name: 'Civic Safety Processing',
-    text: 'It is where the library used to be.', // bible
+    text: 'It hums. Old letters show on the stone above the door.', // NEW (bible: the library used to be here)
   },
   {
     id: 'wall',
@@ -166,7 +166,7 @@ export const THINGS = [
     title: 'THE WALL', // bible
     lines: ['It goes as far as you can see in both directions.', "It isn't finished yet."], // NEW (bible: "going up at the city's edge")
     name: 'The wall',
-    text: "Going up at the city's edge.", // bible
+    text: "Going up at the city's edge. There is a gap at the far end.", // bible, then NEW
   },
   {
     id: 'practice',
@@ -175,7 +175,7 @@ export const THINGS = [
     title: 'PRACTICE HALLWAY', // bible
     lines: ['Brightly painted, and just the right size for a six-year-old.', 'There is a gold sticker at the end.'], // NEW (bible: painted practice hallway, sticker rewards, age 3 to 6)
     name: 'The practice hallway',
-    text: 'They start before they can read.', // NEW (bible: lessons from age 3)
+    text: 'Child-sized. The sticker at the end is gold.', // NEW (bible: lessons from age 3)
   },
   {
     id: 'crosswalk',
@@ -218,30 +218,16 @@ export const REPORTED = {
   kiosk: 'CITIZEN {number}: A CONCERN HAS BEEN LOGGED ABOUT YOU. THANK YOU FOR YOUR UNDERSTANDING.', // NEW (the kiosk's own phrase, turned round)
   bill: 'HOUSEHOLD UNDER REVIEW.', // brief (the reporting ending's screen)
 };
-// Being taken to the Wellness Centre, and coming back (bible: "Some people come back quiet, cheerful").
-export const TAKEN = {
-  title: SCREEN_TEXT.wellness, // Draft 3
-  lines: ['You are given a bed, a glass of water and a screen to look at.', 'You feel much better now.'], // NEW
-  back: "Isn't the new Centre nice?", // bible (what people say when they come back)
-};
-
 // --- Helper lines, in the game's own voice (not in-world) -----------------------------------------------------
 export const CITY_HINTS = {
-  start: 'The Daily Walk is at the end of the street. Look around first, if you like.',
-  scan: 'Scan your wristband at the post by the door.',
   doorOpen: 'Go in',
   tryDoor: 'Open the door',
   scanFirst: 'Scan your wristband first: the post beside the door.',
   extraWalk: 'EXTRA WALK. THANK YOU.', // NEW, in-world: the band, when you walk again on the same day
   kiosk: 'Ask the kiosk',
-  kioskName: 'Civic Kiosk',
-  you: 'You',
   scanLabel: 'Scan your wristband',
   goInside: 'Go inside',
-  goOutside: 'Go outside',
-  talkCitizen: 'Talk',
-  talkNeighbour: 'Talk to the neighbour',
-  sit: 'Sit down',
+  talkTo: 'Talk to the {who}', // NEW: {who} is from ROLES in src/data/routines.js
   stand: 'Stand up',
   noticed: 'Noticed {found} of {total}',
   allNoticed: 'You noticed everything there is to see.',
@@ -252,20 +238,5 @@ export const CITY_HINTS = {
 // The heading on the map you carry.
 export const MAP_TITLE = 'CIVIC MAP'; // NEW
 
-// In the hallway, after a wrong answer, so that the next one is easier. {what} is the
-// anomaly's own words (the `missed` phrase in src/data/anomalies.js).
-export const HALL_HINTS = {
-  walkedPast: 'You walked past {what}. Back to EXIT 0.',
-  nothingThere: 'Nothing was different that time. Back to EXIT 0.',
-};
-
-// Somebody calls while you are inside, if they were already on their way to you.
-export const AT_THE_DOOR = {
-  knock: ['There is a knock at the door. It is very polite.', 'Nobody says who it is.', 'Footsteps, two people, going away. Not hurrying.'], // NEW
-};
-
 // If the day ends without a walk, this is the note on the bill instead.
 export const MISSED_WALK_NOTE = 'they asked where you were'; // NEW
-
-// The button under a card that ended the day badly.
-export const WAKE_UP = 'WAKE UP';

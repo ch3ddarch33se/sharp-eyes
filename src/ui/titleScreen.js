@@ -218,7 +218,7 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
 
 export function createTitleScreen(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, bindings, title, rules, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  const { settings, bindings, title, rules, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
   let node = null;
   let content = null;
   let hint = null;
@@ -258,6 +258,10 @@ export function createTitleScreen(root, options = {}) {
       const keys = button('ts-btn', 'CONTROLS', () => go('controls', keys));
       actions.append(keys);
     }
+    if (typeof endings === 'function') {
+      const ends = button('ts-btn', 'ENDINGS', () => go('endings', ends));
+      actions.append(ends);
+    }
     const set = button('ts-btn', 'SETTINGS', () => go('settings', set));
     const cred = button('ts-btn', 'CREDITS', () => go('credits', cred));
     actions.append(set, cred);
@@ -292,6 +296,19 @@ export function createTitleScreen(root, options = {}) {
     return wrap;
   }
 
+  // One small door for each way it can end: lit and named once seen, a hint until then.
+  function buildEndings(list) {
+    const wrap = el('div', 'ts-endings');
+    for (const e of list) {
+      const row = el('div', `ts-ending kind-${e.kind}${e.found ? ' found' : ''}`);
+      const door = el('span', 'ts-door', e.found ? '' : '?');
+      door.setAttribute('aria-hidden', 'true');
+      row.append(door, el('span', 'ts-ending-text', e.text));
+      wrap.append(row);
+    }
+    return wrap;
+  }
+
   function dropControlsList() {
     if (controlsList) controlsList.dispose();
     controlsList = null;
@@ -307,6 +324,9 @@ export function createTitleScreen(root, options = {}) {
       built = buildSub('CONTROLS', controlsList.node, false);
     } else if (next === 'settings') {
       built = buildSub('SETTINGS', buildSettingsControls(settings, { onResetSave }), false);
+    } else if (next === 'endings' && typeof endings === 'function') {
+      const list = endings() || [];
+      built = buildSub(`ENDINGS — ${list.filter((e) => e.found).length} OF ${list.length}`, buildEndings(list), true);
     } else if (next === 'credits') {
       built = buildSub('CREDITS', buildCredits(), true);
     } else {

@@ -7,8 +7,10 @@ import neighbour from './neighbour.js';
 import mom from './mom.js';
 import suitMan from './suitMan.js';
 import citizen from './citizen.js';
+import parent from './parent.js';
 
-export const CHARACTERS = { theo, secondGrader, kiosk, neighbour, mom, suitMan, citizen };
+// theo and mom are from the first version and no longer met in the city; `parent` is Mom now.
+export const CHARACTERS = { theo, secondGrader, kiosk, neighbour, mom, suitMan, citizen, parent };
 
 // The keyword groups the brief asks every character to answer.
 export const REQUIRED_GROUPS = ['tiles', 'notebook', 'okafor', 'marr', 'taxes', 'cameras', 'help', 'who'];

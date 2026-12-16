@@ -13,15 +13,55 @@ export const EAST_LABELS = {
   drawings: 'Look at the drawings', // NEW
   hopscotch: 'Play hopscotch', // NEW
   gap: 'Look through the gap', // NEW
+  goIn: 'Go in to school', // NEW
+  goInLate: 'Go in late', // NEW
+  timetable: 'Read the timetable', // NEW
+  bikes: 'Look at the bicycles', // NEW
+  underLook: 'Look under the tarpaulin', // NEW
+  underGo: 'Crawl under', // NEW
 };
 
-// The school's front door is locked. One of these each time you try it, in turn.
-export const SCHOOL_DOOR = [
-  'Locked. Lessons have already started.', // NEW
-  'Locked. Inside, a whole class says something together, then stops.', // NEW
-  'Locked. A small face looks at you through the glass, then looks at the floor.', // NEW
-  'Locked. There is a gold star stuck to the glass at child height.', // NEW (bible: sticker rewards)
-];
+// The school's front door when it is not open: which list depends on the time. One line each
+// time you try it, in turn. (When it is open, the game takes you in: io.duty('school').)
+export const SCHOOL_DOOR = {
+  early: [
+    'Locked. The doors open at half past seven.', // NEW
+    'Locked. A caretaker inside is polishing the same square of floor.', // NEW
+  ],
+  closed: [
+    'Locked. Lessons have already started.', // NEW
+    'Locked. Inside, a whole class says something together, then stops.', // NEW
+    'Locked. A small face looks at you through the glass, then looks at the floor.', // NEW
+    'Locked. There is a gold star stuck to the glass at child height.', // NEW (bible: sticker rewards)
+  ],
+  after: [
+    'Locked. Everybody has gone home. The chairs are up on the desks.', // NEW
+    'Locked. Somebody has written tomorrow\'s date on the board already.', // NEW
+  ],
+  weekend: [
+    'Locked. No lessons today. The corridor lights are on anyway.', // NEW
+    'Locked. A notice on the glass says SEE YOU MONDAY, in very neat letters.', // NEW
+  ],
+};
+
+// The timetable in a frame by the door. The times themselves come from src/game/week.js.
+export const TIMETABLE = {
+  title: 'TIMETABLE', // NEW
+  rows: [
+    ['DOORS OPEN', 'schoolOpens'], // NEW
+    ['BELL', 'schoolBell'], // NEW
+    ['DOORS CLOSE', 'schoolCloses'], // NEW
+    ['HOME TIME', 'schoolDone'], // NEW
+  ],
+  foot: 'MONDAY TO FRIDAY. LATENESS IS NOTED.', // NEW
+};
+
+// The bicycle rack, in school hours.
+export const BIKES = {
+  kind: 'look',
+  title: 'BICYCLES', // NEW
+  lines: ['Nine bicycles, all locked to the rack.', 'Each lock has the same number on it.'], // NEW
+};
 
 // The coat left on the last hook.
 export const COAT = {
@@ -84,3 +124,19 @@ export const GAP = {
 
 // On the low barrier in front of the building site.
 export const BARRIER_SIGN = ['FOR YOUR SAFETY', 'KEEP BACK']; // NEW (the city's own phrase, Draft 3's lamppost sign)
+
+// Under the bottom edge of the tarpaulin, for somebody crawling.
+export const UNDER = {
+  // By day: tied down, the work lamp on, and the gap behind it boarded up.
+  day: {
+    kind: 'look',
+    title: 'UNDER THE TARPAULIN', // NEW
+    lines: ['The bottom edge is tied down every half metre.', 'Behind it, boards, nailed from the other side.', 'Wind comes through the cracks. It smells of grass.'], // NEW
+  },
+  // After dark: the lamp is off and one corner has come loose.
+  night: {
+    kind: 'look',
+    title: 'UNDER THE TARPAULIN', // NEW
+    lines: ['One corner has come loose. The board behind it is gone.', 'There is a gap underneath, just wide enough.', 'Cold air, and no sound at all from the other side.'], // NEW
+  },
+};

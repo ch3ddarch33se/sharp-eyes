@@ -113,7 +113,7 @@ test('asked again, they walk off: input off, the box closes by itself, onAct onc
   assert.equal(r.box.lines.at(-1).text, 'hello again');
   r.runTimers();
   assert.equal(r.box.isOpen, false);
-  assert.deepEqual(r.acts, [{ id: 'citizen', place: 'nervous', act: 'leaves', reason: 'search' }]);
+  assert.deepEqual(r.acts, [{ id: 'citizen', place: 'nervous', act: 'leaves', where: '', about: null, fx: null, reason: 'search' }]);
   assert.deepEqual(r.log, ['box closed', 'mouse back', 'onClose', 'onAct']);
   assert.equal(r.closes[0].act, 'leaves');
   r.runTimers();
@@ -128,7 +128,7 @@ test('a dangerous question is reported at once; Esc closes before the pause ends
   assert.equal(r.timers.length, 1);
   r.box.leave();
   assert.ok(r.timers[0].cleared);
-  assert.deepEqual(r.acts, [{ id: 'neighbour', place: '', act: 'reports', reason: 'danger' }]);
+  assert.deepEqual(r.acts, [{ id: 'neighbour', place: '', act: 'reports', where: '', about: null, fx: null, reason: 'danger' }]);
   r.runTimers();
   assert.equal(r.acts.length, 1);
 });
@@ -187,7 +187,24 @@ test('for ordinary talk the model\'s reply and act are used, as long as the act 
   assert.equal(r.timers.length, 0);
   await r.box.say('hello');
   r.runTimers();
-  assert.deepEqual(r.acts, [{ id: 'citizen', place: '', act: 'leaves', reason: '' }]);
+  assert.deepEqual(r.acts, [{ id: 'citizen', place: '', act: 'leaves', where: '', about: null, fx: {}, reason: '' }]);
+});
+
+test('what the game has settled is said in its own words, and no model is asked', async () => {
+  const asked = [];
+  const r = rig({ respond: async ({ text }) => { asked.push(text); return { text: 'MODEL', act: '' }; } });
+  const heard = [];
+  r.talk.open('kiosk', { about: { day: 2, minutes: 10 * 60 }, onReply: (x) => heard.push(x) });
+  await r.box.say('what time is it');
+  assert.match(r.box.lines.at(-1).text, /10:00/);
+  await r.box.say('i want to report someone');
+  await r.box.say('the man by the bench');
+  assert.equal(heard.at(-1).fx.inform, true);
+  assert.notEqual(r.box.lines.at(-1).text, 'MODEL');
+  assert.deepEqual(asked, []);
+  await r.box.say('are you happy');
+  assert.deepEqual(asked, ['are you happy'], 'anything else is for the model');
+  assert.equal(r.box.lines.at(-1).text, 'MODEL');
 });
 
 test('the model cannot make the kiosk walk off', async () => {
@@ -218,4 +235,120 @@ test('a player who leaves before the answer arrives causes no act', async () => 
   assert.deepEqual(r.acts, []);
   assert.equal(r.closes.length, 1);
   assert.equal(r.closes[0].act, '');
+});
+
+// --- December: about, fx, and acts that take the person somewhere ----------------------------------
+
+// A hand-written engine that says what it was given and answers with what the test asks for.
+function fakeDialogue({ reply = {}, odd = null } = {}) {
+  const seen = { greeting: [], reply: [], reaction: [] };
+  return {
+    seen,
+    has: () => true,
+    name: () => 'Someone',
+    hint: () => '',
+    canLeave: (id) => id !== 'kiosk',
+    greeting: (id, opts) => (seen.greeting.push(opts), 'Hello.'),
+    reaction: (id, text, opts) => (seen.reaction.push(opts), odd),
+    reply: (id, text, opts) => (seen.reply.push(opts), { text: 'Hand-written.', group: 'walk', ...reply }),
+  };
+}
+
+function rigWith(dialogue, respond) {
+  const r = rig({ respond });
+  const acts = [];
+  const replies = [];
+  const box = r.box;
+  const talk = createTalk({
+    talkBox: box,
+    hud: { bandVisible: true, promptText: '', setPrompt() {}, setHint() {}, setBandVisible() {} },
+    dialogue,
+    text: { placeholder: '', leave: 'Leave' },
+    releaseMouse() {},
+    captureMouse() {},
+    respond,
+    onAct: (a) => acts.push(a),
+    setTimer: (fn, ms) => {
+      const t = { fn, ms, cleared: false };
+      r.timers.push(t);
+      return t;
+    },
+    clearTimer: (t) => {
+      t.cleared = true;
+    },
+  });
+  return { ...r, talk, acts, replies };
+}
+
+test('about goes to the greeting, the hand-written reply, the reaction and the model', async () => {
+  const d = fakeDialogue();
+  const asked = [];
+  const r = rigWith(d, async (q) => (asked.push(q), null));
+  const about = { role: 'elder', trust: 2 };
+  r.talk.open('citizen', { place: 'block', about });
+  await r.box.say('hello');
+  assert.equal(d.seen.greeting[0].about, about);
+  assert.equal(d.seen.reply[0].about, about);
+  assert.deepEqual(d.seen.reply[0].history, [{ who: 'them', text: 'Hello.' }]);
+  assert.equal(d.seen.reaction[0].about, about);
+  assert.equal(asked[0].about, about);
+});
+
+test('the hand-written fx and topic always count; the model\'s act only when the hand-written has none', async () => {
+  const fx = { suspect: 5 };
+  const d = fakeDialogue({ reply: { fx } });
+  const got = [];
+  const r = rigWith(d, async () => ({ text: 'Come on, then.', act: 'goes', place: 'square' }));
+  r.talk.open('citizen', { place: 'block', about: { role: 'adult' }, onReply: (x) => got.push(x) });
+  await r.box.say('take me to the square');
+  assert.equal(got[0].text, 'Come on, then.');
+  assert.equal(got[0].fx, fx, 'fx at once, with the reply');
+  assert.equal(got[0].group, 'walk');
+  assert.equal(got[0].act, 'goes');
+  assert.equal(r.box.inputOn, false, 'going ends the talk like leaving does');
+  r.runTimers();
+  assert.deepEqual(r.acts, [{ id: 'citizen', place: 'block', act: 'goes', where: 'square', about: { role: 'adult' }, fx, reason: '' }]);
+
+  // The hand-written engine said they leave: the model's "follows" does not win.
+  const d2 = fakeDialogue({ reply: { act: 'leaves', fx: { trust: 1 } } });
+  const r2 = rigWith(d2, async () => ({ text: 'Lead on.', act: 'follows' }));
+  r2.talk.open('citizen');
+  await r2.box.say('come with me');
+  r2.runTimers();
+  assert.equal(r2.acts[0].act, 'leaves');
+  assert.deepEqual(r2.acts[0].fx, { trust: 1 });
+});
+
+test('without a model the hand-written act and fx are used; the kiosk never follows anyone', async () => {
+  const got = [];
+  const d = fakeDialogue({ reply: { act: 'waits', fx: { ally: true } } });
+  const r = rigWith(d, null);
+  r.talk.open('citizen', { onReply: (x) => got.push(x) });
+  await r.box.say('wait here');
+  assert.equal(got[0].act, 'waits');
+  assert.deepEqual(got[0].fx, { ally: true });
+  r.runTimers();
+  assert.equal(r.acts[0].act, 'waits');
+
+  const r2 = rigWith(fakeDialogue(), async () => ({ text: 'FOLLOWING.', act: 'follows' }));
+  r2.talk.open('kiosk');
+  await r2.box.say('come with me');
+  assert.equal(r2.timers.length, 0);
+  const r3 = rigWith(fakeDialogue(), async () => ({ text: 'Somewhere.', act: 'goes' }));
+  r3.talk.open('citizen');
+  await r3.box.say('go somewhere');
+  assert.equal(r3.timers.length, 0, 'going nowhere is not going');
+});
+
+test('a reaction carries its fx too', async () => {
+  const got = [];
+  const d = fakeDialogue();
+  d.reaction = () => ({ text: 'Not here.', act: 'reports', reason: 'danger', fx: { suspect: 20 } });
+  const r = rigWith(d, null);
+  r.talk.open('citizen', { onReply: (x) => got.push(x) });
+  await r.box.say('anything');
+  assert.deepEqual(got[0].fx, { suspect: 20 });
+  r.runTimers();
+  assert.equal(r.acts[0].act, 'reports');
+  assert.deepEqual(r.acts[0].fx, { suspect: 20 });
 });

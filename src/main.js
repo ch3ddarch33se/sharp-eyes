@@ -4,6 +4,7 @@ import { createHud, controlHint } from './ui/hud.js';
 import { createCaptions } from './ui/captions.js';
 import { createTalkBox } from './ui/talkBox.js';
 import { createExitScreen } from './ui/exitScreen.js';
+import { createEndingScreen } from './ui/endingScreen.js';
 import { createTitleScreen } from './ui/titleScreen.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { createReader } from './ui/reader.js';
@@ -14,17 +15,24 @@ import { createBindings } from './game/bindings.js';
 import { createDialogue } from './game/dialogue.js';
 import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
+import { createLife, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
+import { createEndingsSeen } from './game/endingsSeen.js';
+import { clockText, weekday } from './game/week.js';
 import { CHARACTERS } from './data/dialogue/index.js';
 import { createWalk } from './scenes/walk.js';
 import { createHome } from './scenes/home.js';
 import { createCity } from './scenes/city.js';
+import { createEndings } from './scenes/endings.js';
 import { createStepper } from './scenes/sceneKit.js';
 import { FORWARD, BACK } from './game/loopLogic.js';
 import { ordinal } from './game/scoring.js';
 import { walkPercentile, contributionPercent, exitScreenLines, familyNote, signed, fill } from './game/walkRules.js';
-import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, CARDS, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
+import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
 import { RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
-import { THINGS, CITY_HINTS, MAP_TITLE, TAKEN, REPORTED, AT_THE_DOOR, MISSED_WALK_NOTE, WAKE_UP } from './data/world.js';
+import { THINGS, CITY_HINTS, MAP_TITLE, REPORTED, MISSED_WALK_NOTE } from './data/world.js';
+import { LOW_THINGS } from './data/lowDown.js';
+import { DUE, DUTY, CALLED, ESCORT, WATCHED, BLACKOUT, BILL_COST, FIRST_STEPS, ALLIES } from './data/duties.js';
+import { ENDING_ORDER, endingList } from './data/endings.js';
 import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 
 // Boot and flow. There is no order to the game: you wake up at home, and from there every
@@ -32,7 +40,10 @@ import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 //
 //   home  <- front door ->  city  <- students' door ->  hallway (the Daily Walk)
 //
-// Sleeping (whenever the player likes) starts the next day.
+// What the day asks for (school, the walk, work), the clock, the money and how closely the city
+// is watching are one object, `my` (src/game/life.js). This file tells it what happens, and
+// carries out what it answers. It can end in twelve ways (src/data/endings.js): each is a short
+// scene, then a card, and then it is Monday again.
 
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -45,6 +56,8 @@ const reader = createReader(uiRoot);
 const cityMap = createCityMap(uiRoot, { title: MAP_TITLE });
 const talkBox = createTalkBox(uiRoot);
 const exitScreen = createExitScreen(uiRoot);
+const endingScreen = createEndingScreen(uiRoot);
+const endingsSeen = createEndingsSeen(); // kept in the browser: the only thing a new game remembers
 const sound = createSound();
 
 let view;
@@ -73,16 +86,19 @@ let mode = 'title';
 let trans = null; // a fade between scenes, or an interlude
 let hintTimer = 0;
 
-// Which day it is and what has happened. Nothing here is saved: a reload is a new game.
+// One citizen's life: the day, the clock, the money, the strikes, the suspicion.
+const my = createLife();
+// What else has happened. Nothing here is saved: a reload is a new game.
 const fresh = () => ({
-  day: 1,
-  walkedToday: false,
   outToday: false, // has been out of the front door since waking
   result: null, // how the last walk went
+  bill: null, // what this morning cost: { cost, left, short }
   missedWalk: false, // the day before ended without one
   reports: 0,
-  rested: false, // woke up today after a stay at the Wellness Centre
-  noticed: new Set(), // ids from THINGS
+  hunted: false, // somebody is on their way, and you are indoors
+  lastMet: '', // the last person spoken to
+  later: [], // what has to wait until the conversation is over: [what, value]
+  noticed: new Set(), // ids from TO_NOTICE
   places: new Set(), // ids from PLACES
   toldStart: false,
 });
@@ -150,12 +166,14 @@ function toggleMap() {
   return cityMap.open({ ...scenes.city.map(game.places), keys: `${bindings.label('map')} / Esc`, onClose: backToWorld });
 }
 
-const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, total: THINGS.length });
+// What there is to notice: at eye height, and below the knee.
+const TO_NOTICE = [...THINGS, ...LOW_THINGS];
+const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, total: TO_NOTICE.length });
 
 function toggleNotes() {
   if (reader.isOpen) return reader.close();
   if (mode !== 'play' || overlayOpen() || trans) return undefined;
-  const found = THINGS.filter((t) => game.noticed.has(t.id));
+  const found = TO_NOTICE.filter((t) => game.noticed.has(t.id));
   return read({
     kind: 'note',
     title: noticedLine(),
@@ -164,10 +182,10 @@ function toggleNotes() {
 }
 
 function notice(id) {
-  if (game.noticed.has(id) || !THINGS.some((t) => t.id === id)) return;
+  if (game.noticed.has(id) || !TO_NOTICE.some((t) => t.id === id)) return;
   game.noticed.add(id);
   sound.notice?.();
-  hud.toast(game.noticed.size === THINGS.length ? CITY_HINTS.allNoticed : noticedLine());
+  hud.toast(game.noticed.size === TO_NOTICE.length ? CITY_HINTS.allNoticed : noticedLine());
 }
 
 // --- Conversations --------------------------------------------------------------------------------------
@@ -193,14 +211,46 @@ const talk = createTalk({
   },
   respond: (question) => ai.respond(question),
   onClose(was) {
-    // The scene first: the person carries on, walks off, or reports what was said.
-    if (active.talkEnded) active.talkEnded(was);
+    // The scene first: the person carries on, walks off, comes along, or reports what was said.
+    if (active.talkEnded) active.talkEnded({ act: was.act, where: was.ending ? was.ending.where : '' });
+    afterTalk();
     // They get a last word as you walk away, if you said anything and they did not go first.
     if (was.act || !was.history.some((h) => h.who === 'you')) return;
-    const bye = dialogue.goodbye(was.id, { place: was.place });
-    if (bye) captions.caption({ kind: 'dialogue', speaker: dialogue.name(was.id), text: bye });
+    const bye = dialogue.goodbye(was.id, { place: was.place, about: was.about || undefined });
+    if (bye) captions.caption({ kind: 'dialogue', speaker: was.name, text: bye });
   },
 });
+
+// What was said has consequences, whoever wrote the words. `fx` comes from the hand-written
+// replies (src/game/dialogue.js), so it works with no model at all.
+function replied(id, about, fx) {
+  const who = (about && about.person) || id;
+  if (id !== 'kiosk' && id !== 'parent') game.lastMet = who; // nobody hands in their own mother
+  if (!fx) return;
+  if (fx.trust) my.trust(who, fx.trust);
+  if (fx.ally) {
+    const before = my.allies.length;
+    if (my.ally(who) > before) game.later.push(['toast', my.allies.length]);
+  }
+  // Telling the kiosk about somebody: the last person you spoke to is not there tomorrow.
+  if (fx.credits) my.earn(fx.credits);
+  if (fx.inform) {
+    my.inform(my.informed.includes(game.lastMet) ? '' : game.lastMet);
+    if (my.informed.length >= INFORMED_NEEDED) game.later.push(['ending', 'observer']);
+  }
+  if (fx.concern) my.concern();
+  if (fx.suspect) suspect(fx.suspect);
+}
+
+// What has to wait until the box is closed.
+function afterTalk() {
+  for (const [what, value] of game.later.splice(0)) {
+    if (what === 'ending') ending(value);
+    else if (what === 'band') hud.bandWarn(value, 5200);
+    else if (value >= ALLIES_NEEDED) captions.caption({ kind: 'narration', text: ALLIES.enough }, { urgent: true });
+    else hud.toast(fill(ALLIES.one, { count: value }));
+  }
+}
 
 // --- The scenes --------------------------------------------------------------------------------------------
 
@@ -222,10 +272,10 @@ const ctx = {
   read,
   notice,
   placeSeen: (id) => game.places.add(id),
-  talkTo(id, opts) {
+  talkTo(id, opts = {}) {
     if (mode !== 'play' || trans || overlayOpen()) return false;
     captions.clear(); // whatever was being said is behind the box now
-    return talk.open(id, opts);
+    return talk.open(id, { ...opts, onReply: (reply) => replied(id, opts.about, reply.fx) });
   },
   talking: () => talkBox.isOpen,
   busy: () => overlayOpen() || (!!trans && trans.phase !== 'back'),
@@ -233,14 +283,107 @@ const ctx = {
   reported() {
     game.reports += 1;
   },
+  // The day, the clock, the money, the trouble: home and the city read it.
+  life: my,
+  duty,
+  suspect,
+  ending,
+  memory: () => endingsSeen.list(), // the endings seen so far: some small things know about them
+  objective,
+  // Somebody to talk to, as the day stands: what they can tell about it and about you.
+  moment: (person) => ({ ...my.moment(), trust: my.trustOf(person), met: my.meet(person), concerns: my.concerns }),
 };
 
 const scenes = {
   hallway: createWalk(ctx),
   home: createHome(ctx),
   city: createCity(ctx),
+  ending: createEndings(ctx),
 };
 let active = scenes.hallway;
+// Over, or about to be: nothing more can happen to you.
+const isOver = () => active === scenes.ending || (!!trans && trans.name === 'ending');
+
+// --- What the day asks of you -----------------------------------------------------------------------------
+
+// The band: the weekday, the time, what is still to be done, and the money.
+const BAND_EVERY = 0.25; // seconds
+let bandIn = 0;
+function updateBand(dt) {
+  bandIn -= dt;
+  if (bandIn > 0) return;
+  bandIn = BAND_EVERY;
+  hud.setDay(my.weekday);
+  if (active !== scenes.home && active !== scenes.city) return; // the walk keeps its own clock on the band
+  const due = my.due();
+  hud.setClock(my.clock, due.some((d) => d.late));
+  hud.setDue(due.map((d) => ({ text: DUE[d.what], at: clockText(d.by), late: d.late })), fill(DUE.money, { credits: my.credits }));
+}
+
+// Time goes by at home and outside; in the hallway it goes by the lap.
+function updateLife(dt) {
+  if ((active === scenes.home || active === scenes.city) && !trans) for (const id of my.tick(dt)) called(id);
+  updateBand(dt);
+}
+
+// Something has just come due (the ids are CALLS in src/game/life.js). At home it is Mom, the
+// telephone or the door; outside it is the band.
+function called(id) {
+  if (id === 'blackout') return fallAsleep();
+  if (active === scenes.home) return void scenes.home.call?.(id);
+  if (CALLED[id]) hud.bandWarn(CALLED[id], 6000);
+  if (id === 'walk3') scenes.city.fetch?.(); // this time somebody comes for you
+  return undefined;
+}
+
+// In at the door of the school or of work: hours go by behind it, and you are outside again.
+function duty(what) {
+  if (mode !== 'play' || trans || !DUTY[what]) return false;
+  const words = DUTY[what];
+  const r = my.enter(what);
+  if (!r.ok) {
+    sound.rattle?.();
+    captions.caption({ kind: 'narration', text: words.no[r.why] }, { urgent: true });
+    return false;
+  }
+  const lines = [words.done, '', r.late ? words.late : words.days[weekday(my.day)]];
+  if (r.pay) lines.push(fill(words.paid, { pay: r.pay }));
+  lines.push('', clockText(r.to));
+  sound.doorShut?.();
+  go('city', { from: what, day: my.day, walked: my.walked, fresh: false }, { hold: 4.2, card: lines.join('\n') });
+  return true;
+}
+
+// The city takes an interest. One question too many and somebody comes.
+function suspect(amount) {
+  const before = my.watched;
+  if (my.suspect(amount)) {
+    if (active === scenes.city) scenes.city.reported();
+    else game.hunted = true;
+    return true;
+  }
+  const now = my.watched;
+  if (amount > 0 && now && now !== before) {
+    if (talkBox.isOpen) game.later.push(['band', WATCHED[now]]); // the band is out of sight
+    else hud.bandWarn(WATCHED[now], 5200);
+  }
+  return false;
+}
+
+// They walk you to the Daily Walk.
+function escort() {
+  if (mode !== 'play') return;
+  closeTop();
+  captions.clear();
+  interlude({ color: '#000', text: ESCORT.text, seconds: 6.5, then: () => enterWalk({ dark: true }) });
+}
+
+function enterWalk({ dark = false } = {}) {
+  decisions.length = 0;
+  showDecisionLog();
+  sound.doorSeal();
+  (dark ? cutTo : go)('hallway', { day: dayData(my.day), minutes: my.minutes });
+}
 
 // --- Settings ---------------------------------------------------------------------------------------------
 
@@ -283,6 +426,7 @@ function resetSave() {
     // Storage blocked: nothing was saved, so nothing to erase.
   }
   settings.reset();
+  endingsSeen.reset();
 }
 
 // --- Sound hooks --------------------------------------------------------------------------------------------
@@ -309,6 +453,7 @@ hud.bandWarn = (...args) => {
 // --- The hallway's answers -------------------------------------------------------------------------------------
 
 scenes.hallway.on('decision', (result) => {
+  my.pass(1); // a lap is a minute outside, however long it felt
   if (result.ding) {
     // Right, and only then: a ding.
     captions.clear();
@@ -361,6 +506,7 @@ const title = createTitleScreen(uiRoot, {
   bindings,
   title: TITLE,
   rules: RULES,
+  endings: () => endingList(endingsSeen.list()),
   warning: CONTENT_WARNING,
   credits: CREDITS,
   controlsHint: () => controlHint(bindings),
@@ -389,8 +535,8 @@ const menu = createPauseMenu(uiRoot, {
     },
   },
   getNoticed: () => ({
-    found: THINGS.filter((t) => game.noticed.has(t.id)).map((t) => ({ title: t.name, text: t.text })),
-    total: THINGS.length,
+    found: TO_NOTICE.filter((t) => game.noticed.has(t.id)).map((t) => ({ title: t.name, text: t.text })),
+    total: TO_NOTICE.length,
   }),
 });
 
@@ -469,7 +615,6 @@ function play() {
   lostFocus = false;
   keepCalm();
   menu.hide();
-  hud.hidePanel('day');
   hud.setInGame(true);
   controls.live = true;
   controls.clearKeys();
@@ -544,7 +689,9 @@ controls.on('land', (force) => sound.land?.(force));
 // --- Going from one place to another --------------------------------------------------------------------------------
 
 function switchTo(name, opts) {
+  if (active === scenes.ending) active.stop(); // its set goes, and the eyes and the band come back
   active = scenes[name];
+  bandIn = 0;
   captions.clear(); // nothing said in the last place follows you into the next
   if (reader.isOpen) reader.close();
   if (cityMap.isOpen) cityMap.close();
@@ -568,13 +715,18 @@ function switchTo(name, opts) {
 
 // Fade to a colour, change scene, fade back in. `card` is held on the dark for a moment.
 function go(name, opts, { out = 0.45, hold = 0.2, back = 0.7, color = '#000', card = '' } = {}) {
-  trans = { name, opts, out, hold: card ? 1.7 : hold, back, color, card, t: 0, phase: 'out' };
+  trans = { name, opts, out, hold: card ? Math.max(hold, 1.7) : hold, back, color, card, t: 0, phase: 'out', skip: skipCard };
 }
 
 // The same, starting from a screen that is already dark.
-function cutTo(name, opts, { back = 0.9, card = '', color = '#000' } = {}) {
+function cutTo(name, opts, { hold = 0.1, back = 0.9, card = '', color = '#000' } = {}) {
   hud.setFade(color, 1);
-  trans = { name, opts, out: 0, hold: card ? 1.7 : 0.1, back, color, card, t: 0, phase: 'out' };
+  trans = { name, opts, out: 0, hold: card ? Math.max(hold, 1.7) : hold, back, color, card, t: 0, phase: 'out', skip: skipCard };
+}
+
+// E moves a long card on.
+function skipCard() {
+  if (trans && trans.phase === 'hold' && trans.card && trans.t > 1) trans.t = Math.max(trans.t, trans.hold);
 }
 
 // Words on a plain colour, then something else. A key moves it on.
@@ -625,134 +777,160 @@ function updateTransition(dt) {
 // --- A day ------------------------------------------------------------------------------------------------------------
 
 function newGame() {
+  endingScreen.hide();
+  my.reset();
+  dialogue.reset();
   game = fresh();
   title.hide();
-  startDay();
+  wake();
 }
 
 // What is on the fridge this morning: yesterday's walk, in money.
 function bill() {
   const r = game.result;
   if (!r) return null;
-  const line = fill(BILL.line, { number: CITIZEN.number, percent: signed(r.percent) });
-  const note = game.missedWalk ? MISSED_WALK_NOTE : familyNote(r, FAMILY_NOTES, NOTE_RULES);
-  return { line: game.reports ? `${line}. ${REPORTED.bill}` : line, note };
+  const lines = [fill(BILL.line, { number: CITIZEN.number, percent: signed(r.percent) })];
+  if (game.bill) lines.push(fill(BILL_COST.taken, game.bill));
+  if (game.reports) lines.push(REPORTED.bill);
+  const note = game.bill && game.bill.short ? BILL_COST.short : game.missedWalk ? MISSED_WALK_NOTE : familyNote(r, FAMILY_NOTES, NOTE_RULES);
+  return { line: lines.join('. '), note };
 }
 
-// Every day begins at home, in bed.
-function startDay({ rested = false } = {}) {
-  stopKnocks(); // whoever was at the door yesterday, or in the last player's game
+// The household pays every morning, and more after a bad walk than after a good one.
+function charge() {
+  if (!game.result) return;
+  const cost = 5 + Math.max(0, Math.round(game.result.percent / 2));
+  const paid = Math.min(cost, my.credits);
+  my.spend(paid);
+  game.bill = { cost, left: my.credits, short: paid < cost };
+}
+
+// Waking up, at home, in bed: a new day (with a `summary` of the last one), or later the same
+// day after a nap.
+function wake({ nap = false, summary = null } = {}) {
   exitScreen.hide();
-  hud.hidePanel('day');
   talk.close();
   controls.lent = false;
   captions.clear();
-  game.walkedToday = false;
-  game.outToday = false;
-  game.rested = rested;
+  if (!nap) game.outToday = false;
   decisions.length = 0;
   showDecisionLog();
-  cutTo('home', { mode: 'wake', day: game.day, bill: bill(), walked: false, rested }, { back: 0.6, card: dayData(game.day).card });
+  cutTo(
+    'home',
+    { mode: 'wake', nap, summary, day: my.day, bill: bill(), walked: my.walked },
+    { back: 0.6, card: nap ? `${my.weekday}\n${my.clock}` : my.weekday },
+  );
   clearTimeout(hintTimer);
-  if (game.day === 1) {
+  if (my.day === 1 && !nap) {
     hud.setHint(controlHint(bindings));
     hintTimer = setTimeout(() => hud.setHint(''), 22000);
   } else hud.setHint('');
   play();
 }
 
-function nextDay(opts) {
+// The day is over. Either it is one of the endings, or it is tomorrow.
+function tomorrow(summary) {
+  game.missedWalk = summary.missed.includes('walk');
   // A day without a walk is noticed: it goes on the bill.
-  game.missedWalk = !game.walkedToday;
   if (game.missedWalk) game.result = { percent: 24, hesitations: 0, lateMinutes: 0 };
-  game.day += 1;
-  startDay(opts);
+  if (summary.out) return ending('evicted', { dark: true });
+  if (summary.curtains) return ending('curtains', { dark: true });
+  if (summary.promoted) return ending('observer', { dark: true });
+  charge();
+  return wake({ summary });
+}
+
+// Half past one at night, wherever you are.
+function fallAsleep() {
+  closeTop();
+  captions.clear();
+  interlude({ color: '#000', text: BLACKOUT, seconds: 3.5, then: () => tomorrow(my.endDay()) });
 }
 
 scenes.home.on('leave', () => {
-  stopKnocks(); // nobody knocks at the door you just came out of
-  go('city', { from: 'home', day: game.day, walked: game.walkedToday, fresh: !game.outToday, rested: game.rested });
+  go('city', { from: 'home', day: my.day, walked: my.walked, fresh: !game.outToday });
   game.outToday = true;
 });
-scenes.home.on('sleep', () => nextDay());
+scenes.home.on('sleep', () => {
+  const slept = my.sleep();
+  if (slept.kind === 'nap') wake({ nap: true });
+  else tomorrow(slept.summary);
+});
+scenes.home.on('escorted', escort);
 
 scenes.city.on('home', () => {
-  // Somebody was on their way to you: they try the door.
-  if (scenes.city.life.officials.state === 'coming') knockAt = 4;
+  // You have told the kiosk about your concerns. It has been to see about them.
+  if (my.concerns >= CONCERNS_NEEDED) return void ending('curtains');
+  // Somebody was on their way to you: they will still be there when you come out.
+  if (scenes.city.life.officials.state === 'coming') game.hunted = true;
   scenes.city.life.callOff();
-  go('home', { mode: 'home', day: game.day, bill: bill(), walked: game.walkedToday, rested: game.rested });
+  go('home', { mode: 'home', day: my.day, bill: bill(), walked: my.walked });
 });
-scenes.city.on('walk', () => {
-  decisions.length = 0;
-  showDecisionLog();
-  sound.doorSeal();
-  go('hallway', { day: dayData(game.day) });
-});
+scenes.city.on('walk', () => enterWalk());
+scenes.city.on('escorted', escort);
+scenes.city.on('lost', () => my.lostThem());
 // The two in grey coats have caught up. Nothing is shown and nothing hurts. You feel better now.
 scenes.city.on('taken', () => {
   talk.close(); // in the middle of a sentence, or of a page
   closeTop();
-  sound.hush?.(1.2);
-  interlude({
-    color: '#f4f3ef',
-    text: [TAKEN.title, '', ...TAKEN.lines].join('\n'),
-    seconds: 7.5,
-    then() {
-      game.reports = 0;
-      nextDay({ rested: true });
-    },
-  });
+  ending('centre');
 });
 
-let knockAt = 0;
-let knocks = 0;
-function stopKnocks() {
-  knockAt = 0;
-  knocks = 0;
-}
-function updateKnock(dt) {
-  if (!knockAt || active !== scenes.home || trans) return;
-  knockAt -= dt;
-  if (knockAt > 0) return;
-  if (knocks === 0) sound.knock?.();
-  captions.caption({ kind: 'hint', text: AT_THE_DOOR.knock[knocks] });
-  knocks += 1;
-  knockAt = knocks < AT_THE_DOOR.knock.length ? 5 : 0;
-  if (!knockAt) knocks = 0;
-}
+// --- The end ------------------------------------------------------------------------------------------------------------
 
-// A card that ends a run: a title, some lines, and a way on.
-function showCard({ title: heading, lines, again }) {
+// `id` is one of the twelve in src/data/endings.js: a short scene, then the card. `dark` when the
+// screen is black already.
+function ending(id, { dark = false } = {}) {
+  if (mode !== 'play' || isOver() || !ENDING_ORDER.includes(id)) return;
+  closeTop();
+  captions.clear();
+  hud.setHint('');
+  hud.setPrompt('');
+  objective('');
+  sound.hush(1.2);
+  const facts = {
+    weekday: my.weekday,
+    day: my.day,
+    clock: my.clock,
+    credits: my.credits,
+    allies: my.allies.length,
+    informed: my.informed.length,
+    // Only of a walk without a mistake: the card says so.
+    laps: decisions.length && decisions.every((d) => d.correct) ? decisions.length : undefined,
+  };
+  overFacts = facts;
+  (dark ? cutTo : go)('ending', { id, facts }, dark ? {} : { out: 0.6 });
+}
+let overFacts = {};
+
+scenes.ending.on('done', (id) => {
+  const isNew = endingsSeen.add(id);
   freeze('card');
   trans = null;
-  sound.hush(1.2);
   hud.setInGame(false);
   hud.resetWalkUi();
   hud.setFade('#000', 1);
   captions.clear();
-  hud.panel('day', {
-    title: heading,
-    body: lines,
-    buttons: [
-      { label: again, onClick: () => startDay() },
-      { label: MENU.title, onClick: () => showTitle(), ghost: true },
-    ],
+  if (isNew) sound.notice?.();
+  endingScreen.show({
+    id,
+    isNew,
+    found: endingsSeen.list(),
+    total: ENDING_ORDER.length,
+    facts: overFacts,
+    onAgain: newGame,
+    onTitle: showTitle,
   });
-  hud.showPanel('day', { focus: false });
-}
+});
 
 // The walk is over, one way or the other.
 scenes.hallway.on('end', (result) => {
-  const day = dayData(game.day);
-  if (result.ended !== 'exit') {
-    // Took the hallway's own way out, gave up, or stood about once too often.
-    const card = CARDS[result.ended] || CARDS.walker;
-    showCard({ title: card.title, lines: card.lines, again: WAKE_UP });
-    return;
-  }
+  const day = dayData(my.day);
+  // Took the hallway's own way out, gave up, or stood about once too often.
+  if (result.ended !== 'exit') return void ending(result.ended, { dark: true });
+  my.walkDone();
   const percentile = walkPercentile(result, SCORING);
   game.result = { ...result, percentile, percent: contributionPercent(percentile, SCORING) };
-  game.walkedToday = true;
   game.missedWalk = false;
   const lines = exitScreenLines(
     {
@@ -774,7 +952,7 @@ scenes.hallway.on('end', (result) => {
     lines,
     onContinue() {
       exitScreen.hide();
-      cutTo('city', { from: 'walk', day: game.day, walked: true, fresh: true }, { back: 1.2 });
+      cutTo('city', { from: 'walk', day: my.day, walked: true, fresh: false }, { back: 1.2 });
       play();
     },
   });
@@ -787,9 +965,9 @@ function showTitle() {
   controls.lent = false;
   menu.hide();
   exitScreen.hide();
+  endingScreen.hide();
   if (reader.isOpen) reader.close();
   if (cityMap.isOpen) cityMap.close();
-  hud.hidePanel('day');
   captions.clear();
   sound.resume();
   switchTo('hallway', { backdrop: true });
@@ -798,8 +976,8 @@ function showTitle() {
   hud.setInGame(false);
   hud.resetWalkUi();
   clearTimeout(hintTimer);
-  clearTimeout(tellTimer);
-  stopKnocks();
+  objective('');
+  hud.setDay('');
   hud.setHint('');
   title.show();
 }
@@ -887,7 +1065,8 @@ function tick(dt) {
         hallSteps.update();
         captions.update(dt); // the other places do this themselves
       }
-      updateKnock(dt);
+      updateLife(dt);
+      updateHunt(dt);
       tellStart();
     } else if (mode === 'title' && active.idle) active.idle(dt);
   } catch (err) {
@@ -903,15 +1082,33 @@ function tick(dt) {
   if (failed) throw failed;
 }
 
-// The first time outside: where the walk is, and that there is no hurry. Said once.
+// Somebody was looking for you while you were indoors: they find you a moment after you come out.
+let huntIn = 0;
+function updateHunt(dt) {
+  if (!game.hunted || active !== scenes.city || trans) {
+    huntIn = 4;
+    return;
+  }
+  huntIn -= dt;
+  if (huntIn > 0) return;
+  game.hunted = false;
+  scenes.city.reported();
+}
+
+// The first time outside: what is due, and that there is no hurry. Said once.
 function tellStart() {
   if (game.toldStart || active !== scenes.city || trans) return;
   game.toldStart = true;
-  hud.setObjective(CITY_HINTS.start);
-  clearTimeout(tellTimer);
-  tellTimer = setTimeout(() => hud.setObjective(''), 12000);
+  objective(FIRST_STEPS);
 }
+
+// A few words at the top of the screen, for a while.
 let tellTimer = 0;
+function objective(text, seconds = 12) {
+  clearTimeout(tellTimer);
+  hud.setObjective(text || '');
+  if (text) tellTimer = setTimeout(() => hud.setObjective(''), seconds * 1000);
+}
 
 showTitle();
 requestAnimationFrame(frame);
@@ -934,6 +1131,8 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     dialogue,
     ai,
     exitScreen,
+    endingScreen,
+    endingsSeen,
     title,
     sound,
     settings,
@@ -946,7 +1145,10 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     play,
     openMenu,
     newGame,
-    startDay,
+    wake,
+    my,
+    duty,
+    ending,
     showTitle,
     decisions,
     decisionLine,
@@ -960,7 +1162,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
     cut(name, opts) {
       title.hide();
       exitScreen.hide();
-      hud.hidePanel('day');
+      endingScreen.hide();
       cutTo(name, opts);
       play();
     },
@@ -974,7 +1176,11 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
       return {
         mode,
         scene: active.name,
-        day: game.day,
+        day: my.day,
+        clock: my.clock,
+        credits: my.credits,
+        strikes: my.strikes,
+        suspicion: Math.round(my.suspicion),
         s: +at.s.toFixed(2),
         side: +at.x.toFixed(2),
         x: +controls.x.toFixed(2),

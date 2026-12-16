@@ -80,3 +80,36 @@ export const MOVERS_LINES = [
 export const COUNT_NUMBERS = ['Forty-one', 'Thirty-eight', 'Forty-four', 'Forty', 'Thirty-nine', 'Forty-three']; // NEW
 export const countLine = (n) => `${n} windows.`; // NEW
 export const COUNT_AGAIN = 'No. Again.'; // NEW
+
+// When somebody notices what the player is doing (src/scenes/props/cityLife.js, react()).
+// Said near the player, half to them. Polite, a little too interested.
+export const REACT_LINES = {
+  crawl: [
+    'Did you drop something?', // NEW
+    'Are you looking for something down there?', // NEW
+    'Up you get. The pavement is for walking.', // NEW
+    'There\'s nothing down there. They clean it every night.', // NEW
+  ],
+  run: [
+    'Careful!', // NEW
+    'Is something the matter?', // NEW
+    'Nobody runs here. It worries people.', // NEW
+  ],
+  road: [
+    'The crossing is just there.', // NEW
+    'You\'re in the road, love.', // NEW
+    'Off the road, please. Somebody will see.', // NEW
+  ],
+  close: [
+    'Can I help you?', // NEW
+    'You\'re standing very close.', // NEW
+    'Do I know you? I feel I should know you.', // NEW
+  ],
+};
+
+// When somebody who walked along with the player goes back to their own day.
+export const FOLLOW_DONE = [
+  'Well. This is me. Mind how you go.', // NEW
+  'I should get on. People will wonder.', // NEW
+  'That\'s far enough for me. Good luck with it.', // NEW
+];

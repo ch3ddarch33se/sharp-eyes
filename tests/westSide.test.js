@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCityKit } from '../src/scenes/props/cityKit.js';
-import { buildWest } from '../src/scenes/props/westSide.js';
+import { buildWest, workState } from '../src/scenes/props/westSide.js';
 import { THING, WORLD_SIGNS } from '../src/data/world.js';
 
 // The walkable ground buildBlocks (src/scenes/props/city.js) lays down near the west end,
@@ -143,11 +143,13 @@ test('spots answer, things move, and a new day changes the station', () => {
   west.reset({});
 });
 
-test('the whole west end is fewer than 30 draw calls', () => {
+// 29 before the evening job and the gap under the shutter; the lit sorting room, the sign over
+// the staff door and the dark slot under the shutter add one each.
+test('the whole west end is at most 32 draw calls', () => {
   const { west } = build();
   let meshes = 0;
   for (const p of west.parts) p.group.traverse((o) => { if (o.isMesh) meshes++; });
-  assert.ok(meshes < 30, `${meshes} draw calls`);
+  assert.ok(meshes <= 32, `${meshes} draw calls`);
 });
 
 // The city hides a spot when a building footprint lies between the eye and it, so a footprint
@@ -159,4 +161,60 @@ test('no building footprint covers a spot, an anchor, or the walk to them', () =
   for (const s of west.spots) assert.ok(!inBlock(s.pos.x, s.pos.z), `spot ${s.id}`);
   for (const [k, a] of Object.entries(west.anchors)) assert.ok(!inBlock(a.x, a.z), `anchor ${k}`);
   for (let x = -42; x >= -77.5; x -= 0.25) assert.ok(!inBlock(x, -27), `the arch line at x ${x}`);
+});
+
+test('the evening job: clock in between half past two and five on a weekday', () => {
+  assert.equal(workState(14 * 60, 1), 'early');
+  assert.equal(workState(15 * 60, 1), 'open');
+  assert.equal(workState(16 * 60, 1), 'late');
+  assert.equal(workState(18 * 60, 1), 'closed');
+  assert.equal(workState(15 * 60, 7), 'weekend', 'Sunday');
+  const kit = createCityKit();
+  let now = 15 * 60;
+  const duties = [];
+  const said = [];
+  const read = [];
+  const west = buildWest(kit, { things: THING, signs: WORLD_SIGNS, io: { minutes: () => now, day: () => 2, duty: (w) => duties.push(w), say: (t) => said.push(t), read: (r) => read.push(r.title) }, rng: () => 0.3 });
+  const door = west.spots.find((s) => s.id === 'west:staffDoor');
+  assert.equal(door.label(), 'Clock in');
+  door.use();
+  assert.deepEqual(duties, ['work']);
+  now = 16 * 60;
+  assert.equal(door.label(), 'Clock in late');
+  now = 18 * 60;
+  door.use();
+  assert.equal(duties.length, 1);
+  assert.ok(said[0].startsWith('Locked.'));
+  west.spots.find((s) => s.id === 'west:workWindow').use();
+  west.spots.find((s) => s.id === 'west:timeClock').use();
+  assert.deepEqual(read, ['LOST PROPERTY', 'TIME CLOCK']);
+});
+
+test('the shutter: low down, look under it, then go; footsteps keep time with yours', () => {
+  const kit = createCityKit();
+  const left = [];
+  const said = [];
+  const steps = [];
+  const sound = new Proxy({}, { get: (_, k) => (o) => k === 'footstep' && steps.push(o) });
+  const west = buildWest(kit, { things: THING, signs: WORLD_SIGNS, io: { leave: (w) => left.push(w), say: (t) => said.push(t), read() {}, sound }, rng: () => 0.3 });
+  const under = west.spots.find((s) => s.id === 'west:under');
+  assert.equal(under.low, true);
+  assert.equal(west.spots.find((s) => s.id === 'west:tally').low, true);
+  assert.equal(under.label(), 'Look under the shutter');
+  under.use();
+  assert.equal(left.length, 0);
+  assert.equal(under.label(), 'Go under the shutter');
+  under.use();
+  assert.deepEqual(left, ['lost']);
+  // Crawl down the corridor: one echoing step for each of yours, and the cold, once.
+  const p = { x: -68, z: -27, eyeY: 0.5 };
+  for (let i = 0; i < 200; i++) {
+    p.x = -68 - i * 0.045;
+    west.update(1 / 30, p);
+  }
+  assert.ok(steps.length >= 8 && steps.length <= 14, `${steps.length} steps`);
+  assert.ok(steps.every((o) => o && o.echo));
+  assert.equal(said.filter((t) => /colder/.test(t)).length, 1);
+  west.reset({ day: 2 });
+  assert.equal(under.label(), 'Look under the shutter');
 });

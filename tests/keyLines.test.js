@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { SCREEN_TEXT, POSTER_PARTS } from '../src/data/canon.js';
 import { RULES } from '../src/data/uiText.js';
-import { BILL, EXIT_LINES, BAND_LINES, CARDS, dayData } from '../src/data/days.js';
+import { BILL, EXIT_LINES, BAND_LINES, WALKER_REST, dayData } from '../src/data/days.js';
 
 // The redesign keeps "key lines only, placed in the world". Each one must be in the data
 // word for word, and the place that shows it must take it from the data.
@@ -46,7 +46,7 @@ test('every key line is also in the brief (nothing here was made up)', () => {
     SCREEN_TEXT.neverTrust,
     SCREEN_TEXT.beginsClean,
     SCREEN_TEXT.exitTrial,
-    CARDS.walker.lines[0],
+    WALKER_REST,
     ...RULES,
   ]) {
     assert.ok(draft.includes(line), `not in the brief: ${line}`);

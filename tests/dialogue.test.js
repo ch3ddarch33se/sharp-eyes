@@ -46,7 +46,7 @@ test('asking the way gets the way, and asking about a place does not', () => {
   for (const [typed, group] of [
     ['where is the walk', 'way_walk'],
     ['how do i get to the hallway', 'way_walk'],
-    ['which way is the exit', 'way_walk'],
+    ['which way is the exit', 'hallway'],
     ['where is the kiosk', 'way_kiosk'],
     ['where is my house', 'way_home'],
     ['how do i find my home', 'way_home'],

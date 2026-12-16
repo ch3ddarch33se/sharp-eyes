@@ -9,6 +9,7 @@ export const MOODS = ['nervous', 'proud', 'cheerful'];
 export const NEIGHBOUR_CHANGES = 3;
 
 export function talkPlace({ character, mood = '', atSchool = false, walked = false, day = 1 } = {}) {
+  if (character === 'parent' || character === 'mom') return 'kitchen';
   if (character === 'neighbour') return day >= NEIGHBOUR_CHANGES ? 'cheerful' : 'block';
   if (character === 'citizen') return MOODS.includes(mood) ? mood : 'block';
   if (atSchool) return 'school';

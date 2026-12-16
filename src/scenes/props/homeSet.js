@@ -39,6 +39,10 @@ const C = {
   green: '#5bea6b',
   outside: '#f4f6f0',
   water: '#cfe2ee',
+  oldFloor: '#f1efe8', // paler than the floor: what it was before the painting began
+  card: '#b89a72', // cardboard
+  paper: '#f7f5ee',
+  phone: '#e7e2d6',
 };
 
 function makeCanvas(w, h) {
@@ -86,9 +90,9 @@ export function drawFridgeNote(into = null) {
   return c;
 }
 
-// The bedside clock: green digits on black.
-function drawClock(text) {
-  const [c, g] = makeCanvas(128, 64);
+// The bedside clock: green digits on black. Redraws `into` when given.
+function drawClock(text, into = null) {
+  const [c, g] = into ? [into, into.getContext('2d')] : makeCanvas(128, 64);
   if (!c || !g) return c;
   try {
     g.fillStyle = '#141616';
@@ -153,6 +157,213 @@ function drawBricks() {
     }
   } catch (e) {
     // mortar only
+  }
+  return c;
+}
+
+// The kitchen clock: a round white face with two hands, redrawn once a game minute.
+function drawWallClock(minutes, into = null) {
+  const [c, g] = into ? [into, into.getContext('2d')] : makeCanvas(128, 128);
+  if (!c || !g) return c;
+  try {
+    g.clearRect(0, 0, 128, 128);
+    g.fillStyle = '#f7f6f2';
+    g.beginPath();
+    g.arc(64, 64, 60, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 5;
+    g.strokeStyle = '#3a3d40';
+    g.stroke();
+    g.fillStyle = '#3a3d40';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r0 = i % 3 ? 50 : 44;
+      g.save();
+      g.translate(64 + Math.sin(a) * ((r0 + 54) / 2), 64 - Math.cos(a) * ((r0 + 54) / 2));
+      g.rotate(a);
+      g.fillRect(-2, -(54 - r0) / 2, 4, 54 - r0);
+      g.restore();
+    }
+    const m = ((Math.floor(Number(minutes) || 0) % 1440) + 1440) % 1440;
+    const hand = (a, len, w) => {
+      g.lineWidth = w;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(64, 64);
+      g.lineTo(64 + Math.sin(a) * len, 64 - Math.cos(a) * len);
+      g.stroke();
+    };
+    hand(((m % 720) / 720) * Math.PI * 2, 30, 7);
+    hand(((m % 60) / 60) * Math.PI * 2, 46, 4);
+  } catch (e) {
+    // a face with no hands
+  }
+  return c;
+}
+
+// The tear-off calendar: the weekday in big letters, the torn stubs of the days before.
+function drawCalendar(weekdayName, into = null) {
+  const [c, g] = into ? [into, into.getContext('2d')] : makeCanvas(128, 160);
+  if (!c || !g) return c;
+  try {
+    g.fillStyle = '#fbfaf5';
+    g.fillRect(0, 0, 128, 160);
+    g.fillStyle = '#6f7478';
+    g.fillRect(0, 0, 128, 26);
+    g.fillStyle = '#e9e7e0';
+    for (let x = 6; x < 128; x += 12) g.fillRect(x, 26, 6, 5); // torn stubs
+    const name = String(weekdayName || 'MONDAY').toUpperCase();
+    g.fillStyle = '#2f3236';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    let size = 34;
+    g.font = `bold ${size}px 'Helvetica Neue', Arial, sans-serif`;
+    while (size > 14 && g.measureText(name).width > 116) {
+      size -= 2;
+      g.font = `bold ${size}px 'Helvetica Neue', Arial, sans-serif`;
+    }
+    g.fillText(name, 64, 92);
+    g.fillStyle = '#b9bab6';
+    g.fillRect(24, 128, 80, 3);
+  } catch (e) {
+    // a blank page
+  }
+  return c;
+}
+
+// What the peephole shows: a round, bent view of the step. `who` is 'neighbour',
+// 'observer', 'pair', 'officials' or 'eye'.
+export function drawPeephole(who = 'neighbour', into = null) {
+  let c = into;
+  let g = null;
+  try {
+    if (c && typeof c.getContext === 'function') {
+      c.width = 512;
+      c.height = 512;
+      g = c.getContext('2d');
+    } else [c, g] = makeCanvas(512, 512);
+    if (!c || !g) return c;
+    g.fillStyle = '#050606';
+    g.fillRect(0, 0, 512, 512);
+    g.save();
+    g.beginPath();
+    g.arc(256, 256, 230, 0, Math.PI * 2);
+    g.clip();
+    const sky = g.createRadialGradient(256, 200, 20, 256, 256, 260);
+    sky.addColorStop(0, '#f6f7f2');
+    sky.addColorStop(1, '#9ea4a6');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#c9cbc6';
+    g.fillRect(0, 380, 512, 132); // the step
+    if (who === 'eye') {
+      g.fillStyle = '#d9c3b2';
+      g.fillRect(0, 0, 512, 512);
+      g.fillStyle = '#f4f1ea';
+      g.beginPath();
+      g.ellipse(256, 256, 200, 110, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#5a5f63';
+      g.beginPath();
+      g.arc(256, 256, 84, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#0b0c0d';
+      g.beginPath();
+      g.arc(256, 256, 40, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      // Figures, wide in the middle and thin at the edges, as through a fisheye.
+      const figure = (x, coat, tall, clip) => {
+        g.fillStyle = coat;
+        g.beginPath();
+        g.ellipse(x, 400, 92 * tall, 190 * tall, 0, Math.PI, 0);
+        g.fill();
+        g.fillStyle = '#c7ab97';
+        g.beginPath();
+        g.arc(x, 196 - (tall - 1) * 60, 56 * tall, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#26282a';
+        for (const s of [-1, 1]) g.fillRect(x + s * 20 * tall - 5, 188 - (tall - 1) * 60, 10, 8);
+        if (clip) {
+          g.fillStyle = '#e8e4d8';
+          g.fillRect(x - 40, 300, 70, 90);
+        }
+      };
+      if (who === 'officials') {
+        figure(170, '#7c7f82', 1.05, false);
+        figure(345, '#7c7f82', 1.1, false);
+      } else if (who === 'pair') {
+        figure(165, '#6b7178', 0.95, false);
+        figure(340, '#5d6670', 1.05, true);
+      } else figure(256, who === 'observer' ? '#5d6670' : '#7a6f66', 1.1, who === 'observer');
+    }
+    g.restore();
+    const rim = g.createRadialGradient(256, 256, 170, 256, 256, 232);
+    rim.addColorStop(0, 'rgba(0,0,0,0)');
+    rim.addColorStop(1, 'rgba(0,0,0,0.85)');
+    g.fillStyle = rim;
+    g.beginPath();
+    g.arc(256, 256, 232, 0, Math.PI * 2);
+    g.fill();
+  } catch (e) {
+    // a dark lens
+  }
+  return c;
+}
+
+// The drawing under the table: crayon, a house with a blue door, three people, one rubbed out.
+export function drawChildDrawing(into = null) {
+  let c = into;
+  let g = null;
+  try {
+    if (c && typeof c.getContext === 'function') {
+      c.width = 512;
+      c.height = 384;
+      g = c.getContext('2d');
+    } else [c, g] = makeCanvas(512, 384);
+    if (!c || !g) return c;
+    g.fillStyle = '#f7f3e6';
+    g.fillRect(0, 0, 512, 384);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const line = (col, w, pts) => {
+      g.strokeStyle = col;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+      g.stroke();
+    };
+    line('#6d6f72', 6, [60, 300, 60, 160, 170, 90, 280, 160, 280, 300, 60, 300]); // the house
+    g.fillStyle = '#4f8fc4';
+    g.fillRect(145, 220, 50, 80); // the blue door
+    line('#e0b23c', 6, [420, 40, 420, 40]);
+    g.strokeStyle = '#e0b23c';
+    g.beginPath();
+    g.arc(430, 60, 26, 0, Math.PI * 2);
+    g.stroke();
+    // Three people holding hands.
+    const person = (x, h, col) => {
+      g.strokeStyle = col;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(x, 330 - h, 14, 0, Math.PI * 2);
+      g.stroke();
+      line(col, 5, [x, 344 - h, x, 350 - h * 0.35, x - 14, 362, x, 350 - h * 0.35, x + 14, 362]);
+      line(col, 5, [x - 24, 352 - h * 0.7, x + 24, 352 - h * 0.7]);
+    };
+    person(330, 90, '#3b4a6b');
+    person(390, 60, '#3b4a6b');
+    person(450, 90, '#3b4a6b');
+    // The third has been rubbed out: a grey smudge over it.
+    g.fillStyle = 'rgba(214, 208, 192, 0.92)';
+    g.beginPath();
+    g.ellipse(450, 300, 40, 70, 0.1, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(214, 208, 192, 0.9)';
+    g.fillRect(380, 350, 110, 26); // the name, rubbed out
+  } catch (e) {
+    // a blank page
   }
   return c;
 }
@@ -257,13 +468,24 @@ export function buildHome(opts = {}) {
   // Skirting, all round, so the rooms do not look like boxes.
   S.span(C.white, X0, X1, 0, 0.08, Z0, Z0 + 0.015);
   S.span(C.white, X0, X1, 0, 0.08, Z1 - 0.015, Z1);
-  // A lamp in the middle of each ceiling.
+  // A lamp in the middle of each ceiling: a mesh of its own, so it can glow at night.
+  const lampP = createPainter();
   for (const x of [-2, 2]) {
-    S.put(C.lamp, new THREE.CylinderGeometry(0.22, 0.26, 0.08, 16), x, H - 0.04, 0);
+    lampP.put(C.lamp, new THREE.CylinderGeometry(0.22, 0.26, 0.08, 16), x, H - 0.04, 0);
   }
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: '#d9d8d2' });
+  const lamps = lampP.mesh(lampMat, 'home-lamps');
+  if (lamps) group.add(lamps);
 
   // --- Front door: bright street behind it, white casing ---------------------------------------
-  G.put(C.outside, new THREE.PlaneGeometry(fd1 - fd0 + 0.3, dH + 0.2), (fd0 + fd1) / 2, (dH + 0.2) / 2, Z0 - 0.3);
+  // The light outside is a plane well back from the step, so a visitor fits in between; its
+  // colour follows the hour.
+  const outsideMat = new THREE.MeshBasicMaterial({ color: C.outside });
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.2), outsideMat);
+  outside.position.set((fd0 + fd1) / 2, 1.5, Z0 - 1.5);
+  outside.name = 'home-outside';
+  group.add(outside);
+  S.span('#cfd1cc', fd0 - 1.6, fd1 + 1.6, -0.02, 0, Z0 - 1.5, Z0 - T); // the step and the pavement
   S.span(C.white, fd0 - 0.06, fd0, 0, dH + 0.06, Z0, Z0 + 0.03);
   S.span(C.white, fd1, fd1 + 0.06, 0, dH + 0.06, Z0, Z0 + 0.03);
   S.span(C.white, fd0 - 0.06, fd1 + 0.06, dH, dH + 0.06, Z0, Z0 + 0.03);
@@ -341,8 +563,10 @@ export function buildHome(opts = {}) {
   }
 
   // --- Low cabinet and the radio on the south wall ---------------------------------------------
-  S.span(C.white, -1.4, -0.6, 0, 0.75, 1.85, Z1);
-  S.span(C.gap, -1.003, -0.997, 0.05, 0.72, 1.846, 1.85);
+  S.span(C.white, -1.4, -0.6, 0.12, 0.75, 1.85, Z1);
+  S.span(C.white, -1.4, -1.36, 0, 0.12, 1.85, Z1);
+  S.span(C.white, -0.64, -0.6, 0, 0.12, 1.85, Z1);
+  S.span(C.gap, -1.003, -0.997, 0.1, 0.72, 1.846, 1.85);
   const radioPos = new THREE.Vector3(-1.0, 0.86, 2.05);
   S.span(C.wood, -1.17, -0.83, 0.75, 0.95, 1.95, 2.17);
   S.span(C.grey, -1.13, -0.97, 0.79, 0.91, 1.948, 1.95);
@@ -369,7 +593,11 @@ export function buildHome(opts = {}) {
   const wx1 = 3.8;
   const wFront = -1.65;
   const wTop = 2.0;
-  S.span(C.white, wx0, wx1, 0, 0.06, Z0, wFront);
+  // It stands on four short feet. Under it, where no painter could reach, the floor is the
+  // colour it used to be.
+  S.span(C.white, wx0, wx1, 0.11, 0.15, Z0, wFront);
+  for (const fx of [wx0 + 0.04, wx1 - 0.08]) for (const fz of [Z0 + 0.04, wFront - 0.08]) S.span(C.white, fx, fx + 0.04, 0, 0.11, fz, fz + 0.04);
+  S.span(C.oldFloor, wx0 + 0.02, wx1 - 0.02, 0, 0.002, Z0 + 0.02, wFront + 0.03);
   S.span(C.white, wx0, wx1, wTop - 0.04, wTop, Z0, wFront);
   S.span(C.white, wx0, wx0 + 0.03, 0, wTop, Z0, wFront);
   S.span(C.white, wx1 - 0.03, wx1, 0, wTop, Z0, wFront);
@@ -410,13 +638,20 @@ export function buildHome(opts = {}) {
   // Pavement under the window, so looking down out of it does not show nothing.
   G.span('#d9dbd6', X1 + T, 7.5, -0.02, 0, -5, 4);
   const viewTex = canvasTexture(drawStreet());
-  const view = new THREE.Mesh(
-    new THREE.PlaneGeometry(9, 4.5).rotateY(-Math.PI / 2),
-    new THREE.MeshBasicMaterial(viewTex ? { map: viewTex } : { color: '#e8eef2' }),
-  );
+  const viewMat = new THREE.MeshBasicMaterial(viewTex ? { map: viewTex } : { color: '#e8eef2' });
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.5).rotateY(-Math.PI / 2), viewMat);
   view.position.set(7.5, 1.7, -0.6);
   view.name = 'home-view';
   group.add(view);
+  // One window across the street that is lit after dark. Only one.
+  const litWindow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.34).rotateY(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#ffd98a' }),
+  );
+  litWindow.position.set(7.45, 1.8, -1.6);
+  litWindow.visible = false;
+  litWindow.name = 'home-litWindow';
+  group.add(litWindow);
   // The camera's head, a pivot that yaws and pitches toward whoever is inside.
   const camP = createPainter();
   camP.span(C.dark, -0.07, 0.07, -0.07, 0.07, -0.2, 0.1);
@@ -501,8 +736,8 @@ export function buildHome(opts = {}) {
   frontDoor.position.set(fd0, 0, Z0 + 0.03);
 
   // Second door: hinge at x 1.45, the leaf runs toward -X, swings into the bedroom (-Z).
-  const sideDoor = leaf('home-sideDoor', sd1 - sd0, dH - 0.01, '#8a8d90', true);
-  sideDoor.position.set(sd1, 0, Z1 - 0.03);
+  const sideDoor = leaf('home-sideDoor', sd1 - sd0, dH - 0.03, '#8a8d90', true);
+  sideDoor.position.set(sd1, 0.018, Z1 - 0.03);
   sideDoor.rotation.y = Math.PI;
 
   // Fridge door: hinge at x -2.05, swings into the room; the bill rides on it.
@@ -518,14 +753,14 @@ export function buildHome(opts = {}) {
 
   // Wardrobe doors: hinged at the outer edges, opening outward like a pair of hands.
   const wW = (wx1 - wx0) / 2;
-  const wardL = leaf('home-wardrobeL', wW, wTop - 0.08, C.white, false, (P) => {
+  const wardL = leaf('home-wardrobeL', wW, wTop - 0.19, C.white, false, (P) => {
     P.span(C.steel, wW - 0.05, wW - 0.035, 0.9, 1.15, 0.02, 0.04);
   });
-  wardL.position.set(wx0, 0.04, wFront + 0.02);
-  const wardR = leaf('home-wardrobeR', wW, wTop - 0.08, C.white, false, (P) => {
+  wardL.position.set(wx0, 0.15, wFront + 0.02);
+  const wardR = leaf('home-wardrobeR', wW, wTop - 0.19, C.white, false, (P) => {
     P.span(C.steel, wW - 0.05, wW - 0.035, 0.9, 1.15, -0.04, -0.02);
   });
-  wardR.position.set(wx1, 0.04, wFront + 0.02);
+  wardR.position.set(wx1, 0.15, wFront + 0.02);
   wardR.rotation.y = Math.PI;
 
   // The tap's running water.
@@ -549,6 +784,109 @@ export function buildHome(opts = {}) {
   clockFace.name = 'home-clock';
   group.add(clockFace);
 
+  // --- The kitchen clock and the calendar, on the kitchen side of the wall between the rooms ---
+  const wallClockTex = canvasTexture(drawWallClock(7 * 60));
+  const kitchenClock = new THREE.Mesh(
+    new THREE.CircleGeometry(0.15, 24).rotateY(-Math.PI / 2),
+    new THREE.MeshBasicMaterial(wallClockTex ? { map: wallClockTex, transparent: true } : { color: '#f7f6f2' }),
+  );
+  kitchenClock.position.set(-0.056, 1.92, -1.05);
+  kitchenClock.name = 'home-kitchenClock';
+  group.add(kitchenClock);
+  const calTex = canvasTexture(drawCalendar('MONDAY'));
+  const calendar = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.24, 0.3).rotateY(-Math.PI / 2),
+    new THREE.MeshLambertMaterial(calTex ? { map: calTex } : { color: '#fbfaf5' }),
+  );
+  calendar.position.set(-0.058, 1.4, -0.45);
+  calendar.name = 'home-calendar';
+  group.add(calendar);
+  S.span(C.dark, -0.07, -0.05, 1.555, 1.57, -0.47, -0.43); // its nail
+
+  // --- The telephone on the west wall, with a little light that blinks while it rings -------
+  const phoneZ = -0.3;
+  const phoneY = 1.38;
+  S.span(C.phone, X0, X0 + 0.07, phoneY - 0.12, phoneY + 0.12, phoneZ - 0.08, phoneZ + 0.08);
+  S.span(C.phone, X0 + 0.07, X0 + 0.12, phoneY - 0.11, phoneY + 0.11, phoneZ - 0.1, phoneZ - 0.04); // receiver
+  S.span(C.dark, X0 + 0.07, X0 + 0.075, phoneY - 0.05, phoneY + 0.03, phoneZ - 0.01, phoneZ + 0.06); // dial
+  S.span(C.dark, X0 + 0.02, X0 + 0.03, 0.08, phoneY - 0.12, phoneZ + 0.04, phoneZ + 0.05); // the cord to the floor
+  const phoneLight = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.018, 0.018), new THREE.MeshBasicMaterial({ color: '#4a2a28' }));
+  phoneLight.position.set(X0 + 0.075, phoneY + 0.08, phoneZ + 0.05);
+  phoneLight.name = 'home-phoneLight';
+  group.add(phoneLight);
+  const phonePos = new THREE.Vector3(X0 + 0.1, phoneY, phoneZ);
+
+  // --- Things that come and go: the box, the jar, Mom's note, the slip under the door --------
+  function extra(name, paint) {
+    const P = createPainter();
+    paint(P);
+    const m = P.mesh(solid, name);
+    if (m) group.add(m);
+    return m;
+  }
+  // The box she packed, under the charger by the front door.
+  const boxAt = { x0: -3.92, x1: -3.47, z0: -1.12, z1: -0.72, h: 0.38 };
+  const box = extra('home-box', (P) => {
+    P.span(C.card, boxAt.x0, boxAt.x1, 0, boxAt.h, boxAt.z0, boxAt.z1);
+    P.span('#a3875f', boxAt.x0 + 0.01, boxAt.x1 - 0.01, boxAt.h, boxAt.h + 0.004, (boxAt.z0 + boxAt.z1) / 2 - 0.02, (boxAt.z0 + boxAt.z1) / 2 + 0.02); // tape
+    P.box(C.card, boxAt.x1 - boxAt.x0, 0.006, 0.18, (boxAt.x0 + boxAt.x1) / 2, boxAt.h + 0.06, boxAt.z1 + 0.06, 0, 0); // a flap left up
+    P.span(C.blanket, boxAt.x1 - 0.12, boxAt.x1 - 0.02, boxAt.h - 0.06, boxAt.h + 0.03, boxAt.z0 + 0.05, boxAt.z0 + 0.16); // a sleeve
+  });
+  if (box) box.visible = false;
+  const boxCollider = { minX: 99, maxX: 99, minZ: 99, maxZ: 99 };
+  const boxPos = new THREE.Vector3((boxAt.x0 + boxAt.x1) / 2, boxAt.h, (boxAt.z0 + boxAt.z1) / 2);
+
+  // The money jar on the counter: glass, and a stack of coins as tall as what you have.
+  const jarX = -0.3;
+  const jarZ = -2.0;
+  const jar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.17, 14, 1, true),
+    new THREE.MeshLambertMaterial({ color: '#dfe9ee', transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+  );
+  jar.position.set(jarX, cTop + 0.085, jarZ);
+  jar.name = 'home-jar';
+  group.add(jar);
+  S.put(C.steel, new THREE.CylinderGeometry(0.062, 0.062, 0.015, 14), jarX, cTop + 0.177, jarZ); // the lid
+  const coins = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 12).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#c9a94f' }));
+  coins.position.set(jarX, cTop + 0.002, jarZ);
+  coins.name = 'home-coins';
+  group.add(coins);
+  const jarPos = new THREE.Vector3(jarX, cTop + 0.09, jarZ + 0.06);
+
+  // Mom's note on the table, there when she is out.
+  const noteMesh = extra('home-momNote', (P) => {
+    P.box(C.paper, 0.15, 0.003, 0.2, tx + 0.15, tTop + 0.002, tz + 0.08, 0.3);
+    P.box('#3b4a6b', 0.09, 0.0035, 0.01, tx + 0.15, tTop + 0.003, tz + 0.03, 0.3);
+    P.box('#3b4a6b', 0.06, 0.0035, 0.01, tx + 0.14, tTop + 0.003, tz + 0.08, 0.3);
+  });
+  if (noteMesh) noteMesh.visible = false;
+  const notePos = new THREE.Vector3(tx + 0.15, tTop + 0.01, tz + 0.08);
+  // A paper slid under the front door onto the mat.
+  const slipMesh = extra('home-slip', (P) => P.box(C.paper, 0.2, 0.003, 0.14, fd0 + 0.5, 0.006, Z0 + 0.25, 0.4));
+  if (slipMesh) slipMesh.visible = false;
+  const slipPos = new THREE.Vector3(fd0 + 0.5, 0.01, Z0 + 0.25);
+
+  // --- Low down, for somebody crawling: small, quiet, wrong --------------------------------------
+  // Tally marks scratched on the side of the bed base, near the floor.
+  for (let i = 0; i < 9; i++) {
+    const z = 0.55 + i * 0.025 + Math.floor(i / 5) * 0.04;
+    if (i === 4) S.box('#9d988e', 0.003, 0.004, 0.11, bx0 - 0.002, 0.15, 0.55 + 0.05, 0, 0);
+    else S.span('#9d988e', bx0 - 0.004, bx0, 0.12, i === 8 ? 0.15 : 0.18, z, z + 0.004);
+  }
+  // A drawing, face down on the floor under the table.
+  S.box(C.paper, 0.3, 0.003, 0.22, tx - 0.05, 0.002, tz + 0.05, 0.2);
+  S.box('#d9d4c4', 0.06, 0.0035, 0.008, tx - 0.05, 0.004, tz + 0.05, 0.2); // crayon showing through
+  // Letters tied with string, pushed under the low cabinet (it stands on a plinth with a gap).
+  S.box('#efe9da', 0.2, 0.05, 0.14, -1.0, 0.026, 2.0, 0.1);
+  S.box('#8a6a4a', 0.21, 0.052, 0.006, -1.0, 0.027, 2.0, 0.1);
+  // Light under the door that opens onto bricks.
+  // The door stands a little off the floor; the gap glows, and a faint spill reaches the room.
+  G.span('#fff4d6', sd0 + 0.03, sd1 - 0.03, 0.001, 0.016, Z1 - 0.045, Z1 - 0.015);
+  G.span('#e9dfc6', sd0 + 0.06, sd1 - 0.06, 0.0005, 0.0015, Z1 - 0.2, Z1 - 0.045);
+  // One small shoe under the bed.
+  S.span('#5a4b3f', 2.95, 3.03, 0, 0.05, 0.9, 1.06);
+  S.span('#f2f2ef', 2.97, 3.01, 0.05, 0.052, 0.95, 1.0);
+
   // Merge the still parts.
   const still = S.mesh(solid, 'home-still');
   if (still) group.add(still);
@@ -571,6 +909,7 @@ export function buildHome(opts = {}) {
     { minX: tx - 0.4, maxX: tx + 0.4, minZ: tz - 0.35, maxZ: tz + 0.35 }, // table
     { minX: chairAt.x - 0.22, maxX: chairAt.x + 0.22, minZ: chairAt.z - 0.22, maxZ: chairAt.z + 0.22 }, // chair
     { minX: -1.4, maxX: -0.6, minZ: 1.85, maxZ: Z1 }, // cabinet
+    boxCollider, // the packed box, when it is there (moved far away when not)
   ];
   const anchors = {
     // In bed, lying down, and where you stand once up.
@@ -593,6 +932,23 @@ export function buildHome(opts = {}) {
     lightSwitch: switchPos,
     clock: clockPos,
     camera: camBase,
+    phone: phonePos,
+    peephole: new THREE.Vector3((fd0 + fd1) / 2, 1.55, Z0 + 0.05),
+    box: boxPos,
+    jar: jarPos,
+    momNote: notePos,
+    slip: slipPos,
+    // Mom's two places in the kitchen, and where somebody stands on the step outside.
+    momSink: { x: -1.0, z: -1.2, yaw: 0 },
+    momTable: { x: -1.45, z: 0.25, yaw: Math.PI / 2 },
+    step: { x: (fd0 + fd1) / 2, z: Z0 - 0.55 },
+    // Low things, for somebody crawling.
+    tally: new THREE.Vector3(bx0 - 0.01, 0.2, 0.65),
+    oldFloor: new THREE.Vector3((wx0 + wx1) / 2, 0.03, wFront + 0.02),
+    drawing: new THREE.Vector3(tx - 0.05, 0.02, tz + 0.05),
+    letters: new THREE.Vector3(-1.0, 0.04, 1.95),
+    doorLight: new THREE.Vector3((sd0 + sd1) / 2, 0.02, Z1 - 0.03),
+    shoe: new THREE.Vector3(2.99, 0.04, 0.98),
   };
 
   // Whether a straight line from the eye to a thing gets past the wall between the rooms
@@ -643,6 +999,62 @@ export function buildHome(opts = {}) {
     camHead.rotation.x = Math.atan2(dy, Math.hypot(dx, dz));
   };
 
+  // --- The hour ---------------------------------------------------------------------------------
+  let clockShown = '';
+  const clockImg = clockTex && clockTex.image;
+  const setClock = (text) => {
+    if (!clockImg || text === clockShown) return;
+    clockShown = text;
+    drawClock(text, clockImg);
+    clockTex.needsUpdate = true;
+  };
+  let wallShown = -1;
+  const setKitchenClock = (minutes) => {
+    const m = Math.floor(Number(minutes) || 0);
+    if (!wallClockTex || !wallClockTex.image || m === wallShown) return;
+    wallShown = m;
+    drawWallClock(m, wallClockTex.image);
+    wallClockTex.needsUpdate = true;
+  };
+  let calShown = '';
+  const setCalendar = (name) => {
+    if (!calTex || !calTex.image || name === calShown) return;
+    calShown = name;
+    drawCalendar(name, calTex.image);
+    calTex.needsUpdate = true;
+  };
+  // What the light outside looks like: one colour for the window's street and the doorway.
+  const setOutside = (color, lit) => {
+    viewMat.color.copy(color);
+    outsideMat.color.copy(color);
+    litWindow.visible = !!lit;
+  };
+  const setLamps = (on) => {
+    lampMat.color.set(on ? '#fff8e6' : '#b8b7b1');
+  };
+  const setPhoneLight = (on) => {
+    phoneLight.material.color.set(on ? '#ff4a3a' : '#4a2a28');
+  };
+  const setBox = (on) => {
+    if (box) box.visible = !!on;
+    boxCollider.minX = on ? boxAt.x0 : 99;
+    boxCollider.maxX = on ? boxAt.x1 : 99;
+    boxCollider.minZ = on ? boxAt.z0 : 99;
+    boxCollider.maxZ = on ? boxAt.z1 : 99;
+  };
+  // A stack of coins as tall as the money: 200 credits fill the jar.
+  const setCredits = (n) => {
+    const k = Math.min(1, Math.max(0, Number(n) || 0) / 200);
+    coins.scale.y = Math.max(0.002, k * 0.16);
+    coins.visible = k > 0;
+  };
+  const setMomNote = (on) => {
+    if (noteMesh) noteMesh.visible = !!on;
+  };
+  const setSlip = (on) => {
+    if (slipMesh) slipMesh.visible = !!on;
+  };
+
   // The fridge shows a note before the first walk, the bill after.
   function setBill(bill) {
     const img = billTex && billTex.image;
@@ -682,6 +1094,16 @@ export function buildHome(opts = {}) {
     lookCamera,
     clearLine,
     setBill,
+    setClock,
+    setKitchenClock,
+    setCalendar,
+    setOutside,
+    setLamps,
+    setPhoneLight,
+    setBox,
+    setCredits,
+    setMomNote,
+    setSlip,
     dispose,
   };
 }

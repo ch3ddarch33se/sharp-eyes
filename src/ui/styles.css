@@ -93,7 +93,7 @@ body {
   color: #eef0f1;
   font-size: 0.82em;
   letter-spacing: 0.02em;
-  max-width: calc(100vw - 19em);
+  max-width: calc(100vw - 22em); /* clear of the wristband, also in a narrow window */
   transition: opacity 400ms;
 }
 
@@ -147,6 +147,26 @@ body {
   justify-content: space-between;
   font-size: 0.62em;
   letter-spacing: 0.14em;
+  color: #7f8b92;
+}
+
+/* What is due today, and the money. */
+.band-due {
+  margin-top: 0.3em;
+  font-size: 0.74em;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  color: #b9cdc3;
+}
+.band-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8em;
+}
+.band-row.late {
+  color: #ff8d84;
+}
+.band-money {
   color: #7f8b92;
 }
 

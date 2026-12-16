@@ -9,7 +9,9 @@
 export default {
   id: 'neighbour',
   name: 'Neighbour',
-  hint: 'Ask about the fence, the noise, Mr. Okafor…',
+  role: 'adult',
+  forbidden: 'own', // grumbles in their own words first; asked again, they go
+  hint: 'Ask about the fence, the noise, the night…', // NEW
   greeting: [
     "Oh. Morning. Don't mind the noise, I'm sure it stops eventually.",
     "Another night of hammering behind that fence. Not that I'm complaining. Much.",

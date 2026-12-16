@@ -75,14 +75,22 @@ function lookAt(controls, p) {
   controls.setPose({ yaw: Math.atan2(-dx, -dz), pitch });
 }
 
+// Meshes that would be drawn: visible, with every parent visible.
+function drawCalls(scene) {
+  let calls = 0;
+  scene.traverseVisible((o) => {
+    if (o.isMesh) calls += 1;
+  });
+  return calls;
+}
+
 test('the flat builds in Node with few draw calls', () => {
   const { ctx } = fakeCtx();
   const home = createHome(ctx);
-  let calls = 0;
-  home.scene.traverse((o) => {
-    if (o.isMesh) calls += 1;
-  });
-  assert.ok(calls > 5 && calls < 35, `draw calls: ${calls}`);
+  home.start({ mode: 'home', day: 1 });
+  // The room, its moving parts, and Mom (one person is about fifteen small boxes).
+  const calls = drawCalls(home.scene);
+  assert.ok(calls > 5 && calls < 50, `draw calls: ${calls}`);
   const set = buildHome();
   assert.ok(set.walkable.length && set.colliders.length);
   set.dispose();
@@ -198,22 +206,76 @@ test('every thing can be reached on foot and picked by looking at it', () => {
   assert.ok(spots.some((s) => Math.hypot(s.x - stand.x, s.z - stand.z) < 0.15), 'bedside reachable');
   for (const id of home.thingIds) {
     const t = home.things[id];
-    const near = spots
-      .map((s) => ({ s, d: Math.hypot(s.x - t.pos.x, 1.6 - t.pos.y, s.z - t.pos.z) }))
-      .filter((o) => o.d < t.radius)
-      .sort((a, b) => a.d - b.d);
-    assert.ok(near.length, `${id}: no reachable spot`);
-    let picked = false;
-    for (const { s } of near.slice(0, 40)) {
-      controls.setPose({ x: s.x, z: s.z });
-      lookAt(controls, t.pos);
-      home.update(0);
-      if (home.looking === id) {
-        picked = true;
-        break;
-      }
+    if (t.enabled && !t.enabled()) continue; // only there sometimes: see the next test
+    assert.ok(canPick(home, controls, spots, id), `${id}: never picked`);
+  }
+});
+
+// Stand at the nearest places a thing can be reached from, look at it, see whether the prompt
+// names it. Low things are looked at from a crawl.
+function canPick(home, controls, spots, id) {
+  const t = home.things[id];
+  const eye = t.low ? 0.5 : 1.6;
+  controls.eye = eye;
+  const near = spots
+    .map((s) => ({ s, d: Math.hypot(s.x - t.pos.x, eye - t.pos.y, s.z - t.pos.z) }))
+    .filter((o) => o.d < t.radius)
+    .sort((a, b) => a.d - b.d);
+  let picked = false;
+  for (const { s } of near.slice(0, 60)) {
+    controls.setPose({ x: s.x, z: s.z });
+    lookAt(controls, t.pos);
+    home.update(0);
+    if (home.looking === id) {
+      picked = true;
+      break;
     }
-    assert.ok(picked, `${id}: never picked`);
+  }
+  controls.eye = 1.6;
+  return picked;
+}
+
+// A life as src/game/life.js gives it, with only what the flat reads.
+function fakeLife(over = {}) {
+  return { day: 1, minutes: 7 * 60, clock: '07:00', weekday: 'MONDAY', strikes: 0, credits: 20, walked: false, school: '', truant: false, ...over };
+}
+
+test('things that are only there sometimes can be found when they are', () => {
+  const { ctx, controls } = fakeCtx();
+  const home = createHome(ctx);
+  home.start({ mode: 'home', day: 1 });
+  home.useLife(fakeLife({ minutes: 11 * 60, strikes: 2 })); // a Monday at eleven: Mom is at work
+  home.call('walk1');
+  home.call('walkMissed');
+  home.update(0);
+  const spots = reachable(home, { x: controls.x, z: controls.z });
+  for (const id of ['peephole', 'box', 'momNote', 'slip']) {
+    assert.equal(home.things[id].enabled(), true, id);
+    assert.ok(canPick(home, controls, spots, id), `${id}: never picked`);
+  }
+  home.useLife(fakeLife({ minutes: 18 * 60 })); // she is back
+  home.update(0);
+  assert.equal(home.mom.here, true);
+  assert.ok(canPick(home, controls, reachable(home, { x: controls.x, z: controls.z }), 'mom'), 'mom: never picked');
+});
+
+test('the low things are only offered to somebody crawling, and there are at least six', () => {
+  const { ctx, controls } = fakeCtx();
+  const home = createHome(ctx);
+  home.start({ mode: 'home', day: 1 });
+  const low = home.thingIds.filter((id) => home.things[id].low);
+  assert.ok(low.length >= 6, `${low.length} low things`);
+  const spots = reachable(home, { x: controls.x, z: controls.z });
+  for (const id of low) {
+    assert.ok(home.things[id].pos.y < 0.45, `${id} is low down`);
+    // Standing, looking straight at it, it is not offered.
+    const t = home.things[id];
+    const s = spots.sort((a, b) => Math.hypot(a.x - t.pos.x, a.z - t.pos.z) - Math.hypot(b.x - t.pos.x, b.z - t.pos.z))[0];
+    controls.eye = 1.6;
+    controls.setPose({ x: s.x, z: s.z });
+    lookAt(controls, t.pos);
+    home.update(0);
+    assert.notEqual(home.looking, id, `${id} offered to somebody standing`);
   }
 });
 
@@ -222,7 +284,8 @@ test('every thing works ten times in a row, in any order, and never repeats a li
   const home = createHome(ctx);
   home.start({ mode: 'wake', day: 1, bill: null });
   home.interact();
-  const ids = home.thingIds.filter((id) => id !== 'bed' && id !== 'frontDoor');
+  // Things that are only there sometimes (the box, a visitor's peephole...) are left out.
+  const ids = home.thingIds.filter((id) => id !== 'bed' && id !== 'frontDoor' && (!home.things[id].enabled || home.things[id].enabled()));
   let seed = 7;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const order = [];
@@ -244,7 +307,7 @@ test('every thing works ten times in a row, in any order, and never repeats a li
     assert.notEqual(log.captions[i], log.captions[i - 1], `repeated: ${log.captions[i]}`);
   }
   // Notes on the fridge also take turns.
-  const notes = log.opened.map((o) => (o.lines || []).join('|'));
+  const notes = log.opened.filter((o) => o.kind === 'note').map((o) => o.lines.join('|'));
   for (let i = 1; i < notes.length; i++) assert.notEqual(notes[i], notes[i - 1]);
   assert.ok(log.captions.length > 50);
 });

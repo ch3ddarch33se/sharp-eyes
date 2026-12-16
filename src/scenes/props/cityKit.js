@@ -230,6 +230,8 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
 
   // Every lamppost camera, for the cameras that turn (see createCameras below).
   const lampHeads = [];
+  // The lamps themselves, for the light they throw at night (createLampLight below).
+  const lamps = [];
   // Where every lamppost's sign hangs (the same sign on each), for reading it.
   const lampSigns = [];
   // Every front door in the city: { id, color, empty, part, x, y, z, rotY }. x, y, z is the
@@ -436,6 +438,7 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       const head = worldOf(m, 0, 3.7, -0.2);
       lampHeads.push({ x: head.x, y: head.y, z: head.z, yaw });
       lampSigns.push(worldOf(m, 0, y, -0.36));
+      lamps.push(worldOf(m, 0, 4.24, -0.8));
       solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1);
     }
 
@@ -506,6 +509,7 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
     part,
     lampHeads,
     lampSigns,
+    lamps,
     doors,
     blocks,
     setCrosswalkColor(color) {
@@ -514,6 +518,38 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
     dispose() {
       for (const m of Object.values(mats)) m.dispose();
       for (const t of textures) t.dispose();
+    },
+  };
+}
+
+// --- The light of the lampposts ------------------------------------------------------------------------
+
+// A pool of light on the ground under every lamp, all of them one draw call. `set(k)`: 0 by
+// day (nothing is drawn), 1 at night.
+export function createLampLight(lamps, { radius = 4.6 } = {}) {
+  const [c, g] = makeCanvas(128, 128);
+  const fade = g.createRadialGradient(64, 64, 2, 64, 64, 63);
+  if (fade) {
+    fade.addColorStop(0, 'rgba(255,226,170,0.85)');
+    fade.addColorStop(0.35, 'rgba(255,214,150,0.42)');
+    fade.addColorStop(1, 'rgba(255,200,130,0)');
+    g.fillStyle = fade;
+  }
+  g.fillRect(0, 0, 128, 128);
+  const material = new THREE.MeshBasicMaterial({ map: toTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), material, Math.max(1, lamps.length));
+  mesh.name = 'lampLight';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  const m = new THREE.Matrix4();
+  lamps.forEach((v, i) => mesh.setMatrixAt(i, m.makeTranslation(v.x, 0.03, v.z)));
+  mesh.count = lamps.length;
+  mesh.visible = false;
+  return {
+    mesh,
+    set(k) {
+      mesh.visible = k > 0.01;
+      material.opacity = 0.42 * k;
     },
   };
 }

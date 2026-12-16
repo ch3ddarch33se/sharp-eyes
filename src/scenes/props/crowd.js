@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { HEAD, FACE, HAIR, HAIR_STYLES } from './headShapes.js';
+import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, ROUND, WHEEL } from './headShapes.js';
+import { bodySizes, leaned, torsoBox, skirtBox, strideOf, topOf } from './people.js';
 
 // A whole street of people for a handful of draw calls. Every person is the same set of
 // light Object3D joints as makePerson (people.js): group > body > head, arms, legs, posed
 // with exactly the same numbers and signs, so they look and move like the people in the
 // hallway. But nothing is drawn by the joints: each kind of piece (every torso, every head,
 // every shoe...) is one InstancedMesh for the whole crowd, and sync() writes where each
-// piece is once a frame, after everyone has moved. 72 people cost 15 draw calls.
+// piece is once a frame, after everyone has moved. The whole crowd costs at most 21 draw calls.
 //
 // Facing: a person looks down -Z, their left is -X, origin on the floor between the feet.
 // The crowd's group must stay at the origin: pieces are written in world space.
@@ -18,10 +19,13 @@ const DISC = new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2);
 // The long coat is a torso of another size, so it shares the torso's draw call.
 const KINDS = {
   torso: { geo: BOX, each: 1 },
+  skirt: { geo: SKIRT, each: 1 }, // a skirt, or the lower half of a dress
   head: { geo: HEAD, each: 1 },
-  hair: { geo: HAIR, each: 2 }, // the cap, and for some a length down the neck or a bun
+  hair: { geo: HAIR, each: 3 }, // the cap and up to two more: a length, a bun, braids, a headscarf
   eyes: { geo: FACE, each: 1 },
-  arms: { geo: BOX, each: 3 }, // two arms, or one arm and a bent one holding a phone
+  beard: { geo: BEARD, each: 1 },
+  glasses: { geo: GLASSES, each: 1 },
+  arms: { geo: BOX, each: 3 }, // two arms, or one arm and a bent one holding something
   hands: { geo: BOX, each: 2 },
   legs: { geo: BOX, each: 4 }, // two legs, or two thighs and two shins when sitting
   shoes: { geo: BOX, each: 2 },
@@ -29,24 +33,40 @@ const KINDS = {
   led: { geo: BOX, each: 1, basic: true },
   scarf: { geo: BOX, each: 2 },
   hat: { geo: BOX, each: 2 },
-  bag: { geo: BOX, each: 1 },
-  carry: { geo: BOX, each: 2 },
+  bag: { geo: BOX, each: 3 }, // a backpack and its two straps
+  trim: { geo: BOX, each: 4 }, // collars, a badge, an overall's bib and straps, a hood
+  carry: { geo: BOX, each: 8 }, // whatever is in the hands, a stroller at most
+  round: { geo: ROUND, each: 3 }, // a ball, flower heads, a bundle, shopping
+  wheel: { geo: WHEEL, each: 4 },
   shadow: { geo: DISC, each: 1, shadow: true },
 };
 const KIND_NAMES = Object.keys(KINDS);
 
 const LED_OFF = '#23282c';
-// The things people carry keep their own colours.
+// Colours of things that are the same for everybody.
 const THING = {
   phone: new THREE.Color('#1b1d20'),
   box: new THREE.Color('#b59a72'),
   wood: new THREE.Color('#8a7356'),
+  stick: new THREE.Color('#5a4a3a'),
   straw: new THREE.Color('#c9b27a'),
   pole: new THREE.Color('#8a8e92'),
   paint: new THREE.Color('#ebeae4'),
   paper: new THREE.Color('#e6e3da'),
+  kraft: new THREE.Color('#c8b48c'),
+  shirt: new THREE.Color('#d8d6cf'),
+  dark: new THREE.Color('#2e3033'),
+  greens: new THREE.Color('#6f7d55'),
+  bread: new THREE.Color('#b89a68'),
+  blanket: new THREE.Color('#d9d4c4'),
+  rubber: new THREE.Color('#222426'),
+  bloomA: new THREE.Color('#d9c35a'),
+  bloomB: new THREE.Color('#e8e4da'),
+  bloomC: new THREE.Color('#9a8fb8'),
 };
-const CARRIES = ['phone', 'box', 'broom', 'roller', 'sheet'];
+// Everything a person can carry. Old ones first; the rest came with the bigger city.
+export const CARRIES = ['phone', 'box', 'broom', 'roller', 'sheet', 'bag', 'bags', 'briefcase', 'backpack', 'stroller', 'cup', 'umbrella', 'cane', 'clipboard', 'book', 'flowers', 'toolbox', 'lunchbox', 'ball', 'suitcase'];
+const HAT_STYLES = ['hat', 'cap', 'beanie'];
 
 function num(v, def) {
   return typeof v === 'number' && Number.isFinite(v) ? v : def;
@@ -58,9 +78,8 @@ const isColour = (v) => typeof v === 'number' || (typeof v === 'string' && v.tri
 
 // Scratch objects for laying pieces out (not used per frame).
 const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
-const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
+const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _e = new THREE.Euler();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -180,32 +199,52 @@ export function createCrowd({ max = 72 } = {}) {
 // --- One person: joints, pieces and posing ---------------------------------------------------------
 
 function makeCrowdPerson(o) {
-  const st = {
-    H: clamp(num(o.height, 1.75), 0.8, 2.3),
-    longCoat: !!o.longCoat,
-    band: !!o.band,
-    eyes: o.face !== 'none',
-    hat: isColour(o.hat),
-    scarf: isColour(o.scarf),
-    bag: isColour(o.bag),
-    hairStyle: o.hairStyle,
-    carry: null,
-    sitting: false,
-  };
-  const col = (v, def) => new THREE.Color(isColour(v) ? v : def);
+  const st = { band: !!o.band, carry: null, sitting: false };
   const pal = {
-    coat: col(o.coat, '#6b7178'),
-    pants: col(o.pants, '#3e4146'),
-    skin: col(o.skin, '#bfa594'),
-    hair: col(o.hair, '#3a332e'),
-    shoes: col(o.shoes, '#2b2d30'),
-    eyes: col(null, '#1c1e20'),
-    band: col(null, '#1f2326'),
-    led: col(null, LED_OFF),
-    scarf: col(o.scarf, '#7a6f64'),
-    hat: col(o.hat, '#4a4d52'),
-    bag: col(o.bag, '#5a5650'),
+    coat: new THREE.Color(),
+    pants: new THREE.Color(),
+    skin: new THREE.Color(),
+    hair: new THREE.Color(),
+    shoes: new THREE.Color(),
+    eyes: new THREE.Color('#1c1e20'),
+    band: new THREE.Color('#1f2326'),
+    led: new THREE.Color(LED_OFF),
+    scarf: new THREE.Color(),
+    hat: new THREE.Color(),
+    bag: new THREE.Color(),
+    skirt: new THREE.Color(),
+    glasses: new THREE.Color(),
+    badge: new THREE.Color(),
+    gear: new THREE.Color(),
   };
+  const setCol = (k, v, def) => pal[k].set(isColour(v) ? v : def);
+
+  // Everything about the look, from one options object: used when made and by dress().
+  function apply(v) {
+    st.H = clamp(num(v.height, 1.75), 0.8, 2.3);
+    st.build = num(v.build, 0.5);
+    st.stoop = num(v.stoop, 0);
+    st.top = topOf(v);
+    st.eyes = v.face !== 'none';
+    st.hairStyle = HAIR_STYLES[v.hairStyle] ? v.hairStyle : 'short';
+    st.beard = !!v.beard;
+    st.hatStyle = HAT_STYLES.includes(v.hatStyle) ? v.hatStyle : 'hat';
+    for (const k of ['hat', 'scarf', 'bag', 'skirt', 'glasses', 'badge']) st[k] = isColour(v[k]);
+    setCol('coat', v.coat, '#6b7178');
+    setCol('pants', v.pants, '#3e4146');
+    setCol('skin', v.skin, '#bfa594');
+    setCol('hair', v.hair, '#3a332e');
+    setCol('shoes', v.shoes, '#2b2d30');
+    setCol('scarf', v.scarf, '#7a6f64');
+    setCol('hat', v.hat, '#4a4d52');
+    setCol('bag', v.bag, '#5a5650');
+    setCol('skirt', v.skirt, '#4b5361');
+    setCol('glasses', v.glasses, '#1f2124');
+    setCol('badge', v.badge, '#3f6fa0');
+    setCol('gear', v.gear, '#5a5650');
+    if ('band' in v) st.band = !!v.band;
+  }
+  apply(o);
 
   // --- Joints, the same tree as makePerson's ---
   const group = new THREE.Group();
@@ -227,12 +266,15 @@ function makeCrowdPerson(o) {
     pieces.push(pc);
     return pc;
   };
+  const many = (n, kind, node, color) => Array.from({ length: n }, () => piece(kind, node, color));
   const P = {
     torso: piece('torso', body, pal.coat),
+    skirt: piece('skirt', body, pal.skirt),
     skull: piece('head', head, pal.skin),
-    hair: piece('hair', head, pal.hair),
-    hairMore: piece('hair', head, pal.hair),
+    hair: many(3, 'hair', head, pal.hair),
     eyes: piece('eyes', head, pal.eyes),
+    beard: piece('beard', head, pal.hair),
+    glasses: piece('glasses', head, pal.glasses),
     upperL: piece('arms', armL, pal.coat),
     handL: piece('hands', armL, pal.skin),
     upperR: piece('arms', armR, pal.coat),
@@ -247,25 +289,31 @@ function makeCrowdPerson(o) {
     shoeR: piece('shoes', legR, pal.shoes),
     scarf: piece('scarf', body, pal.scarf),
     scarfTail: piece('scarf', body, pal.scarf),
-    brim: piece('hat', head, pal.hat),
-    crown: piece('hat', head, pal.hat),
-    bag: piece('bag', body, pal.bag),
-    // The right arm bent up to the ear, for the phone.
+    hatA: piece('hat', head, pal.hat),
+    hatB: piece('hat', head, pal.hat),
+    pack: piece('bag', body, pal.bag),
+    straps: many(2, 'bag', body, pal.bag),
+    trim: many(4, 'trim', body, pal.coat),
+    // The right arm bent at the elbow: to the ear for a phone, in front for a cup or flowers.
     bentUpper: piece('arms', body, pal.coat),
     bentFore: piece('arms', body, pal.coat),
-    earHand: piece('hands', body, pal.skin),
-    phone: piece('carry', body, THING.phone),
-    box: piece('carry', body, THING.box),
-    broom: piece('carry', body, THING.wood),
-    broomHead: piece('carry', body, THING.straw),
-    roller: piece('carry', body, THING.pole),
-    rollerHead: piece('carry', body, THING.paint),
-    sheet: piece('carry', body, THING.paper),
+    bentHand: piece('hands', body, pal.skin),
+    carry: many(8, 'carry', body, THING.box),
+    round: many(3, 'round', body, THING.paper),
+    wheel: many(4, 'wheel', group, THING.rubber),
   };
 
   let d = {}; // proportions, worked out by layout()
+  let front = 0; // how far forward the front of the torso is
 
   const boxAt = (pc, sx, sy, sz, x, y, z) => pc.local.makeScale(sx, sy, sz).setPosition(x, y, z);
+  // A box fixed to the torso, which leans forward with a stoop, about the hips.
+  const onTorso = (pc, sx, sy, sz, x, y, z) => {
+    const [ly, lz] = leaned(d, y, z);
+    pc.local.compose(_a.set(x, ly, lz), _q.setFromEuler(_e.set(-d.lean, 0, 0)), _s.set(sx, sy, sz));
+  };
+  // A box tilted about X (positive leans its top back).
+  const tilted = (pc, sx, sy, sz, x, y, z, rx) => pc.local.compose(_a.set(x, y, z), _q.setFromEuler(_e.set(rx, 0, 0)), _s.set(sx, sy, sz));
   // A box of thickness t x u running from a to b (body space).
   const segment = (pc, a, b, t, u) => {
     _s.subVectors(b, a);
@@ -280,52 +328,39 @@ function makeCrowdPerson(o) {
     return out.set(0, -d.armLen - d.handLen / 2, 0).applyMatrix4(_m).add(side === 'L' ? armL.position : armR.position);
   };
 
-  // Proportions as fractions of height, exactly as makePerson; children get a bigger head.
   function layout() {
-    const H = st.H;
-    const child = H < 1.5;
-    const headH = H * (child ? 0.16 : 0.13);
-    const headW = headH * 0.84;
-    const headD = headH * 0.94;
-    const hipY = H * (child ? 0.44 : 0.48);
-    const neck = H * 0.03;
-    const torsoH = H - hipY - neck - headH;
-    const torsoW = H * (child ? 0.235 : 0.25);
-    const torsoD = H * 0.12;
-    const armT = H * 0.055;
-    const armLen = H * (child ? 0.31 : 0.33);
-    const handLen = H * 0.06;
-    const legW = H * 0.075;
-    const legD = H * 0.08;
-    const shoeH = H * 0.035;
-    const shoeL = H * 0.15;
-    const legLen = hipY - shoeH;
-    const shoulderY = hipY + torsoH - armT * 0.5;
-    const shoulderX = torsoW / 2 + armT / 2;
-    const hipX = torsoW / 4;
-    const headY = neck + headH / 2;
-    d = { H, headH, headW, headD, hipY, neck, torsoH, torsoW, torsoD, armT, armLen, handLen, legW, legD, shoeH, shoeL, legLen, shoulderY, shoulderX, headY };
+    d = bodySizes({ height: st.H, build: st.build, stoop: st.stoop });
+    const { H, headH, headW, headD, hipY, neck, torsoH, torsoW, torsoD, armT, armLen, handLen, legW, legD, shoeH, shoeL, legLen, shoulderY, shoulderX, hipX, headY } = d;
 
-    const front = st.longCoat ? torsoD * 0.6 : torsoD / 2; // the front face of the torso
-    if (st.longCoat) {
-      const kneeY = H * 0.28;
-      const top = hipY + torsoH;
-      boxAt(P.torso, torsoW * 1.04, top - kneeY, torsoD * 1.2, 0, (top + kneeY) / 2, 0);
-    } else {
-      boxAt(P.torso, torsoW, torsoH, torsoD, 0, hipY + torsoH / 2, 0);
-    }
+    const [tw, th, td, ty] = torsoBox(d, st.top);
+    onTorso(P.torso, tw, th, td, 0, ty, 0);
+    front = td / 2;
+    const sk = skirtBox(d, st.top, st.skirt);
+    if (sk) boxAt(P.skirt, sk[0], sk[1], sk[2], 0, sk[3], 0);
+    P.skirt.on = !!sk;
+    P.skirt.color = st.skirt ? pal.skirt : pal.coat;
 
-    head.position.set(0, hipY + torsoH, 0);
+    const [ny, nz] = leaned(d, hipY + torsoH);
+    head.position.set(0, ny, nz);
     boxAt(P.skull, headW, headH, headD, 0, headY, 0);
-    boxAt(P.hair, headW, headH, headD, 0, headY, 0);
-    const more = HAIR_STYLES[st.hairStyle];
-    if (more) boxAt(P.hairMore, headW * more.size[0], headH * more.size[1], headD * more.size[2], headW * more.at[0], headY + headH * more.at[1], headD * more.at[2]);
-    P.hairMore.on = !!more && !(st.hat && st.hairStyle === 'bun');
+    const style = HAIR_STYLES[st.hairStyle];
+    for (let i = 0; i < P.hair.length; i++) {
+      const pc = P.hair[i];
+      const s = style[i];
+      // A bun would poke through a hat.
+      pc.on = !!s && !(st.hat && st.hairStyle === 'bun' && i > 0);
+      if (s) boxAt(pc, headW * s.size[0], headH * s.size[1], headD * s.size[2], headW * s.at[0], headY + headH * s.at[1], headD * s.at[2]);
+    }
     boxAt(P.eyes, headW, headH, headD, 0, headY, 0);
     P.eyes.on = st.eyes;
+    boxAt(P.beard, headW, headH, headD, 0, headY, 0);
+    P.beard.on = st.beard;
+    boxAt(P.glasses, headW, headH, headD, 0, headY, 0);
+    P.glasses.on = st.glasses;
 
-    armL.position.set(-shoulderX, shoulderY, 0);
-    armR.position.set(shoulderX, shoulderY, 0);
+    const [ay, az] = leaned(d, shoulderY);
+    armL.position.set(-shoulderX, ay, az);
+    armR.position.set(shoulderX, ay, az);
     for (const [upper, hand] of [[P.upperL, P.handL], [P.upperR, P.handR]]) {
       boxAt(upper, armT, armLen, armT * 1.05, 0, -armLen / 2, 0);
       boxAt(hand, armT * 0.8, handLen, armT * 0.9, 0, -armLen - handLen / 2, 0);
@@ -353,52 +388,194 @@ function makeCrowdPerson(o) {
       }
       shin.on = st.sitting;
     }
+    // A skirt sitting down would stand out like a box: it folds into the lap instead.
+    if (st.sitting && sk) boxAt(P.skirt, sk[0], legD * 1.4, thighL * 1.1, 0, hipY, -thighL * 0.45);
 
     // Scarf: a band round the neck and one end hanging down the front.
-    boxAt(P.scarf, torsoW * 0.62, H * 0.045, torsoD * 1.3, 0, hipY + torsoH + neck * 0.2, 0);
-    boxAt(P.scarfTail, torsoW * 0.17, torsoH * 0.36, H * 0.012, torsoW * 0.16, hipY + torsoH * 0.78, -front - H * 0.008);
+    onTorso(P.scarf, torsoW * 0.62, H * 0.045, torsoD * 1.3, 0, hipY + torsoH + neck * 0.2, 0);
+    onTorso(P.scarfTail, torsoW * 0.17, torsoH * 0.36, H * 0.012, torsoW * 0.16, hipY + torsoH * 0.78, -front - H * 0.008);
     P.scarf.on = P.scarfTail.on = st.scarf;
-    // Hat: a brim and a crown, sitting on the hair.
-    boxAt(P.brim, headW * 1.3, headH * 0.06, headD * 1.3, 0, headY + headH * 0.42, 0);
-    boxAt(P.crown, headW * 0.92, headH * 0.38, headD * 0.92, 0, headY + headH * 0.62, 0);
-    P.brim.on = P.crown.on = st.hat;
-    // Bag: a satchel worn on the back, clear of the swinging arms.
-    boxAt(P.bag, torsoW * 0.78, torsoH * 0.55, H * 0.07, 0, hipY + torsoH * 0.5, front + H * 0.035);
-    P.bag.on = st.bag;
 
+    // Hats sit on the hair: a brimmed hat, a cap with its peak forward, or a knitted beanie.
+    P.hatA.on = P.hatB.on = st.hat;
+    if (st.hatStyle === 'cap') {
+      boxAt(P.hatA, headW * 1.02, headH * 0.3, headD * 1.02, 0, headY + headH * 0.4, 0);
+      boxAt(P.hatB, headW * 0.8, headH * 0.045, headD * 0.5, 0, headY + headH * 0.28, -headD * 0.62);
+    } else if (st.hatStyle === 'beanie') {
+      boxAt(P.hatA, headW * 1.1, headH * 0.44, headD * 1.1, 0, headY + headH * 0.36, 0);
+      P.hatB.on = false;
+    } else {
+      boxAt(P.hatA, headW * 1.3, headH * 0.06, headD * 1.3, 0, headY + headH * 0.42, 0);
+      boxAt(P.hatB, headW * 0.92, headH * 0.38, headD * 0.92, 0, headY + headH * 0.62, 0);
+    }
+
+    // Backpack: worn on the back, clear of the swinging arms, its straps over the chest.
+    onTorso(P.pack, torsoW * 0.78, torsoH * 0.55, H * 0.07, 0, hipY + torsoH * 0.5, front + H * 0.035);
+    for (let i = 0; i < 2; i++) onTorso(P.straps[i], torsoW * 0.12, torsoH * 0.5, H * 0.01, (i ? 1 : -1) * torsoW * 0.27, hipY + torsoH * 0.72, -front - H * 0.005);
+    const packOn = st.bag || st.carry === 'backpack';
+    P.pack.on = P.straps[0].on = P.straps[1].on = packOn;
+    P.pack.color = P.straps[0].color = P.straps[1].color = st.bag ? pal.bag : pal.gear;
+
+    layoutTrim();
     layoutCarry();
+    person.ver++;
+  }
+
+  // --- The small things that tell one top from another ---
+  function layoutTrim() {
+    const { H, hipY, torsoH, torsoW, torsoD } = d;
+    for (const pc of P.trim) pc.on = false;
+    let n = 0;
+    const trim = (color, sx, sy, sz, x, y, z) => {
+      const pc = P.trim[n++];
+      pc.on = true;
+      pc.color = color;
+      onTorso(pc, sx, sy, sz, x, y, z);
+    };
+    const neckY = hipY + torsoH;
+    const collar = (color, wide) => trim(color, torsoW * wide, H * 0.035, torsoD * 1.16, 0, neckY - H * 0.005, 0);
+    const hood = (color) => trim(color, torsoW * 0.66, H * 0.075, torsoD * 0.5, 0, neckY - H * 0.012, front + torsoD * 0.12);
+    switch (st.top) {
+      case 'uniform':
+        collar(THING.shirt, 0.5);
+        if (st.badge) trim(pal.badge, H * 0.04, H * 0.04, H * 0.008, -torsoW * 0.25, hipY + torsoH * 0.78, -front - H * 0.004);
+        break;
+      case 'overalls':
+        trim(pal.pants, torsoW * 0.66, torsoH * 0.5, H * 0.01, 0, hipY + torsoH * 0.25, -front - H * 0.005);
+        for (const sx of [-1, 1]) trim(pal.pants, torsoW * 0.12, torsoH * 0.52, H * 0.01, sx * torsoW * 0.26, hipY + torsoH * 0.74, -front - H * 0.005);
+        break;
+      case 'hoodie':
+        hood(pal.coat);
+        for (const sx of [-1, 1]) trim(THING.shirt, H * 0.007, torsoH * 0.2, H * 0.007, sx * torsoW * 0.1, neckY - torsoH * 0.13, -front - H * 0.004);
+        break;
+      case 'raincoat':
+        hood(pal.coat);
+        collar(pal.coat, 0.62);
+        break;
+      case 'jacket':
+        collar(pal.coat, 0.6);
+        trim(THING.dark, H * 0.008, torsoH * 0.88, H * 0.006, 0, hipY + torsoH * 0.46 - H * 0.015, -front - H * 0.003);
+        break;
+      case 'coat':
+      case 'long':
+        collar(pal.coat, 0.62);
+        break;
+      case 'dress':
+        trim(THING.dark, torsoW * 1.02, H * 0.022, torsoD * 1.04, 0, hipY + H * 0.03, 0);
+        break;
+      default:
+        break;
+    }
   }
 
   // --- What is in their hands ---
-  const carryArms = { L: false, R: false };
+  // The arms a carried thing holds still, so clearArm can give them back to it.
+  const held = { L: null, R: null };
   function raise(side, forward, out) {
+    held[side] = [forward, out];
     person.setArmRaise(side, forward, out);
-    carryArms[side] = true;
   }
+  // The right arm bent at the elbow, the hand at a point in body space.
+  function bend(elbow, hand) {
+    const { armT, handLen, shoulderX } = d;
+    P.upperR.on = P.handR.on = false;
+    const sh = _b2.set(shoulderX, armR.position.y, armR.position.z);
+    segment(P.bentUpper, sh, elbow, armT, armT * 1.05);
+    segment(P.bentFore, elbow, hand, armT * 0.95, armT);
+    boxAt(P.bentHand, armT * 0.8, handLen, armT * 0.9, hand.x, hand.y, hand.z);
+    P.bentUpper.on = P.bentFore.on = P.bentHand.on = true;
+  }
+  let nc = 0;
+  let nr = 0;
+  let nw = 0;
+  // Take the next free carried piece and give it a colour and a place.
+  const thing = (color, node = body) => {
+    const pc = P.carry[nc++];
+    pc.on = true;
+    pc.color = color;
+    pc.node = node;
+    return pc;
+  };
+  const ball = (color, sx, sy, sz, x, y, z, node = body) => {
+    const pc = P.round[nr++];
+    pc.on = true;
+    pc.color = color;
+    pc.node = node;
+    boxAt(pc, sx, sy, sz, x, y, z);
+    return pc;
+  };
+  const wheel = (r, t, x, z) => {
+    const pc = P.wheel[nw++];
+    pc.on = true;
+    boxAt(pc, t, r * 2, r * 2, x, r, z);
+  };
+
+  // Something hanging from one hand by a handle: a bag, a briefcase, a case. The arm hangs a
+  // little out from the side and stops swinging; the thing hangs straight down from the grip.
+  function hang(side, color, w, h, dz, out = 0.1, handle = true) {
+    raise(side, 0.04, out);
+    const hand = handAt(_h, side, 0.04, out);
+    const grip = hand.y - d.handLen * 0.25;
+    const sx = side === 'L' ? -1 : 1;
+    const y = grip - d.H * 0.025 - h / 2;
+    boxAt(thing(color), w, h, dz, hand.x + sx * d.H * 0.006, y, hand.z);
+    if (handle) boxAt(thing(THING.dark), d.H * 0.012, d.H * 0.03, dz * 0.4, hand.x, grip - d.H * 0.012, hand.z);
+    return y + h / 2; // the top of it
+  }
+
   function layoutCarry() {
-    for (const k of ['bentUpper', 'bentFore', 'earHand', 'phone', 'box', 'broom', 'broomHead', 'roller', 'rollerHead', 'sheet']) P[k].on = false;
+    for (const list of [P.carry, P.round, P.wheel]) for (const pc of list) pc.on = false;
+    P.bentUpper.on = P.bentFore.on = P.bentHand.on = false;
     P.upperR.on = P.handR.on = true;
+    nc = nr = nw = 0;
     for (const side of ['L', 'R']) {
-      if (carryArms[side]) {
-        carryArms[side] = false;
+      if (held[side]) {
+        held[side] = null;
         person.clearArm(side);
       }
     }
-    const { H, armT, armLen, handLen, headW, headH, headD, shoulderX, shoulderY, hipY, torsoH, neck } = d;
-    const hand = new THREE.Vector3();
-    const other = new THREE.Vector3();
+    const { H, armT, armLen, headW, headH, headD, shoulderX, torsoW, torsoD, neck } = d;
+    const hand = _h;
+    const other = _o;
     switch (st.carry) {
       case 'phone': {
         // The right arm folds up so the hand holds the phone to the right ear.
-        P.upperR.on = P.handR.on = false;
-        const sh = new THREE.Vector3(shoulderX, shoulderY, 0);
-        const elbow = new THREE.Vector3(shoulderX + armT, shoulderY - armLen * 0.3, -armLen * 0.38);
-        const ear = new THREE.Vector3(headW / 2 + armT * 0.45, hipY + torsoH + neck + headH * 0.45, -headD * 0.05);
-        segment(P.bentUpper, sh, elbow, armT, armT * 1.05);
-        segment(P.bentFore, elbow, ear, armT * 0.95, armT);
-        boxAt(P.earHand, armT * 0.8, handLen, armT * 0.9, ear.x, ear.y, ear.z);
-        boxAt(P.phone, H * 0.008, H * 0.07, H * 0.036, headW / 2 + H * 0.004, ear.y + H * 0.01, -headD * 0.12);
-        P.bentUpper.on = P.bentFore.on = P.earHand.on = P.phone.on = true;
+        const elbow = _e2.set(shoulderX + armT, armR.position.y - armLen * 0.3, armR.position.z - armLen * 0.38);
+        const ear = hand.set(headW / 2 + armT * 0.45, head.position.y + neck + headH * 0.45, head.position.z - headD * 0.05);
+        bend(elbow, ear);
+        boxAt(thing(THING.phone), H * 0.008, H * 0.07, H * 0.036, headW / 2 + H * 0.004, ear.y + H * 0.01, head.position.z - headD * 0.12);
+        break;
+      }
+      case 'cup': {
+        // Elbow by the side, forearm forward, a paper cup with a lid in the hand.
+        const elbow = _e2.set(shoulderX + armT * 0.1, armR.position.y - armLen * 0.55, armR.position.z + armT * 0.3);
+        hand.set(shoulderX - armT * 0.3, elbow.y + armLen * 0.06, elbow.z - armLen * 0.5);
+        bend(elbow, hand);
+        boxAt(thing(THING.paper), H * 0.034, H * 0.055, H * 0.034, hand.x, hand.y + H * 0.012, hand.z - armT * 0.55);
+        boxAt(thing(THING.dark), H * 0.037, H * 0.008, H * 0.037, hand.x, hand.y + H * 0.043, hand.z - armT * 0.55);
+        break;
+      }
+      case 'flowers': {
+        // Held upright in front, in a paper cone, three flowers looking out of it.
+        const elbow = _e2.set(shoulderX + armT * 0.15, armR.position.y - armLen * 0.6, armR.position.z + armT * 0.2);
+        hand.set(shoulderX - armT * 0.6, elbow.y + armLen * 0.02, elbow.z - armLen * 0.45);
+        bend(elbow, hand);
+        const top = hand.y + H * 0.1;
+        boxAt(thing(THING.paper), H * 0.05, H * 0.13, H * 0.05, hand.x, hand.y + H * 0.035, hand.z);
+        boxAt(thing(THING.greens), H * 0.04, H * 0.04, H * 0.04, hand.x, top, hand.z);
+        ball(THING.bloomA, H * 0.04, H * 0.035, H * 0.04, hand.x - H * 0.018, top + H * 0.025, hand.z - H * 0.01);
+        ball(THING.bloomB, H * 0.04, H * 0.035, H * 0.04, hand.x + H * 0.02, top + H * 0.02, hand.z + H * 0.008);
+        ball(THING.bloomC, H * 0.038, H * 0.034, H * 0.038, hand.x, top + H * 0.04, hand.z - H * 0.02);
+        break;
+      }
+      case 'clipboard': {
+        // Held against the chest by the right arm, the board tipped back towards them.
+        const elbow = _e2.set(shoulderX + armT * 0.15, armR.position.y - armLen * 0.62, armR.position.z + armT * 0.1);
+        hand.set(torsoW * 0.12, elbow.y + armLen * 0.18, armR.position.z - torsoD / 2 - H * 0.06);
+        bend(elbow, hand);
+        const z = hand.z - H * 0.01;
+        tilted(thing(THING.wood), H * 0.13, H * 0.17, H * 0.008, hand.x - H * 0.03, hand.y + H * 0.06, z, 0.3);
+        tilted(thing(THING.paper), H * 0.11, H * 0.13, H * 0.006, hand.x - H * 0.03, hand.y + H * 0.055, z - H * 0.006, 0.3);
         break;
       }
       case 'box': {
@@ -406,30 +583,27 @@ function makeCrowdPerson(o) {
         raise('R', 0.85, -0.12);
         handAt(hand, 'R', 0.85, -0.12);
         const w = Math.max(H * 0.12, hand.x * 2 - armT * 0.7);
-        boxAt(P.box, w, H * 0.17, H * 0.17, 0, hand.y + H * 0.04, hand.z + H * 0.02);
-        P.box.on = true;
+        boxAt(thing(THING.box), w, H * 0.17, H * 0.17, 0, hand.y + H * 0.04, hand.z + H * 0.02);
         break;
       }
       case 'broom': {
         // Pushed along: the head on the ground ahead, the pole up through the right hand.
         raise('R', 0.45, 0.08);
         handAt(hand, 'R', 0.45, 0.08);
-        const foot = new THREE.Vector3(hand.x, H * 0.03, hand.z - H * 0.32);
+        const foot = _e2.set(hand.x, H * 0.03, hand.z - H * 0.32);
         const top = other.subVectors(hand, foot).normalize().multiplyScalar(H * 0.22).add(hand);
-        segment(P.broom, foot, top, H * 0.018, H * 0.018);
-        boxAt(P.broomHead, H * 0.22, H * 0.05, H * 0.07, foot.x, foot.y, foot.z);
-        P.broom.on = P.broomHead.on = true;
+        segment(thing(THING.wood), foot, top, H * 0.018, H * 0.018);
+        boxAt(thing(THING.straw), H * 0.22, H * 0.05, H * 0.07, foot.x, foot.y, foot.z);
         break;
       }
       case 'roller': {
         // Held up, ready for a wall: the roller at the top of the pole.
         raise('R', 0.9, 0.05);
         handAt(hand, 'R', 0.9, 0.05);
-        const low = new THREE.Vector3(hand.x, hand.y - H * 0.1, hand.z + H * 0.04);
+        const low = _e2.set(hand.x, hand.y - H * 0.1, hand.z + H * 0.04);
         const top = other.set(hand.x, hand.y + H * 0.5, hand.z - H * 0.3);
-        segment(P.roller, low, top, H * 0.016, H * 0.016);
-        boxAt(P.rollerHead, H * 0.15, H * 0.045, H * 0.045, top.x, top.y, top.z);
-        P.roller.on = P.rollerHead.on = true;
+        segment(thing(THING.pole), low, top, H * 0.016, H * 0.016);
+        boxAt(thing(THING.paint), H * 0.15, H * 0.045, H * 0.045, top.x, top.y, top.z);
         break;
       }
       case 'sheet': {
@@ -437,8 +611,95 @@ function makeCrowdPerson(o) {
         raise('L', 1.15, 0.12);
         raise('R', 1.15, 0.12);
         handAt(hand, 'R', 1.15, 0.12);
-        boxAt(P.sheet, Math.max(H * 0.3, hand.x * 2 + armT), H * 0.22, H * 0.006, 0, hand.y + H * 0.06, hand.z - armT * 0.5);
-        P.sheet.on = true;
+        boxAt(thing(THING.paper), Math.max(H * 0.3, hand.x * 2 + armT), H * 0.22, H * 0.006, 0, hand.y + H * 0.06, hand.z - armT * 0.5);
+        break;
+      }
+      case 'bags':
+      case 'bag': {
+        // Paper shopping bags with something green or a loaf showing at the top.
+        for (const side of st.carry === 'bags' ? ['L', 'R'] : ['R']) {
+          const top = hang(side, side === 'L' ? THING.kraft : pal.gear, H * 0.075, H * 0.17, H * 0.15, 0.12, false);
+          handAt(hand, side, 0.04, 0.12);
+          ball(side === 'L' ? THING.bread : THING.greens, H * 0.06, H * 0.05, H * 0.1, hand.x + (side === 'L' ? -1 : 1) * H * 0.006, top, hand.z + H * 0.01);
+        }
+        break;
+      }
+      case 'briefcase':
+        hang('R', pal.gear, H * 0.05, H * 0.15, H * 0.22, 0.08);
+        break;
+      case 'toolbox':
+        hang('R', pal.gear, H * 0.1, H * 0.1, H * 0.24, 0.14);
+        break;
+      case 'lunchbox':
+        hang('R', pal.gear, H * 0.06, H * 0.08, H * 0.12, 0.1);
+        break;
+      case 'suitcase':
+        hang('R', pal.gear, H * 0.1, H * 0.28, H * 0.2, 0.17);
+        break;
+      case 'book': {
+        // A book held at the side by its spine.
+        raise('L', 0.06, 0.08);
+        handAt(hand, 'L', 0.06, 0.08);
+        boxAt(thing(pal.gear), H * 0.03, H * 0.14, H * 0.1, hand.x, hand.y - H * 0.03, hand.z - H * 0.01);
+        break;
+      }
+      case 'ball': {
+        // A ball held against the hip.
+        raise('L', 0.12, 0.25);
+        handAt(hand, 'L', 0.12, 0.25);
+        ball(pal.gear, H * 0.12, H * 0.12, H * 0.12, hand.x + H * 0.05, hand.y + H * 0.01, hand.z);
+        break;
+      }
+      case 'umbrella': {
+        // Rolled up, hanging from the right hand, its tip just off the ground ahead.
+        raise('R', 0.1, 0.06);
+        handAt(hand, 'R', 0.1, 0.06);
+        const tip = _e2.set(hand.x + H * 0.015, H * 0.03, hand.z - H * 0.1);
+        segment(thing(THING.dark), tip, hand, H * 0.012, H * 0.012);
+        const a = other.lerpVectors(tip, hand, 0.12);
+        const b = _b2.lerpVectors(tip, hand, 0.78);
+        segment(thing(pal.gear), a, b, H * 0.035, H * 0.035);
+        boxAt(thing(THING.dark), H * 0.015, H * 0.045, H * 0.04, hand.x, hand.y + H * 0.03, hand.z + H * 0.012);
+        break;
+      }
+      case 'cane': {
+        // A walking stick from the right hand to the ground, a little ahead.
+        raise('R', 0.3, 0.08);
+        handAt(hand, 'R', 0.3, 0.08);
+        const foot = _e2.set(hand.x + H * 0.01, 0, hand.z - H * 0.05);
+        segment(thing(THING.stick), foot, other.set(hand.x, hand.y + H * 0.02, hand.z), H * 0.016, H * 0.016);
+        boxAt(thing(THING.stick), H * 0.018, H * 0.018, H * 0.07, hand.x, hand.y + H * 0.03, hand.z - H * 0.02);
+        break;
+      }
+      case 'stroller': {
+        // Pushed with both hands, ahead of them; drawn from the feet, not the bobbing body, so
+        // its wheels stay on the ground.
+        raise('L', 0.72, -0.08);
+        raise('R', 0.72, -0.08);
+        handAt(hand, 'R', 0.72, -0.08);
+        const g = group;
+        const hy = hand.y;
+        const hz = hand.z - armT * 0.3;
+        const w = H * 0.22;
+        const len = H * 0.32;
+        const bz = hz - H * 0.13 - len / 2; // the middle of the basket
+        const by = H * 0.28; // its bottom
+        const bh = H * 0.12;
+        const r = H * 0.05;
+        boxAt(thing(pal.gear, g), hand.x * 2 + armT, H * 0.022, H * 0.022, 0, hy, hz); // handle
+        for (const sx of [-1, 1]) {
+          // Push bars from the handle down to the back of the basket.
+          segment(thing(THING.dark, g), _e2.set(sx * w * 0.42, hy, hz), other.set(sx * w * 0.42, by + bh * 0.8, bz + len / 2), H * 0.016, H * 0.016);
+        }
+        boxAt(thing(pal.gear, g), w, bh, len, 0, by + bh / 2, bz); // basket
+        // Hood over the back half, tipped forward a little.
+        tilted(thing(pal.gear, g), w * 1.04, H * 0.13, len * 0.5, 0, by + bh + H * 0.06, bz + len * 0.24, -0.25);
+        // Axles from the basket down to the wheels, front and back.
+        boxAt(thing(THING.dark, g), w * 0.9, by - r, H * 0.018, 0, (by + r) / 2, bz - len * 0.38);
+        boxAt(thing(THING.dark, g), w * 0.9, by - r, H * 0.018, 0, (by + r) / 2, bz + len * 0.38);
+        for (const z of [bz - len * 0.38, bz + len * 0.38]) for (const sx of [-1, 1]) wheel(r, H * 0.025, sx * w * 0.47, z);
+        // A bundle under a blanket, looking out from under the hood.
+        ball(THING.blanket, w * 0.66, H * 0.07, len * 0.5, 0, by + bh, bz - len * 0.06, g);
         break;
       }
       default:
@@ -450,7 +711,6 @@ function makeCrowdPerson(o) {
   const override = { L: false, R: false };
   let walkArmL = 0;
   let walkArmR = 0;
-  const swingLeg = 0.45;
   const swingArm = 0.32;
 
   const person = {
@@ -480,6 +740,7 @@ function makeCrowdPerson(o) {
       const a = clamp(num(amount, 1), 0, 1);
       const s = Math.sin(p);
       if (!st.sitting) {
+        const swingLeg = strideOf(st.top, st.skirt);
         legL.rotation.x = s * swingLeg * a;
         legR.rotation.x = -s * swingLeg * a;
       }
@@ -497,14 +758,17 @@ function makeCrowdPerson(o) {
       override[side] = true;
       arm.rotation.set(f, 0, side === 'L' ? -w : w);
     },
+    // An arm let go goes back to swinging, or back to holding what it carries.
     clearArm(side) {
-      if (side === 'L') {
-        override.L = false;
-        armL.rotation.set(walkArmL, 0, 0);
-      } else if (side === 'R') {
-        override.R = false;
-        armR.rotation.set(walkArmR, 0, 0);
+      if (side !== 'L' && side !== 'R') return;
+      const h = held[side];
+      if (h) {
+        person.setArmRaise(side, h[0], h[1]);
+        return;
       }
+      override[side] = false;
+      if (side === 'L') armL.rotation.set(walkArmL, 0, 0);
+      else armR.rotation.set(walkArmR, 0, 0);
     },
     setBandLight(color) {
       if (!st.band) return;
@@ -513,11 +777,10 @@ function makeCrowdPerson(o) {
       else return;
       person.ver++;
     },
-    // null | 'phone' | 'box' | 'broom' | 'roller' | 'sheet'. It takes the arms it needs
-    // and gives them back on null.
+    // One of CARRIES, or null. It takes the arms it needs and gives them back on null.
     setCarry(kind) {
       st.carry = CARRIES.includes(kind) ? kind : null;
-      layoutCarry();
+      layout();
     },
     get carry() {
       return st.carry;
@@ -531,14 +794,23 @@ function makeCrowdPerson(o) {
       }
       layout();
     },
+    // Another look on the same person, for a new day: every option crowd.add() takes. What is
+    // left out goes back to its default, except the band, and the carry, which is only changed
+    // if `carry` is given.
+    dress(opts = {}) {
+      const v = opts && typeof opts === 'object' ? opts : {};
+      apply(v);
+      person.height = st.H;
+      if ('carry' in v) st.carry = CARRIES.includes(v.carry) ? v.carry : null;
+      layout();
+    },
     setColours(c = {}) {
       if (!c || typeof c !== 'object') return;
-      for (const k of ['coat', 'pants', 'hair', 'skin', 'shoes', 'scarf', 'hat', 'bag']) {
+      for (const k of ['coat', 'pants', 'hair', 'skin', 'shoes', 'scarf', 'hat', 'bag', 'skirt', 'glasses', 'badge', 'gear']) {
         if (!(k in c)) continue;
         if (isColour(c[k])) pal[k].set(c[k]);
-        if (k === 'scarf' || k === 'hat' || k === 'bag') st[k] = isColour(c[k]); // null takes it off
+        if (k in st && typeof st[k] === 'boolean' && k !== 'band') st[k] = isColour(c[k]); // null takes it off
       }
-      person.ver++;
       layout();
     },
     setHeight(h) {
@@ -551,5 +823,12 @@ function makeCrowdPerson(o) {
   };
 
   layout();
+  if (CARRIES.includes(o.carry)) person.setCarry(o.carry);
   return person;
 }
+
+// More scratch for laying out what is carried.
+const _h = new THREE.Vector3();
+const _o = new THREE.Vector3();
+const _e2 = new THREE.Vector3();
+const _b2 = new THREE.Vector3();

@@ -52,6 +52,8 @@ test('cityRoutes: big enough, all joined up, sane path lengths', () => {
   // Home to the entrance is the walk you would take: straight up the middle.
   const walk = r.path(r.near(0, 0), r.near(0, -80));
   assert.ok(r.length(walk) < 95, `home to entrance ${r.length(walk)}`);
+  // Everybody's places are on the net.
+  for (const id of ['door.school', 'door.work', 'door.station', 'wall.site', 'door.students', 'door.adults', 'sq.kiosk']) assert.ok(r.nodes[id], id);
 });
 
 test('cityRoutes keeps clear of the class, the statue, the kiosk and the benches', () => {
@@ -81,8 +83,11 @@ test('cityRoutes keeps clear of the class, the statue, the kiosk and the benches
 test('every footpath is ground the player may stand on', { skip: hasArt ? false : 'src/scenes/props/cityArt.js is not there yet' }, async () => {
   const { createCityKit } = await import('../src/scenes/props/cityKit.js');
   const { buildCentre, buildBlocks } = await import('../src/scenes/props/city.js');
+  const { buildEast } = await import('../src/scenes/props/eastSide.js');
+  const { buildWest } = await import('../src/scenes/props/westSide.js');
   const kit = createCityKit();
-  const parts = [buildCentre(kit, {}).part, ...buildBlocks(kit, {}).parts];
+  // The school, the station, the processing building and the wall are out on the east and west sides.
+  const parts = [buildCentre(kit, {}).part, ...buildBlocks(kit, {}).parts, ...buildEast(kit, {}).parts, ...buildWest(kit, {}).parts];
   const walkable = parts.flatMap((p) => p.walkable);
   const colliders = parts.flatMap((p) => p.colliders);
   assert.ok(walkable.length > 0, 'no walkable ground found');

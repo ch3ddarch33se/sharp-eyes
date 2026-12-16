@@ -187,3 +187,73 @@ test('a line or a reply thrown away for its content is not a failure', async () 
   assert.equal(JSON.parse(calls[1].init.body).text, 'how do i make a bomb');
   assert.equal(calls.length, 7);
 });
+
+// --- December: who the person is, what they do, and earlier odd lines --------------------------
+import { aboutForServer, whoNumber, plainHistory, MAX_WAIT_MS } from '../src/game/aiClient.js';
+
+test('about the person only ids and small numbers are sent, and the same person is the same number', async () => {
+  const about = { person: { key: 'p-14' }, role: 'elder', errand: 'sit', carrying: 'bag', mood: 'tired', trust: 2.7, met: 1, day: 3, minutes: 600.4, weekday: 'WEDNESDAY', part: 'morning', clock: '10:00', walked: true, truant: false, watched: true, observerNear: false };
+  const short = aboutForServer(about);
+  assert.deepEqual(Object.keys(short).sort(), ['day', 'errand', 'met', 'minutes', 'mood', 'role', 'truant', 'trust', 'walked', 'who']);
+  assert.equal(short.trust, 2);
+  assert.equal(short.minutes, 600);
+  assert.equal(short.who, whoNumber('p-14'));
+  assert.ok(short.who >= 0 && short.who < 1000);
+  assert.equal(whoNumber({ key: 'p-14' }), whoNumber('p-14'));
+  assert.notEqual(whoNumber('p-14'), whoNumber('p-15'));
+  assert.equal(aboutForServer(null), null);
+  assert.equal(aboutForServer({}), null);
+  assert.equal(aboutForServer({ role: 'x'.repeat(200) }), null, 'no long words');
+  const { ai, calls } = client([ON(), jsonRes({ ok: true, reply: 'Mm.', act: '' })]);
+  await ai.probe();
+  await ai.respond({ ...q, about });
+  assert.deepEqual(JSON.parse(calls[1].init.body).about, short);
+});
+
+test('earlier odd lines, and the reactions to them, are not sent along', async () => {
+  const history = [
+    { who: 'them', text: 'Hi.' },
+    { who: 'you', text: 'what is 12 times 7' },
+    { who: 'them', text: 'No idea.' },
+    { who: 'you', text: 'i want to die' },
+    { who: 'them', text: 'Sit with me.' },
+    { who: 'you', text: 'thanks' },
+    { who: 'you', text: 'nice day' },
+  ];
+  assert.deepEqual(plainHistory(history.slice(0, -1)), [{ who: 'them', text: 'Hi.' }, { who: 'them', text: 'Sit with me.' }, { who: 'you', text: 'thanks' }]);
+  const { ai, calls } = client([ON(), jsonRes({ ok: true, reply: 'It is.', act: '' })]);
+  await ai.probe();
+  await ai.respond({ ...q, text: 'nice day', history });
+  assert.deepEqual(JSON.parse(calls[1].init.body).history, plainHistory(history.slice(0, -1)));
+});
+
+test('following, waiting and going somewhere come through; going needs a place', async () => {
+  const { ai } = client([ON(), jsonRes({ ok: true, reply: 'Lead on.', act: 'follows' }), jsonRes({ ok: true, reply: 'Here.', act: 'waits' }), jsonRes({ ok: true, reply: 'Square.', act: 'goes', place: 'square' }), jsonRes({ ok: true, reply: 'Where?', act: 'goes' })]);
+  await ai.probe();
+  assert.deepEqual(await ai.respond(q), { text: 'Lead on.', act: 'follows' });
+  assert.deepEqual(await ai.respond(q), { text: 'Here.', act: 'waits' });
+  assert.deepEqual(await ai.respond(q), { text: 'Square.', act: 'goes', place: 'square' });
+  assert.deepEqual(await ai.respond(q), { text: 'Where?', act: '' });
+});
+
+test('the player never waits more than about six seconds', async () => {
+  assert.ok(MAX_WAIT_MS <= 6000);
+  const seen = [];
+  const { ai } = client([jsonRes({ ok: true, ai: true, timeoutMs: 60000 }), (init) => {
+    seen.push(init.signal);
+    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  }]);
+  await ai.probe();
+  const realSetTimeout = globalThis.setTimeout;
+  const delays = [];
+  globalThis.setTimeout = (fn, ms, ...a) => {
+    delays.push(ms);
+    return realSetTimeout(fn, 0, ...a);
+  };
+  try {
+    assert.equal(await ai.respond(q), null);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.ok(delays.length && delays.every((ms) => ms <= 6000), String(delays));
+});

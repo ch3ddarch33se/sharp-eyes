@@ -1,0 +1,649 @@
+import * as THREE from 'three';
+import { PEOPLE } from './people.js';
+import { FRONT_DOOR_COLOR } from './homeSet.js';
+import {
+  createPart,
+  movingBox,
+  picture,
+  instanced,
+  setInstance,
+  setInstanceColour,
+  houseRow,
+  lamppost,
+  nearest,
+  lerp,
+  span,
+  clamp01,
+  cues,
+} from './endingKit.js';
+
+// The second half of the ending sets (see endingSets.js for what a set is).
+
+const TAU = Math.PI * 2;
+// The player as others see them (the same as PLAYER_LOOK in endingSets.js, kept here so the
+// two files do not import each other).
+const YOU = { height: 1.66, coat: '#5f7489', pants: '#383c42', hair: '#3f3129', skin: '#c4ab99', shoes: '#2b2d30', band: true };
+
+// --- RETURN SERVICE: the bus, the town going by, a tunnel, and the same stop ---------------------
+function bus(k) {
+  const root = new THREE.Group();
+  // Inside: the bus runs towards -Z, you sit on the right, by a window.
+  const part = createPart('bus');
+  const C = '#d9d7d0';
+  part.box('#5d6063', 2.5, 0.1, 10, 0, -0.05, 0);
+  part.box('#e9e8e3', 2.5, 0.1, 10, 0, 2.35, 0);
+  for (const sx of [-1, 1]) {
+    part.box(C, 0.08, 0.95, 10, sx * 1.25, 0.47, 0); // under the windows
+    part.box(C, 0.08, 0.5, 10, sx * 1.25, 2.05, 0); // over them
+    for (let z = -4.5; z <= 4.6; z += 1.5) part.box('#bdbbb4', 0.1, 0.9, 0.12, sx * 1.25, 1.35, z); // pillars
+  }
+  part.box(C, 2.5, 2.4, 0.08, 0, 1.2, 5);
+  part.box('#2f3236', 2.5, 0.9, 0.08, 0, 0.45, -5);
+  for (let z = -3; z <= 4; z += 1.1) {
+    for (const sx of [-0.68, 0.68]) {
+      part.box('#6d7a86', 0.8, 0.1, 0.45, sx, 0.45, z);
+      part.box('#6d7a86', 0.8, 0.55, 0.08, sx, 0.75, z + 0.22);
+    }
+  }
+  part.cyl('#c9ccd0', 0.025, 0.025, 2.3, 0.2, 0, -1.2, { sides: 6 });
+  part.cyl('#c9ccd0', 0.025, 0.025, 2.3, -0.2, 0, 1.8, { sides: 6 });
+  root.add(part.finish());
+  const screen = movingBox('#9fb4c2', 2.5, 1.0, 0.04, { basic: true }); // the windscreen
+  screen.position.set(0, 1.4, -5.02);
+  root.add(screen);
+  const strip = movingBox('#fffdf2', 0.3, 0.03, 8.5, { basic: true });
+  strip.position.set(0, 2.29, 0);
+  root.add(strip);
+  const driver = k.person({ ...PEOPLE.adult(9), coat: '#3d4a5a' });
+  driver.sit(true);
+  driver.group.position.set(-0.68, 0.48 - driver.seatDrop, -4.1);
+
+  // Outside: one street, built once and slid past the window.
+  const town = new THREE.Group();
+  const tp = createPart('town');
+  tp.box('#3b3d40', 260, 0.1, 9, 60, -0.05, 4); // road, under the bus too (local z: towards the bus)
+  tp.box('#d8d6cf', 260, 0.1, 3, 60, -0.03, -1.5);
+  const doors = houseRow(tp, { x0: -60, x1: 180, z: -3, rng: k.rng });
+  for (let x = -56; x < 180; x += 12) lamppost(tp, x, -0.6);
+  // The stop: a shelter and a pole with a round sign.
+  const STOP = 80;
+  tp.box('#cfcdc6', 3, 0.08, 1.4, STOP, 2.3, -1.2);
+  tp.box('#9fb0bd', 3, 2.2, 0.05, STOP, 1.15, -1.9, { basic: true });
+  tp.box('#8a8e92', 0.08, 2.3, 0.08, STOP - 1.4, 1.15, -0.6);
+  tp.box('#8a8e92', 0.08, 2.3, 0.08, STOP + 1.4, 1.15, -0.6);
+  tp.cyl('#8a8e92', 0.04, 0.04, 2.6, STOP + 2.4, 0, -0.4, { sides: 6 });
+  tp.cyl('#2f6db0', 0.3, 0.3, 0.04, STOP + 2.4, 2.6, -0.4, { rx: Math.PI / 2, sides: 20 });
+  town.add(tp.finish());
+  const homeX = nearest(doors, STOP - 7);
+  const blue = movingBox(FRONT_DOOR_COLOR, 1.0, 2.1, 0.08);
+  blue.position.set(homeX, 1.05, -2.96);
+  town.add(blue);
+  // Turned so the row runs along the bus (local x -> world +Z) and faces it (local +Z -> world -X),
+  // then moved out to the right of the road.
+  town.rotation.y = -Math.PI / 2;
+  town.position.set(4.6, -0.35, 0);
+  root.add(town);
+
+  // The tunnel: two dark walls and a roof, with lamps sliding by.
+  const tunnel = new THREE.Group();
+  const tn = createPart('tunnel');
+  tn.box('#2a2b2c', 0.2, 4, 80, -2.4, 1.6, 0);
+  tn.box('#2a2b2c', 0.2, 4, 80, 2.4, 1.6, 0);
+  tn.box('#1f2021', 5, 0.2, 80, 0, 3.4, 0);
+  tunnel.add(tn.finish());
+  const LAMPS = 12;
+  const lamps = instanced(new THREE.BoxGeometry(0.08, 0.12, 0.5), '#ffb860', LAMPS, { basic: true });
+  tunnel.add(lamps);
+  tunnel.visible = false;
+  root.add(tunnel);
+
+  // Where the street is: leaving the stop, a tunnel, and back, slowing down, to the same stop.
+  const offset = (t) => {
+    if (t < 10) return -STOP + (t < 3 ? (4 / 3) * t * t : 12 + 8 * (t - 3));
+    if (t < 14) return -STOP + 68 + 8 * (t - 10);
+    const u = Math.min(t, 19) - 14;
+    return -STOP - 20 + 8 * u - 0.8 * u * u;
+  };
+  return {
+    group: root,
+    duration: 25,
+    env: { bg: '#dfe4e8', hemi: ['#ffffff', '#cfcac0', 2.2], sun: ['#fff4e0', 0.7, [6, 8, 2]] },
+    look: { yaw: 0.9, pitch: 0.35 },
+    steps: null,
+    cam(t, o) {
+      o.x = 0.62;
+      o.z = 0.3 + Math.sin(t * 9) * 0.004;
+      o.eye = 1.22 + Math.sin(t * 13) * (t < 19 ? 0.004 : 0);
+      o.yaw = -1.0 + span(t, 19.2, 21) * 0.85; // towards the window, then the front
+      o.pitch = -0.05;
+    },
+    update(t, dt, fx) {
+      if (fx.once('engine')) fx.sound.setLayer?.('hum', 0.5);
+      const inTunnel = t >= 10 && t < 14;
+      town.visible = !inTunnel;
+      tunnel.visible = inTunnel;
+      screen.material.color.set(inTunnel ? '#3a2c1c' : '#9fb4c2');
+      town.position.z = offset(t);
+      if (inTunnel) {
+        for (let i = 0; i < LAMPS; i++) {
+          const z = (((i * 7 + (t - 10) * 8) % (LAMPS * 7)) + LAMPS * 7) % (LAMPS * 7) - 40;
+          setInstance(lamps, i, 2.28, 2.3, z);
+        }
+        const flick = Math.sin(t * 37) > 0.6 ? '#8a877c' : '#fffdf2';
+        strip.material.color.set(flick);
+        if (fx.once('tunnel')) fx.env({ bg: '#0c0c0d', hemi: ['#ffcf98', '#1a1a1a', 0.8], sun: ['#ffb860', 0.3, [3, 2, 0]] });
+      } else if (t >= 14 && fx.once('out')) {
+        strip.material.color.set('#fffdf2');
+        fx.env({ bg: '#dfe4e8', hemi: ['#ffffff', '#cfcac0', 2.2], sun: ['#fff4e0', 0.7, [6, 8, 2]] });
+      }
+      if (t > 16.5 && fx.once('brake')) fx.sound.brake?.();
+      if (t > 20.4 && fx.once('hiss')) fx.sound.hiss?.();
+      driver.setHeadYaw(span(t, 19.2, 20.2) * 1.2);
+    },
+  };
+}
+
+// --- FORTY DAYS: tally marks in the dark, light at the end, and the children's song --------------
+function drawTally(g, w, h, count) {
+  g.fillStyle = '#4a4946';
+  g.fillRect(0, 0, w, h);
+  // Older marks, somebody else's, fainter and in a different hand.
+  g.strokeStyle = 'rgba(205,200,190,0.28)';
+  g.lineWidth = 3;
+  for (let i = 0; i < 23; i++) {
+    const x = 24 + (i % 12) * 20 + Math.floor((i % 12) / 5) * 14;
+    const y = h * 0.66 + Math.floor(i / 12) * 44;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 3, y + 34);
+    g.stroke();
+  }
+  // Yours: groups of five, the fifth across.
+  g.strokeStyle = '#e4ded2';
+  g.lineWidth = 5;
+  for (let i = 0; i < count; i++) {
+    const group = Math.floor(i / 5);
+    const row = Math.floor(group / 4);
+    const gx = 30 + (group % 4) * 118;
+    const gy = 26 + row * 70;
+    const j = i % 5;
+    g.beginPath();
+    if (j < 4) {
+      g.moveTo(gx + j * 20, gy);
+      g.lineTo(gx + j * 20 + 2, gy + 50);
+    } else {
+      g.moveTo(gx - 8, gy + 40);
+      g.lineTo(gx + 72, gy + 10);
+    }
+    g.stroke();
+  }
+}
+
+const DRIPS = [2, 4.6, 8.2];
+
+function lost(k) {
+  const root = new THREE.Group();
+  const dark = new THREE.Group();
+  const part = createPart('underStation');
+  part.box('#2c2b29', 2.4, 0.1, 50, 0, -0.05, -20);
+  part.box('#3d3c39', 0.2, 2.4, 50, -1.3, 1.2, -20);
+  part.box('#3d3c39', 0.2, 2.4, 50, 1.3, 1.2, -20);
+  part.box('#252422', 2.6, 0.2, 50, 0, 2.5, -20);
+  part.box('#3d3c39', 2.6, 2.4, 0.2, 0, 1.2, 4);
+  part.box('#ffffff', 2.4, 2.4, 0.1, 0, 1.2, -45, { basic: true }); // the light at the end
+  part.box('#ffe2a0', 0.1, 0.12, 0.1, 0.6, 2.3, 0.2, { basic: true }); // one bulb in a cage
+  part.box('#1c1b1a', 0.16, 0.02, 0.16, 0.6, 2.37, 0.2);
+  for (let z = -3; z > -44; z -= 4) part.box('#4b4a46', 2.4, 0.06, 0.2, 0, 0.03, z); // sleepers
+  dark.add(part.finish());
+  const tally = picture(1.5, 0.75, 512, (g, w, h) => drawTally(g, w, h, 0), { basic: false });
+  tally.rotation.y = Math.PI / 2; // on the left wall, facing into the tunnel
+  tally.position.set(-1.19, 1.15, -0.4);
+  dark.add(tally);
+  root.add(dark);
+  let marks = 0;
+
+  // The square, forty days on: redder, and a ring of children round the bronze man.
+  const SX = 300;
+  const square = new THREE.Group();
+  const sq = createPart('square');
+  sq.box('#e2b2a6', 40, 0.1, 40, SX, -0.05, -8); // the tiles have had forty nights of paint
+  sq.box('#bdb8ae', 1.6, 1.2, 1.6, SX, 0.6, -8);
+  sq.box('#6e5032', 0.5, 1.0, 0.32, SX, 1.7, -8);
+  sq.box('#6e5032', 0.32, 0.32, 0.32, SX, 2.38, -8);
+  sq.box('#6e5032', 0.12, 0.6, 0.12, SX - 0.3, 2.2, -8.1, { rz: 0.9 }); // pointing at something
+  houseRow(sq, { x0: SX - 24, x1: SX + 24, z: -20, rng: k.rng });
+  lamppost(sq, SX - 6, -6);
+  lamppost(sq, SX + 6, -6);
+  square.add(sq.finish());
+  square.visible = false;
+  root.add(square);
+  const kids = [];
+  for (let i = 0; i < 7; i++) {
+    const p = k.person({ ...PEOPLE.child(i * 3 + 1) });
+    p.setArmRaise('L', 0.3, 1.2);
+    p.setArmRaise('R', 0.3, 1.2);
+    p.group.visible = false;
+    kids.push(p);
+  }
+  let ring = 0;
+  const drip = cues(DRIPS);
+  return {
+    group: root,
+    duration: 23,
+    env: { bg: '#020202', hemi: ['#5a564c', '#0b0a09', 0.7], sun: ['#ffd890', 0.4, [0.6, 2.3, 0.2]] },
+    look: { yaw: 0.6, pitch: 0.35 },
+    steps: { echo: true },
+    cam(t, o) {
+      if (t < 12) {
+        o.x = lerp(0.5, 0, span(t, 6.5, 8));
+        o.z = lerp(0.3, -15, span(t, 7.5, 12));
+        o.eye = lerp(0.95, 1.6, span(t, 6.5, 8));
+        o.yaw = lerp(Math.PI / 2 - 0.15, 0, span(t, 6.3, 8));
+        o.pitch = lerp(-0.05, 0, span(t, 6.3, 8));
+      } else {
+        o.x = SX + 0.6;
+        o.z = lerp(0, -1.4, span(t, 12, 20));
+        o.eye = 1.6;
+        o.yaw = 0;
+        o.pitch = -0.08;
+      }
+    },
+    update(t, dt, fx) {
+      if (fx.once('station')) fx.sound.setLayer?.('station', 0.35);
+      if (drip(t)) fx.sound.drip?.();
+      const want = Math.min(40, Math.floor(span(t, 0.6, 6) * 40));
+      if (want !== marks) {
+        marks = want;
+        tally.userData.redraw((g, w, h) => drawTally(g, w, h, marks));
+      }
+      fx.fade('#ffffff', t < 12 ? span(t, 10.4, 12) : 1 - span(t, 12, 13.2));
+      if (t >= 12 && fx.once('square')) {
+        dark.visible = false;
+        square.visible = true;
+        for (const p of kids) p.group.visible = true;
+        fx.env({ bg: '#e9e7e1', hemi: ['#ffffff', '#e3d6cf', 2.4], sun: ['#fff4e0', 0.8, [4, 9, 5]] });
+        fx.sound.setLayer?.('station', 0);
+      }
+      if (t >= 13.3 && fx.once('chant')) fx.sound.setChant?.(0.5);
+      if (t >= 21.6 && fx.once('hushChant')) fx.sound.setChant?.(0);
+      if (t >= 12) {
+        // Round the bronze man, hand in hand; on the last line they stop and look at you.
+        const stop = span(t, 20.4, 21.2);
+        ring += dt * 0.45 * (1 - stop);
+        const turn = ring;
+        for (let i = 0; i < kids.length; i++) {
+          const a = turn + (i / kids.length) * TAU;
+          const p = kids[i];
+          p.group.position.set(SX + Math.sin(a) * 2.3, 0, -8 + Math.cos(a) * 2.3);
+          const walkYaw = a + Math.PI / 2 + Math.PI; // facing along the ring
+          const dx = SX + 0.6 - p.group.position.x;
+          const dz = 0 - p.group.position.z;
+          const lookYaw = Math.atan2(-dx, -dz) + Math.PI;
+          p.group.rotation.y = lerp(walkYaw, nearAngle(lookYaw, walkYaw), stop);
+          p.setWalk((t - 12) * 5 + i, 0.6 * (1 - stop));
+        }
+      }
+    },
+  };
+}
+
+// The same angle as `a`, wound to within half a turn of `near` (so a turn takes the short way).
+function nearAngle(a, near) {
+  let d = (a - near) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return near + d;
+}
+
+// --- CIVIC OBSERVER: a grey coat, a desk, a wall of small screens; on one, a blue door -----------
+const COLS = 5;
+const ROWS = 4;
+const BLUE_SCREEN = 13; // screen fourteen
+function drawScreens(g, w, h, rng, t) {
+  g.fillStyle = '#0a0b0c';
+  g.fillRect(0, 0, w, h);
+  const cw = w / COLS;
+  const ch = h / ROWS;
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const x = (i % COLS) * cw + 6;
+    const y = Math.floor(i / COLS) * ch + 6;
+    const sw = cw - 12;
+    const sh = ch - 12;
+    const tone = 150 + Math.floor(rng() * 40);
+    g.fillStyle = `rgb(${tone},${tone + 4},${tone + 2})`;
+    g.fillRect(x, y, sw, sh);
+    // Pavement and house fronts, seen from a lamppost.
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(x, y + sh * 0.62, sw, sh * 0.38);
+    g.fillStyle = 'rgba(60,64,70,0.35)';
+    for (let d = 0; d < 3; d++) g.fillRect(x + 10 + d * (sw / 3), y + sh * 0.3, sw * 0.12, sh * 0.32);
+    if (i === BLUE_SCREEN) {
+      g.fillStyle = '#5b9bc9';
+      g.fillRect(x + sw * 0.43, y + sh * 0.22, sw * 0.16, sh * 0.42);
+      continue; // nobody comes out
+    }
+    // People: small dark shapes, somewhere else every time the picture changes.
+    const n = 1 + Math.floor(rng() * 4);
+    for (let p = 0; p < n; p++) {
+      const px = x + 8 + ((rng() * (sw - 16) + t * 9 * (p + 1)) % (sw - 16));
+      const py = y + sh * (0.5 + rng() * 0.25);
+      g.fillStyle = '#2a2d31';
+      g.fillRect(px, py, 6, 14);
+      g.beginPath();
+      g.arc(px + 3, py - 4, 4, 0, TAU);
+      g.fill();
+    }
+  }
+  // A thin timestamp line under every screen.
+  g.fillStyle = 'rgba(200,210,205,0.5)';
+  for (let i = 0; i < COLS * ROWS; i++) g.fillRect((i % COLS) * cw + 8, Math.floor(i / COLS) * ch + ch - 10, 24 + (i % 3) * 6, 3);
+}
+
+function observer(k) {
+  const root = new THREE.Group();
+  const part = createPart('office');
+  part.box('#4a4d50', 6, 0.1, 6, 0, -0.05, -0.5);
+  part.box('#5a5d60', 6, 3, 0.1, 0, 1.5, -2.6);
+  part.box('#5a5d60', 0.1, 3, 6, -3, 1.5, -0.5);
+  part.box('#5a5d60', 0.1, 3, 6, 3, 1.5, -0.5);
+  part.box('#3e4144', 6, 0.1, 6, 0, 3.0, -0.5);
+  part.box('#1a1c1e', 4.3, 2.3, 0.06, 0, 1.75, -2.53); // the bezel round the screens
+  part.box('#8d8f8c', 1.8, 0.05, 0.8, 0, 0.75, -0.55); // the desk
+  part.box('#6f716e', 1.8, 0.7, 0.05, 0, 0.38, -0.93);
+  part.box('#efede6', 0.3, 0.004, 0.4, 0.15, 0.777, -0.5); // a form
+  part.box('#1f2226', 0.012, 0.012, 0.15, 0.36, 0.785, -0.48, { ry: 0.4 }); // a pen
+  part.cyl('#e8e3d8', 0.04, 0.035, 0.09, -0.45, 0.775, -0.6, { sides: 10 }); // tea
+  // Your sleeves, grey, resting on the desk.
+  part.box('#7c7f82', 0.09, 0.08, 0.42, -0.2, 0.81, -0.3, { ry: -0.3 });
+  part.box('#7c7f82', 0.09, 0.08, 0.42, 0.2, 0.81, -0.3, { ry: 0.3 });
+  part.box('#c4ab99', 0.07, 0.04, 0.1, -0.13, 0.79, -0.55);
+  part.box('#c4ab99', 0.07, 0.04, 0.1, 0.13, 0.79, -0.55);
+  root.add(part.finish());
+  const screens = picture(4.1, 2.1, 1024, (g, w, h) => drawScreens(g, w, h, k.rng, 0));
+  screens.position.set(0, 1.75, -2.49);
+  root.add(screens);
+  // Screen fourteen, lit round its edge at the end.
+  const sw = 4.1 / COLS;
+  const sh = 2.1 / ROWS;
+  const bx = -2.05 + (BLUE_SCREEN % COLS) * sw + sw / 2;
+  const by = 1.75 + 1.05 - Math.floor(BLUE_SCREEN / COLS) * sh - sh / 2;
+  const frame = movingBox('#e0e6e2', sw, sh, 0.01, { basic: true });
+  frame.position.set(bx, by, -2.5);
+  frame.scale.set(1.04, 1.06, 1);
+  frame.visible = false;
+  root.add(frame);
+  const colleague = k.person({ ...PEOPLE.greyCoat });
+  colleague.group.position.set(-1.1, 0, -0.1);
+  colleague.group.rotation.y = -0.9;
+  colleague.group.visible = false;
+  let drawn = 0;
+  const lookAt = Math.atan2(-bx, 2.7);
+  return {
+    group: root,
+    duration: 19,
+    env: { bg: '#101214', hemi: ['#b9c4cc', '#2a2c2e', 1.1], sun: ['#d6e2ec', 0.5, [0, 2, 3]] },
+    look: { yaw: 0.8, pitch: 0.4 },
+    steps: null,
+    cam(t, o) {
+      const lean = span(t, 9.5, 12.5) * (1 - span(t, 14.5, 16));
+      o.x = 0;
+      o.z = lerp(0.25, -0.15, lean);
+      o.eye = 1.22;
+      o.yaw = lerp(0, lookAt, lean) + span(t, 14.8, 16.2) * 0.75 * (1 - span(t, 17.5, 18.5));
+      o.pitch = lerp(-0.6, 0.12, span(t, 2.5, 5)) + lean * 0.05;
+    },
+    update(t, dt, fx) {
+      if (t - drawn > 0.45) {
+        drawn = t;
+        screens.userData.redraw((g, w, h) => drawScreens(g, w, h, k.rng, t));
+      }
+      frame.visible = t > 10 && t < 16 && Math.floor(t * 2) % 2 === 0;
+      if (t > 12 && fx.once('note')) fx.sound.paper?.();
+      if (t > 14.5 && fx.once('colleague')) colleague.group.visible = true;
+      colleague.setHeadPitch(0.15);
+    },
+  };
+}
+
+// --- THE SMALLEST DOOR: your bedroom, very small; behind you, a door; something bigger looks in --
+function tinyBedroom(part, s, x, z) {
+  // Your bedroom at scale s: floor, three low walls, the bed, the wardrobe, a door.
+  const b = (c, sx, sy, sz, px, py, pz) => part.box(c, sx * s, sy * s, sz * s, x + px * s, py * s, z + pz * s);
+  b('#cdbfae', 4, 0.1, 3, 0, 0.05, 0);
+  b('#e4e0d6', 4, 2.4, 0.1, 0, 1.2, -1.5);
+  b('#e4e0d6', 0.1, 2.4, 3, -2, 1.2, 0);
+  b('#e4e0d6', 0.1, 2.4, 3, 2, 1.2, 0);
+  b('#ece8de', 1.0, 0.5, 2.0, -1.4, 0.35, -0.4); // bed
+  b('#9fb4c6', 1.0, 0.1, 1.4, -1.4, 0.62, -0.1);
+  b('#f4f2ec', 0.8, 0.12, 0.4, -1.4, 0.65, -1.15);
+  b('#a98a66', 0.9, 2.0, 0.55, 1.45, 1.0, -1.15); // wardrobe
+  b('#8e9297', 0.9, 2.0, 0.06, 0.2, 1.0, -1.44); // its own little door
+  b('#cfd8de', 0.06, 0.9, 1.1, -1.96, 1.5, 0.6); // window
+}
+
+function doors(k) {
+  const root = new THREE.Group();
+  const part = createPart('nested');
+  // Your room, ordinary size, dim. The tiny room sits on its floor in front of you.
+  part.box('#6f6559', 6, 0.1, 6, 0, -0.05, 0);
+  part.box('#c9c3b6', 6, 2.6, 0.1, 0, 1.3, -3);
+  part.box('#c9c3b6', 0.1, 2.6, 6, -3, 1.3, 0);
+  part.box('#c9c3b6', 0.1, 2.6, 6, 3, 1.3, 0);
+  part.box('#d6d1c6', 6, 0.1, 6, 0, 2.65, 0);
+  part.box('#c9c3b6', 2.45, 2.6, 0.1, -1.775, 1.3, 3); // the wall behind you, a doorway in it
+  part.box('#c9c3b6', 2.45, 2.6, 0.1, 1.775, 1.3, 3);
+  part.box('#c9c3b6', 1.1, 0.5, 0.1, 0, 2.35, 3);
+  tinyBedroom(part, 0.25, 0, -0.35);
+  root.add(part.finish());
+  // The door behind you, on its hinge.
+  const hinge = new THREE.Group();
+  hinge.position.set(-0.55, 0, 3);
+  const door = movingBox('#8e9297', 1.1, 2.1, 0.06);
+  door.position.set(0.55, 1.05, 0);
+  hinge.add(door);
+  root.add(hinge);
+  // The room the giant is in: a warm wall far behind it, so the doorway is not a hole.
+  const beyond = movingBox('#e8dfcc', 30, 20, 0.2, { basic: true });
+  beyond.position.set(0, 2, 14);
+  root.add(beyond);
+  // You, small, in the small room, looking up; and you, big, outside the door.
+  const tiny = k.person({ ...YOU });
+  tiny.group.scale.setScalar(0.25);
+  tiny.group.position.set(0.05, 0.025, -0.25);
+  tiny.group.rotation.y = Math.PI;
+  tiny.setHeadPitch(-0.95);
+  const giant = k.person({ ...YOU });
+  const G = 4.6;
+  giant.group.scale.setScalar(G);
+  const headY = 1.55; // where a 1.66 m person's eyes are, near enough
+  giant.group.position.set(2.6, 1.35 - headY * G, 4.2);
+  giant.setHeadPitch(0.1);
+  giant.group.visible = false;
+  return {
+    group: root,
+    duration: 21,
+    env: { bg: '#141210', hemi: ['#e8e0d0', '#3a332a', 1.4], sun: ['#ffe9c8', 0.7, [1, 4, -2]] },
+    look: { yaw: 0.6, pitch: 0.4 },
+    steps: null,
+    cam(t, o) {
+      o.x = 0;
+      o.z = lerp(0.75, 1.2, span(t, 9.5, 12));
+      o.eye = 1.6;
+      o.yaw = span(t, 9.8, 12.3) * Math.PI; // round, to the door behind you
+      o.pitch = lerp(-1.05, 0, span(t, 9.8, 12.3)) + span(t, 16, 19) * 0.12;
+    },
+    update(t, dt, fx) {
+      if (t > 9.5 && fx.once('creak')) fx.sound.creak?.();
+      hinge.rotation.y = -span(t, 9.6, 12) * 1.7; // swings away from you
+      if (t > 12.2) giant.group.visible = true;
+      // It leans into the doorway from the side, and stops when it sees you.
+      giant.group.position.x = lerp(2.6, 0.1, span(t, 12.4, 15));
+      giant.setHeadYaw(lerp(0.5, 0, span(t, 13.5, 15.5)));
+      giant.setHeadPitch(lerp(0.1, 0.18, span(t, 15, 17)));
+      tiny.setHeadPitch(t > 9.5 ? -0.95 + span(t, 9.6, 10.5) * 0.4 : -0.95);
+    },
+  };
+}
+
+// --- THE OTHER SIDE: out from under the wall into grass and real morning ------------------------
+const RUSTLES = [0.4, 1.4, 2.4, 3.4];
+
+function under(k) {
+  const root = new THREE.Group();
+  const part = createPart('outside');
+  part.box('#7e9b62', 300, 0.1, 300, 0, -0.05, -100);
+  part.box('#8a7a63', 3, 0.02, 4, 0, 0.005, 0.5); // dug-out earth under the wall
+  // The wall, unfinished at the bottom: a gap you could crawl through. The city behind it.
+  part.box('#6c6b66', 300, 0.1, 40, 0, -0.04, 21.5);
+  part.box('#b2b1ac', 40, 6.3, 1, -21, 3.15, 1);
+  part.box('#b2b1ac', 40, 6.3, 1, 21, 3.15, 1);
+  part.box('#b2b1ac', 2.2, 5.6, 1, 0, 3.5, 1);
+  for (let x = -38; x < 40; x += 3.1) part.box('#6b5a48', 0.04, 0.8, 0.04, x, 6.4 + (Math.abs(x * 7) % 5) * 0.08, 1); // rods out of the top
+  // Far hills and a few trees, no lampposts anywhere.
+  part.box('#8fa684', 220, 18, 30, 30, -4, -150, { rz: 0.04 });
+  part.box('#9cb091', 200, 14, 30, -70, -3, -130, { rz: -0.05 });
+  const trees = [[-9, -16], [-14, -22], [8, -19], [15, -12], [22, -30], [-25, -35], [4, -40]];
+  for (const [x, z] of trees) {
+    part.cyl('#7b6550', 0.18, 0.24, 2.2, x, 0, z, { sides: 7 });
+    part.cyl('#5f7d4b', 0, 1.8, 3.6, x, 1.8, z, { sides: 8 });
+  }
+  // A fallen trunk the people sit on.
+  part.cyl('#8b7258', 0.22, 0.22, 4.4, 0.2, 0.22, -7, { rz: Math.PI / 2, sides: 9 });
+  root.add(part.finish());
+  // Grass tufts, scattered: one draw call.
+  const TUFTS = 360;
+  const tufts = instanced(new THREE.ConeGeometry(0.06, 0.32, 4), '#6f8e55', TUFTS);
+  for (let i = 0; i < TUFTS; i++) {
+    const r = 2 + k.rng() * 28;
+    const a = k.rng() * TAU;
+    const x = Math.sin(a) * r;
+    const z = -Math.abs(Math.cos(a) * r) - 0.5;
+    setInstance(tufts, i, x, 0.14, z, k.rng() * 3, 0, 1, 0.6 + k.rng() * 0.8);
+    if (i % 3 === 0) setInstanceColour(tufts, i, '#86a46a');
+  }
+  root.add(tufts);
+  // The people already here, on the trunk. One of them shifts along to make room.
+  const sitters = [];
+  const xs = [-1.4, -0.7, 0.35, 1.1];
+  for (let i = 0; i < xs.length; i++) {
+    const p = k.person({ ...PEOPLE.adult(i * 4 + 3), band: false });
+    p.sit(true);
+    p.group.rotation.y = Math.PI; // facing you, the way you came
+    p.group.position.set(xs[i], 0.44 - p.seatDrop, -7.15);
+    sitters.push(p);
+  }
+  const mover = sitters[2];
+  const rustle = cues(RUSTLES);
+  return {
+    group: root,
+    duration: 21,
+    env: { bg: '#f3e2c8', hemi: ['#dbe8f4', '#6d7a4f', 1.5], sun: ['#ffd9a8', 1.6, [-30, 12, -40]] },
+    look: { yaw: 1.2, pitch: 0.5 },
+    steps: { soft: true },
+    cam(t, o) {
+      o.x = lerp(0, 0.2, span(t, 13, 18));
+      o.z = lerp(5.5, -1.0, clamp01(t / 5.5)) + lerp(0, -3.4, span(t, 15.5, 20));
+      o.eye = lerp(0.32, 1.6, span(t, 5, 7.5)) - span(t, 19, 21) * 0.5 + Math.sin(t * 7) * 0.02 * (1 - span(t, 4, 5));
+      o.yaw = Math.sin(span(t, 8, 13) * Math.PI) * 0.7;
+      o.pitch = lerp(0.05, 0.35, span(t, 6.5, 8)) * (1 - span(t, 9, 11)) - span(t, 13, 15) * 0.12;
+    },
+    update(t, dt, fx) {
+      if (t > 3.5 && fx.once('wind')) fx.sound.setLayer?.('wind', 0.55);
+      if (rustle(t)) fx.sound.rustle?.();
+      // Shuffles along to the right, with a glance at you.
+      mover.group.position.x = lerp(0.35, 1.0, span(t, 15.4, 16.6));
+      sitters[3].group.position.x = lerp(1.1, 1.65, span(t, 15.2, 16.4));
+      mover.setHeadYaw(span(t, 14.8, 15.6) * 0.3 * (1 - span(t, 17, 18)));
+      sitters[1].setHeadYaw(-0.3 * span(t, 15, 16));
+    },
+  };
+}
+
+// --- EVERYBODY LOOKED: the square, everyone looks up, the cameras cannot choose ------------------
+function lookup(k) {
+  const root = new THREE.Group();
+  const part = createPart('lookSquare');
+  part.box('#e6c3b9', 50, 0.1, 50, 0, -0.05, -8);
+  part.box('#bdb8ae', 1.8, 1.4, 1.8, 0, 0.7, -12);
+  part.box('#6e5032', 0.55, 1.1, 0.35, 0, 1.95, -12);
+  part.box('#6e5032', 0.34, 0.34, 0.34, 0, 2.7, -12);
+  part.box('#6e5032', 0.12, 0.65, 0.12, -0.32, 2.5, -12.1, { rz: 0.9 });
+  houseRow(part, { x0: -25, x1: 25, z: -24, rng: k.rng });
+  // Lampposts round the square; their cameras are drawn separately, because they move.
+  const posts = [[-6, -4], [6, -4], [-8, -11], [8, -11], [-4, -17], [4, -17]];
+  for (const [x, z] of posts) lamppost(part, x, z, { camera: false });
+  root.add(part.finish());
+  const cams = instanced(new THREE.BoxGeometry(0.3, 0.24, 0.52), '#2c2f33', posts.length);
+  const reds = instanced(new THREE.BoxGeometry(0.09, 0.09, 0.04), '#ff3b2e', posts.length, { basic: true });
+  root.add(cams, reds);
+
+  // The crowd: people round the square, the nearest right beside you.
+  const people = [];
+  const spots = [[0.95, -1.35], [-1.6, -2.2], [2.4, -3.1], [-3.0, -5.2], [1.2, -6.4], [3.8, -7.4], [-1.0, -8.6], [-4.6, -9.3], [5.6, -9.8], [2.0, -10.5], [-2.6, -12.4], [4.4, -13.5], [-5.4, -14.4], [0.6, -15.6], [-6.6, -6.8], [6.8, -5.2]];
+  for (let i = 0; i < spots.length; i++) {
+    const [x, z] = spots[i];
+    const look = i % 3 === 1 ? PEOPLE.child(i) : PEOPLE.adult(i * 2 + 1);
+    const p = k.person({ ...look, bag: i % 4 === 1 ? '#5a5650' : undefined, scarf: i % 5 === 2 ? '#7a6f64' : undefined });
+    p.group.position.set(x, 0, z);
+    // Most of them half towards you, so you can see their faces when they tip up.
+    p.group.rotation.y = Math.atan2(x, z) + (i === 0 ? 0.9 : (k.rng() - 0.5) * 1.1);
+    const d = Math.hypot(x, z);
+    people.push({ p, at: i === 0 ? 5.2 : 7.4 + d * 0.18 + k.rng() * 0.5 });
+  }
+  // Each camera picks somebody, then somebody else, sooner and sooner.
+  const camState = posts.map(([x, z], i) => ({ x, z, yaw: i * 1.3, pitch: 0.45, target: i % people.length, next: 12 + k.rng(), outAt: 17 + i * 0.45 + k.rng() * 0.2, out: false }));
+  const aimCam = (c, i, dt, t) => {
+    const tg = people[c.target].p.group.position;
+    const want = Math.atan2(-(tg.x - c.x), -(tg.z - c.z));
+    const speed = c.out ? 0 : 2 + span(t, 12, 17) * 10;
+    c.yaw += clampTurn(nearAngle(want, c.yaw) - c.yaw, speed * dt);
+    c.pitch += ((c.out ? 1.1 : 0.45) - c.pitch) * Math.min(1, dt * (c.out ? 1.5 : 4)); // a dead camera hangs its head
+    setInstance(cams, i, c.x, 3.8, c.z, c.yaw, -c.pitch);
+    const fx = -Math.sin(c.yaw) * Math.cos(c.pitch) * 0.27;
+    const fz = -Math.cos(c.yaw) * Math.cos(c.pitch) * 0.27;
+    setInstance(reds, i, c.x + fx, 3.8 - Math.sin(c.pitch) * 0.27, c.z + fz, c.yaw, -c.pitch);
+  };
+  return {
+    group: root,
+    duration: 23,
+    env: { bg: '#dfe3e6', hemi: ['#ffffff', '#d8cfc8', 2.2], sun: ['#fff4e0', 0.8, [5, 9, 4]] },
+    look: { yaw: 0.45, pitch: 0.3 },
+    steps: null,
+    cam(t, o) {
+      o.x = 0;
+      o.z = 0;
+      o.eye = 1.6;
+      const up1 = span(t, 0.6, 3) * (1 - span(t, 3.6, 5));
+      const toNeighbour = span(t, 3.6, 5) * (1 - span(t, 6.4, 7.6));
+      const pan = span(t, 6.4, 11);
+      const up2 = span(t, 11, 13) * (1 - span(t, 19.5, 21.5));
+      // Up at a camera, across to the person beside you, slowly over the crowd, up at the posts.
+      const crowdYaw = lerp(0.75, -0.45, pan) * span(t, 6.4, 7.6);
+      o.yaw = up1 * -0.8 - toNeighbour * 0.62 + crowdYaw * (1 - up2) + up2 * 0.05;
+      o.pitch = up1 * 0.7 - toNeighbour * 0.12 + up2 * 0.3 - 0.02;
+    },
+    update(t, dt, fx) {
+      for (const { p, at } of people) p.setHeadPitch(-0.95 * span(t, at, at + 1.2));
+      for (let i = 0; i < camState.length; i++) {
+        const c = camState[i];
+        if (!c.out && t >= c.next) {
+          // The next person who looked up, or just the next one: it cannot settle.
+          c.target = (c.target + 3 + i) % people.length;
+          c.next = t + Math.max(0.12, 1.4 - span(t, 12, 17) * 1.3);
+        }
+        if (!c.out && t >= c.outAt) {
+          c.out = true;
+          setInstanceColour(reds, i, '#2a2020');
+          fx.sound.click?.();
+        }
+        aimCam(c, i, dt, t);
+      }
+    },
+  };
+}
+
+function clampTurn(d, most) {
+  return Math.max(-most, Math.min(most, d));
+}
+
+export const SETS_TWO = { bus, lost, observer, doors, under, lookup };

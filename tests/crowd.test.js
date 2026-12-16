@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCrowd } from '../src/scenes/props/crowd.js';
 import { makePerson, PEOPLE } from '../src/scenes/props/people.js';
+import { CARRIES } from '../src/scenes/props/crowd.js';
+import { lookFor } from '../src/game/looks.js';
 
+const BOX_POS = new THREE.BoxGeometry(1, 1, 1).attributes.position;
 const near = (a, b, msg, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${msg}: ${a} vs ${b}`);
 const posOf = (mesh, i) => {
   const m = new THREE.Matrix4();
@@ -16,12 +19,12 @@ const worldOf = (obj) => {
   return new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld);
 };
 
-test('one instanced mesh per kind of piece, about 15 draw calls for everyone', () => {
+test('one instanced mesh per kind of piece, at most 24 draw calls for everyone', () => {
   const crowd = createCrowd({ max: 72 });
-  for (let i = 0; i < 72; i++) crowd.add({ ...PEOPLE.adult(i), hat: '#333333', scarf: '#555555', bag: '#444444' }).group.position.set(i % 9, 0, -Math.floor(i / 9));
+  for (let i = 0; i < 72; i++) crowd.add({ ...PEOPLE.adult(i), hat: '#333333', hatStyle: 'hat', scarf: '#555555', bag: '#444444' }).group.position.set(i % 9, 0, -Math.floor(i / 9));
   crowd.sync({ x: 0, z: 0 });
   const meshes = crowd.group.children.filter((c) => c.isInstancedMesh);
-  assert.ok(meshes.length <= 16, `${meshes.length} meshes`);
+  assert.ok(meshes.length <= 24, `${meshes.length} meshes`);
   for (const m of meshes) assert.equal(m.frustumCulled, false, m.name);
   assert.equal(crowd.meshes.torso.count, 72);
   assert.equal(crowd.meshes.shadow.count, 72);
@@ -94,7 +97,8 @@ test('colours stay with their person when the drawn order changes', () => {
 });
 
 test('posed exactly like makePerson, adults and children', () => {
-  for (const opts of [PEOPLE.adult(4), PEOPLE.child(2), PEOPLE.greyCoat]) {
+  const elder = { ...lookFor({ seed: 3, role: 'elder', day: 2 }), carry: null, stoop: 1, skirt: '#556677' };
+  for (const opts of [PEOPLE.adult(4), PEOPLE.child(2), PEOPLE.greyCoat, elder]) {
     const crowd = createCrowd({ max: 2 });
     const p = crowd.add(opts);
     const q = makePerson(opts);
@@ -169,7 +173,7 @@ test('carried things take the arms they need and give them back', () => {
 
 test('sitting, height and extras', () => {
   const crowd = createCrowd({ max: 2 });
-  const p = crowd.add({ ...PEOPLE.adult(5), hat: '#222222' });
+  const p = crowd.add({ ...PEOPLE.adult(5), hat: '#222222', hatStyle: 'hat', scarf: null });
   crowd.sync({ x: 0, z: 0 });
   assert.equal(crowd.meshes.hat.count, 2);
   assert.equal(crowd.meshes.scarf.count, 0);
@@ -189,4 +193,124 @@ test('sitting, height and extras', () => {
   assert.equal(p.height, 1.2);
   near(worldOf(p.head).y, makePerson({ height: 1.2 }).head.position.y, 'child head height');
   crowd.dispose();
+});
+
+test('every kind of look and carried thing fits in a full crowd of 96, within 24 draw calls', () => {
+  const crowd = createCrowd({ max: 96 });
+  const roles = ['child', 'student', 'adult', 'parent', 'elder', 'worker', 'teacher', 'official', 'observer'];
+  const people = [];
+  for (let i = 0; i < 96; i++) {
+    const p = crowd.add({ ...lookFor({ seed: i, role: roles[i % roles.length], errand: 'shop_home', day: 3 }), hat: '#444444', scarf: '#555555', bag: '#666666', glasses: '#222222', beard: true, hairStyle: 'braids' });
+    p.setCarry(CARRIES[i % CARRIES.length]);
+    p.group.position.set(i % 12, 0, -Math.floor(i / 12));
+    people.push(p);
+  }
+  crowd.sync({ x: 0, z: 0 }, 1000);
+  const drawn = crowd.group.children.filter((c) => c.isInstancedMesh && c.count > 0);
+  assert.ok(drawn.length <= 24, `${drawn.length} draw calls`);
+  assert.equal(crowd.meshes.torso.count, 96);
+  for (const m of crowd.group.children.filter((c) => c.isInstancedMesh)) assert.ok(m.count <= m.instanceMatrix.count, m.name);
+  // Every carried thing is drawn with the arms it needs.
+  for (const kind of CARRIES) {
+    const p = people.find((x) => x.carry === kind);
+    assert.ok(p, kind);
+  }
+  crowd.dispose();
+});
+
+test('a stroller is pushed with both hands, ahead, its wheels on the ground', () => {
+  const crowd = createCrowd({ max: 2 });
+  const p = crowd.add({ ...PEOPLE.adult(3), carry: 'stroller' });
+  assert.equal(p.carry, 'stroller');
+  p.group.position.set(4, 0, -6);
+  p.setWalk(Math.PI / 2, 1); // the body at the bottom of its bob
+  crowd.sync({ x: 0, z: 0 });
+  assert.ok(p.armL.rotation.x > 0.5 && p.armR.rotation.x > 0.5, 'both arms forward');
+  assert.equal(crowd.meshes.wheel.count, 4);
+  const box = new THREE.Box3();
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < 4; i++) {
+    crowd.meshes.wheel.getMatrixAt(i, m);
+    box.setFromBufferAttribute(crowd.meshes.wheel.geometry.attributes.position).applyMatrix4(m);
+    near(box.min.y, 0, 'wheel touches the ground', 2e-3);
+    assert.ok(box.max.z < -6, 'wheels ahead of the person');
+  }
+  assert.equal(crowd.meshes.round.count, 1); // the bundle
+  crowd.dispose();
+});
+
+test('hanging bags stay off the ground, a cane reaches it', () => {
+  for (const h of [1.05, 1.45, 2.0]) {
+    for (const kind of ['bag', 'bags', 'briefcase', 'toolbox', 'lunchbox', 'suitcase', 'cane', 'umbrella']) {
+      const crowd = createCrowd({ max: 1 });
+      const p = crowd.add({ height: h, carry: kind });
+      p.setWalk(0, 0);
+      crowd.sync({ x: 0, z: 0 });
+      const box = new THREE.Box3();
+      const all = new THREE.Box3();
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < crowd.meshes.carry.count; i++) {
+        crowd.meshes.carry.getMatrixAt(i, m);
+        box.setFromBufferAttribute(BOX_POS).applyMatrix4(m);
+        all.union(box);
+      }
+      if (kind === 'cane') near(all.min.y, 0, `${kind} at ${h}`, 0.02);
+      else assert.ok(all.min.y > 0.02, `${kind} at ${h}: ${all.min.y}`);
+      crowd.dispose();
+    }
+  }
+});
+
+test('dress gives the same person a new look without adding anyone', () => {
+  const crowd = createCrowd({ max: 4 });
+  const p = crowd.add(lookFor({ seed: 9, role: 'adult', errand: 'work_go', day: 1 }));
+  crowd.sync({ x: 0, z: 0 });
+  const c = new THREE.Color();
+  const look = lookFor({ seed: 9, role: 'elder', errand: 'stroller', day: 2 });
+  p.dress({ ...look, coat: '#00ff00' });
+  crowd.sync({ x: 0, z: 0 });
+  assert.equal(crowd.people.length, 1);
+  assert.equal(p.height, look.height);
+  assert.equal(p.carry, 'stroller');
+  crowd.meshes.torso.getColorAt(0, c);
+  assert.equal(c.getHexString(), '00ff00');
+  p.dress({ height: 1.3 }); // no carry given: the stroller stays
+  assert.equal(p.carry, 'stroller');
+  p.dress({ height: 1.3, carry: null });
+  crowd.sync({ x: 0, z: 0 });
+  assert.equal(p.carry, null);
+  assert.equal(crowd.meshes.carry.count, 0);
+  assert.equal(crowd.meshes.wheel.count, 0);
+  crowd.dispose();
+});
+
+test('an arm the city lets go of goes back to what it was holding', () => {
+  const crowd = createCrowd({ max: 1 });
+  const p = crowd.add({ carry: 'briefcase' });
+  const held = p.armR.rotation.z;
+  p.setArmRaise('R', 2, 0.5); // a wave
+  p.clearArm('R');
+  near(p.armR.rotation.z, held, 'back to holding the case');
+  p.setWalk(1, 1);
+  near(p.armR.rotation.z, held, 'it does not swing');
+  crowd.dispose();
+});
+
+test('the hallway people get the wider looks, and the same number is the same person', () => {
+  assert.deepEqual(PEOPLE.adult(12), PEOPLE.adult(12));
+  assert.deepEqual(PEOPLE.child(3), PEOPLE.child(3));
+  const skins = new Set();
+  const styles = new Set();
+  for (let i = 0; i < 60; i++) {
+    skins.add(PEOPLE.adult(i).skin);
+    styles.add(PEOPLE.adult(i).hairStyle);
+  }
+  assert.ok(skins.size >= 10, `${skins.size} skins`);
+  assert.ok(styles.size >= 8, `${styles.size} styles`);
+  // makePerson builds every one of them, posed the same as the crowd's.
+  for (let i = 0; i < 30; i++) {
+    const q = makePerson({ ...PEOPLE.adult(i), glasses: '#222222', beard: true, skirt: '#445566', stoop: 0.8 });
+    assert.ok(q.meshCount > 10);
+    q.dispose();
+  }
 });

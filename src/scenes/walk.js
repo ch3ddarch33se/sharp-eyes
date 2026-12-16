@@ -6,7 +6,7 @@ import { createAnomalyFx, anomalyPlace } from './props/anomalyFx.js';
 import { makePerson, PEOPLE } from './props/people.js';
 import { ANOMALY_BY_ID, RANDOM_POOL } from '../data/anomalies.js';
 import { SCREEN_TEXT } from '../data/canon.js';
-import { dayData, CLOCK, BAND_LINES, CARDS } from '../data/days.js';
+import { dayData, CLOCK, BAND_LINES, WALKER_REST } from '../data/days.js';
 import { createLoopLogic, FORWARD, BACK } from '../game/loopLogic.js';
 import { createLoopSpace, hiddenFromLines } from '../game/loopSpace.js';
 import { createHesitation, createPacer, clockAfter, falseExitChance, fill } from '../game/walkRules.js';
@@ -727,7 +727,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
       // Up the stairs into the daylight. It is not a way out.
       taken += dt;
       hud.setFade('#fff6d8', smooth(clamp(taken / 1.1, 0, 1)));
-      hud.setCenterText(CARDS.walker.lines[0], smooth(clamp((taken - 0.9) / 1.0, 0, 1)));
+      hud.setCenterText(WALKER_REST, smooth(clamp((taken - 0.9) / 1.0, 0, 1)));
       if (taken >= 4.2) finish('walker');
       return;
     }

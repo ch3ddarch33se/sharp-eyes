@@ -17,6 +17,14 @@ export const WEST_LABELS = {
   bins: 'Open a bin', // NEW
   swing: 'Push the swing', // NEW
   tarp: 'Lift the tarpaulin', // NEW
+  underLook: 'Look under the shutter', // NEW
+  underGo: 'Go under the shutter', // NEW
+  tally: 'Look at the marks', // NEW
+  clockIn: 'Clock in', // NEW
+  clockInLate: 'Clock in late', // NEW
+  staffDoor: 'Try the staff door', // NEW
+  workWindow: 'Look through the window', // NEW
+  clockMachine: 'Look at the time clock', // NEW
 };
 
 // --- The old station ---------------------------------------------------------------------------
@@ -59,6 +67,26 @@ export const SHUTTER_DARK = 'There is no light under the shutter today.'; // NEW
 // The clock over the arch stopped at twenty to eight.
 export const CLOCK_TIME = { h: 7, m: 40 }; // NEW (the time the morning walks begin, more or less)
 
+// Low down at the shutter, for somebody crawling: it stands open by a forearm's width.
+export const SHUTTER_LOW = {
+  kind: 'look',
+  title: 'UNDER THE SHUTTER', // NEW
+  lines: [
+    'It stops a forearm short of the floor.', // NEW
+    'Cold air comes out along the tiles. The light is a long way back.', // NEW
+    'Somewhere in there, somebody is walking. When you stop, they stop.', // NEW
+  ],
+};
+// The first time you crawl down the corridor, each day.
+export const CORRIDOR_COLD = 'The air along the floor is much colder than the air above it.'; // NEW
+
+// Scratched low on the corridor tiles, by the shutter: marks in fours, ten groups of them.
+export const TALLY = {
+  kind: 'look',
+  title: 'MARKS', // NEW
+  lines: ['Scratches in the tiles, in groups of four. Ten groups.', 'Whoever made them gave up on the fifth line every time.'], // NEW
+};
+
 // --- Civic Safety Processing -----------------------------------------------------------------------
 
 // The old library's book-return slot, still in the new wall. Looked into, then posted into.
@@ -97,3 +125,43 @@ export const TARP = [
   'Slides and climbing frames, painted grey, stacked neatly.', // NEW
   'More tarpaulin. Folded.', // NEW
 ];
+
+// --- The evening job: LOST PROPERTY, at the long processing building --------------------------------
+
+// Over the staff door.
+export const STAFF_SIGN = ['LOST PROPERTY', 'EVENING SHIFT', 'STAFF ONLY']; // NEW
+
+// The staff door when it is not open for the shift. Which list depends on the time.
+export const STAFF_DOOR = {
+  early: [
+    'Locked. A card in the window says the shift starts at half past three.', // NEW
+    'Locked. Inside, somebody is wiping the tables down already.', // NEW
+  ],
+  closed: [
+    'Locked. The shift has started without you. Nobody looks up.', // NEW
+    'Locked. Through the glass, a hand stamps a card, then another.', // NEW
+  ],
+  weekend: [
+    'Locked. The tables are covered with sheets for the weekend.', // NEW
+    'Locked. The piles are still there under the sheets.', // NEW
+  ],
+};
+
+// Through the lit window: long tables, things sorted into piles.
+export const WORK_WINDOW = {
+  kind: 'look',
+  title: 'LOST PROPERTY', // NEW
+  lines: [
+    'Long tables under bright lights.', // NEW
+    'Gloves in one pile. Glasses in another, folded.', // NEW
+    'Small shoes, in pairs, sorted by size.', // NEW
+    'Nobody has written where any of it was found.', // NEW
+  ],
+};
+
+// The time clock beside the staff door.
+export const TIME_CLOCK = {
+  kind: 'look',
+  title: 'TIME CLOCK', // NEW
+  lines: ['A rack of cards, one for each worker.', 'Yours is there. The line for tomorrow is already filled in.'], // NEW
+};

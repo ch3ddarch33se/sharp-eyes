@@ -1,29 +1,37 @@
 import * as THREE from 'three';
 import { createMover, slipPast } from '../engine/collision.js';
 import { createWayfinder } from '../engine/wayfinder.js';
-import { createCityKit, createCameras } from './props/cityKit.js';
+import { createCityKit, createCameras, createLampLight } from './props/cityKit.js';
 import { buildCentre, buildBlocks, CITY } from './props/city.js';
 import { buildEast } from './props/eastSide.js';
 import { buildWest } from './props/westSide.js';
 import { createCityDoors } from './props/cityDoors.js';
 import { buildToys } from './props/cityToys.js';
+import { createLowDown } from './props/lowDown.js';
+import { createTraffic } from './props/traffic.js';
 import { createCrowd } from './props/crowd.js';
 import { cityRoutes } from './props/cityRoutes.js';
 import { createCityLife } from './props/cityLife.js';
 import { createInteractables, createStepper, clamp, smooth } from './sceneKit.js';
 import { talkPlace } from '../game/talkPlace.js';
+import { HOURS, darkness } from '../game/week.js';
+import { ALLIES_NEEDED } from '../game/life.js';
 import { SCREEN_TEXT } from '../data/canon.js';
 import { SIGNS } from '../data/uiText.js';
 import { CITIZEN, BAND_LINES } from '../data/days.js';
-import { THINGS, THING, PLACES, WORLD_SIGNS, CITY_HINTS, STREET_LINES, REPORTED, TAKEN } from '../data/world.js';
+import { THINGS, THING, PLACES, WORLD_SIGNS, CITY_HINTS, STREET_LINES, REPORTED } from '../data/world.js';
+import { ESCORT, WALK_CLOSED } from '../data/duties.js';
+import { ROLES } from '../data/routines.js';
 
 // The city: one open place, no order to anything. You come out of your front door and go
 // where you like. The Daily Walk is at the far end of the street, whenever you want it.
 //
-//   start({ from: 'home' | 'walk', day, walked, fresh })
-//   events: 'walk'   through the students' door: the hallway
-//           'home'   in at your own front door
-//           'taken'  the two people in grey coats have caught up with you
+//   start({ from: 'home' | 'walk' | 'school' | 'work', day, walked, fresh })
+//   events: 'walk'      through the students' door: the hallway
+//           'home'      in at your own front door
+//           'taken'     the two people in grey coats have caught up with you
+//           'escorted'  the same two, but only to walk you to the Daily Walk
+//           'lost'      you got away from them
 //
 // The place itself is in src/scenes/props/ (city, eastSide, westSide, cityDoors, cityToys),
 // the people in cityLife, and every word in src/data/. This file joins them to the player.
@@ -79,6 +87,8 @@ export function throughBuilding(ax, az, bx, bz, blocks) {
 export function createCity(ctx) {
   const { view, controls, hud, captions, sound } = ctx;
   const rng = ctx.rng || Math.random;
+  const me = ctx.life || null; // the player's day, clock and money (src/game/life.js)
+  const minutes = () => (me ? me.minutes : 8 * 60);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
@@ -107,6 +117,18 @@ export function createCity(ctx) {
     sound,
     noticed: (id) => ctx.notice(id),
     rng,
+    // The day, the money and the trouble (src/main.js carries these out).
+    minutes,
+    day: () => day,
+    credits: () => (me ? me.credits : 0),
+    spend: (n) => !!me && me.spend(n),
+    allies: () => (me ? me.allies.length : 0),
+    suspect: (n, why) => ctx.suspect?.(n, why),
+    duty: (what) => ctx.duty?.(what),
+    ending: (id) => ctx.ending?.(id),
+    leave: (how) => ctx.ending?.(how), // 'bus', 'under' and 'lost' are the names of their endings
+    memory: () => ctx.memory?.() || [],
+    objective: (text) => ctx.objective?.(text),
   };
 
   // --- The place ---
@@ -128,15 +150,25 @@ export function createCity(ctx) {
   const built = [centre.part, ...blocks.parts, ...east.parts, ...west.parts];
   const seats = built.flatMap((p) => p.seats || []);
   const toys = buildToys(kit, { things: THING, io, rng, seats });
-  const parts = [...built, toys.part];
+  const lowDown = createLowDown(kit, { io, rng }); // what people leave where nobody looks
+  const parts = [...built, toys.part, lowDown.part];
+  // The cars and the bus. (The people are made further down; nobody asks for them before that.)
+  const traffic = createTraffic(kit, { io, rng, people: () => life.people, parts });
   for (const p of parts) scene.add(p.group);
+  scene.add(traffic.group);
   if (toys.group) scene.add(toys.group);
   const A = { ...centre.anchors, ...blocks.anchors, ...east.anchors, ...west.anchors };
+  // Where you stand when school or work lets you out: a step from the door, your back to it.
+  const staffDoor = west.spots.find((s) => s.id === 'west:staffDoor');
+  A.schoolSpawn = { x: A.schoolDoor.x - 1.5, z: A.schoolDoor.z, yaw: Math.PI / 2 };
+  A.workSpawn = { x: staffDoor.pos.x + 1.5, z: staffDoor.pos.z, yaw: -Math.PI / 2 };
 
   const doors = createCityDoors(kit, { io, rng, extra: [{ id: 'wellness', pos: A.wellnessDoor }] });
   scene.add(doors.group);
   const cameras = createCameras(kit.lampHeads);
   scene.add(cameras.group);
+  const lampLight = createLampLight(kit.lamps);
+  scene.add(lampLight.mesh);
 
   // --- Where the player may walk ---
   const walkable = parts.flatMap((p) => p.walkable);
@@ -144,7 +176,7 @@ export function createCity(ctx) {
   const mover = createMover({ walkable, colliders, radius: 0.3 });
 
   // --- The people ---
-  const crowd = createCrowd({ max: 72 });
+  const crowd = createCrowd({ max: 96 });
   scene.add(crowd.group);
   const life = createCityLife({
     crowd,
@@ -156,10 +188,16 @@ export function createCity(ctx) {
     io,
     rng,
     day: 1,
+    doors: kit.doors,
+  });
+  life.on('door', ({ door, open } = {}) => {
+    if (open) doors.pass(door);
   });
 
   function constrain(x, z, px, pz) {
-    const p = mover.constrain(x, z, px, pz);
+    let p = mover.constrain(x, z, px, pz);
+    const car = traffic.block(p.x, p.z, px, pz);
+    if (car) p = mover.constrain(car.x, car.z, px, pz);
     const round = slipPast(p.x, p.z, px, pz, shown(), PERSON_ROOM);
     return round ? mover.constrain(round.x, round.z, px, pz) : p;
   }
@@ -181,13 +219,14 @@ export function createCity(ctx) {
     clear: (it) => it.through || !throughBuilding(eyeAt.x, eyeAt.z, it.pos.x, it.pos.z, kit.blocks),
   });
   const steps = createStepper(controls, () => sound.footstep());
-  const listeners = { walk: new Set(), home: new Set(), taken: new Set() };
+  const listeners = { walk: new Set(), home: new Set(), taken: new Set(), escorted: new Set(), lost: new Set() };
   const emit = (name, arg) => listeners[name].forEach((fn) => fn(arg));
 
   // Today's state.
   let day = 1;
   let walked = false;
-  let t = 0; // seconds spent outside today
+  let seenAt = 0; // what time it was when the player was last out here
+  let escorting = false; // the two in grey coats have only come to fetch you for the walk
   let slow = 0; // counts up to the next of the checks that need not run every frame
   let doorTarget = 0; // the students' door
   let doorOpen = 0;
@@ -199,8 +238,9 @@ export function createCity(ctx) {
   let report = null; // { t, stage }: what happens after somebody reports you
   let alert = 0; // seconds for which every camera watches
   let lookUpSeen = false;
+  let lookingUp = 0; // seconds spent looking up in the square, once there are enough of you
   let mood = '';
-  let restedLine = 0; // seconds until you say how nice the Centre was
+  let goneToday = []; // keys of the people who are not there any more
   const seen = new Set(); // places walked into today
 
   const point = (v) => (v && v.isVector3 ? v : new THREE.Vector3(v.x, v.y ?? 1.4, v.z));
@@ -212,7 +252,7 @@ export function createCity(ctx) {
     lamppost: { pos: lampSign, radius: 2.3, minDot: 0.9 },
     plaque: { pos: A.statuePlaque, radius: 3, minDot: 0.82 },
     news: { pos: A.news, radius: 15, minDot: 0.95, through: true },
-    vigilance: { pos: A.flyer, radius: 2.2, minDot: 0.85 },
+    vigilance: { pos: A.flyer, radius: 2.2, minDot: 0.85, from: () => controls.x > A.flyer.x }, // it is on the kiosk's back
     okafor: { pos: A.okaforWindow, radius: 2.8, minDot: 0.86 },
     wellness: { pos: A.wellnessSign, radius: 8.5, minDot: 0.9, through: true },
     fence: { pos: A.fence, radius: 3.6, minDot: 0.8 },
@@ -236,7 +276,7 @@ export function createCity(ctx) {
       ...at,
       pos: point(at.pos),
       label: thing.label,
-      enabled: () => !leaving && (thing.when !== 'after' || walked || day > 1),
+      enabled: () => !leaving && (thing.when !== 'after' || walked || day > 1) && (!at.from || at.from()),
       use() {
         ctx.notice(thing.id);
         ctx.read({ kind: thing.kind, title: thing.title, lines: thing.lines, small: thing.small });
@@ -290,23 +330,26 @@ export function createCity(ctx) {
     pos: point(A.kioskScreen),
     radius: 2.5,
     minDot: 0.75,
+    bonus: 0.1, // whoever is waiting beside it
+    enabled: () => controls.x < A.flyer.x, // from the front: a flyer hangs on its back
     label: CITY_HINTS.kiosk,
     use() {
       // The first time after somebody reported you, it has something to add.
       const also = ctx.reports() > 0 && !kioskTold ? REPORTED.kiosk.replace('{number}', CITIZEN.number) : '';
-      if (!ctx.talkTo('kiosk', { place: talkPlace({ character: 'kiosk', walked }), also })) return;
+      if (!ctx.talkTo('kiosk', { place: talkPlace({ character: 'kiosk', walked }), also, about: aboutThem('kiosk') })) return;
       talkingTo = 'kiosk';
       if (also) kioskTold = true;
     },
   });
   let kioskTold = false;
 
-  for (const spot of [...east.spots, ...west.spots, ...toys.spots, ...doors.spots]) items.add(spot);
+  for (const spot of [...east.spots, ...west.spots, ...toys.spots, ...doors.spots, ...lowDown.spots, ...traffic.spots]) items.add(spot);
   // Nobody sits down on top of somebody.
   const taken = (at) => life.people.some((p) => p.sitting && p.person.group.visible && Math.hypot(p.x - at.x, p.z - at.z) < 0.7);
   for (const spot of toys.spots) if (spot.id.startsWith('bench')) spot.enabled = () => !taken(spot.pos);
 
-  // Everybody can be spoken to.
+  // Everybody can be spoken to, by what they are: nobody out here gives a name.
+  const roleOf = (p) => (ROLES[p.role] || ROLES.adult).label;
   for (const p of life.people) {
     items.add({
       id: `person:${p.key}`,
@@ -314,27 +357,43 @@ export function createCity(ctx) {
       radius: 2.7,
       minDot: 0.82,
       bonus: 0.06, // a person standing in front of a door is who you meant
-      label: p.label,
+      label: () => (p.label() ? CITY_HINTS.talkTo.replace('{who}', roleOf(p).toLowerCase()) : ''),
       enabled: () => p.person.group.visible,
       use() {
         life.talkStart(p.key);
         talkingTo = p.key;
         const place = talkPlace({ character: p.character, mood: p.place, atSchool: p.kind === 'yard', walked, day });
-        if (!ctx.talkTo(p.character, { place })) talkEnded({ act: '' });
+        if (!ctx.talkTo(p.character, { place, about: aboutThem(p.key), name: roleOf(p) })) talkEnded({ act: '' });
       },
     });
   }
 
-  // The conversation is over. `act` is how it ended: '', 'leaves' or 'reports'.
-  function talkEnded({ act = '' } = {}) {
+  // Who this is, what they are out for, how well they know you, and what time it is.
+  function aboutThem(key) {
+    const who = life.about?.(key) || { person: key };
+    return { ...who, ...(ctx.moment ? ctx.moment(who.person || key) : {}) };
+  }
+
+  // The conversation is over. `act` is how it ended: '' (you left it), 'leaves', 'reports',
+  // or something they have agreed to do: 'follows', 'waits', 'goes' (`where`).
+  function talkEnded({ act = '', where = '' } = {}) {
     const who = talkingTo;
     talkingTo = null;
-    if (who && who !== 'kiosk') life.talkEnd(who, act);
+    if (who && who !== 'kiosk') {
+      const willing = act === 'follows' || act === 'waits' || act === 'goes';
+      life.talkEnd(who, willing ? '' : act);
+      if (willing) life.obey?.(who, act, { place: where });
+    }
     if (act === 'reports') reported();
   }
 
   // --- The walk's door ---
   function scan() {
+    if (minutes() >= HOURS.walkCloses) {
+      sound.blip?.();
+      hud.setBandLine(WALK_CLOSED, 4200);
+      return;
+    }
     doorTarget = 1;
     centre.setScannerLight('#35d07f');
     sound.blip?.();
@@ -378,22 +437,32 @@ export function createCity(ctx) {
       report.stage += 1;
     }
   }
+  // 16:00 and no walk yet: the same two, straight away, only to take you there.
+  function fetch() {
+    if (leaving || report || life.officials.state === 'coming') return;
+    escorting = true;
+    life.alarm(2);
+  }
   life.on('coming', () => {
-    alert = 60;
-    io.say(REPORTED.hint);
+    alert = escorting ? 20 : 60;
+    io.say(escorting ? ESCORT.coming : REPORTED.hint);
   });
   life.on('lost', () => {
     report = null;
     alert = 0;
+    escorting = false;
     io.say(REPORTED.lost);
+    emit('lost');
   });
   life.on('caught', () => {
     if (leaving) return;
     leaving = true;
+    const how = escorting && !report ? 'escorted' : 'taken';
     report = null;
     alert = 0;
+    escorting = false;
     controls.stop();
-    emit('taken');
+    emit(how);
   });
 
   // --- What people say to each other, when the player is close enough to hear ---
@@ -406,7 +475,7 @@ export function createCity(ctx) {
   });
 
   // --- Each visit ------------------------------------------------------------------------------------
-  function start({ from = 'home', day: d = 1, walked: w = false, fresh = true, rested: r = false } = {}) {
+  function start({ from = 'home', day: d = 1, walked: w = false, fresh = true } = {}) {
     day = d;
     walked = !!w;
     leaving = false;
@@ -414,29 +483,46 @@ export function createCity(ctx) {
     seat.on = false;
     report = null; // whatever was said before you went indoors is over
     alert = 0;
+    escorting = false;
+    lookingUp = 0;
     doorTarget = 0;
     doorOpen = 0;
     centre.setDoorOpen('students', 0);
     centre.setScannerLight(null);
     kit.setCrosswalkColor(walked || day > 1 ? RED : '#f2f2ee');
+    const now = minutes();
+    const today = { day, minutes: now, memory: io.memory() };
+    const informed = me ? me.informed : [];
     if (fresh) {
-      t = 0;
       kioskTold = false;
       lookUpSeen = false;
-      restedLine = r ? 3 : 0;
       seen.clear();
-      const seed = Math.floor(rng() * 1e9);
-      life.start({ day, walked });
-      doors.reset({ day, seed });
-      toys.reset({ day });
-      east.reset({ day });
-      west.reset({ day });
+      // Whoever you told the kiosk about: the house stands empty, all of it.
+      doors.reset({
+        day,
+        minutes: now,
+        seed: Math.floor(rng() * 1e9),
+        lived: life.lived,
+        gone: informed.map((key) => life.doorOf(key)).filter((i) => i >= 0),
+      });
+      toys.reset(today);
+      east.reset(today);
+      west.reset(today);
+      lowDown.reset(today);
+      if (day === 1) traffic.reset({ ...today, ticket: false });
+      else traffic.reset(today);
+      const gone = [...informed, ...doors.emptied().flatMap((i) => life.livingAt(i))];
+      life.start({ ...today, walked, gone });
+      goneToday = gone;
+    } else if (now - seenAt > 12) {
+      life.start({ ...today, walked, gone: goneToday }); // hours have gone by: other people are out now
     }
+    seenAt = now;
     // Out of your own door: it swings shut behind you.
     homeOpen = from === 'home' ? 1 : 0;
     homeTarget = homeOpen;
     doors.openHome(homeOpen);
-    const s = from === 'walk' ? A.exitSpawn : A.spawn;
+    const s = { walk: A.exitSpawn, school: A.schoolSpawn, work: A.workSpawn }[from] || A.spawn;
     controls.frozen = false;
     controls.canMove = true;
     controls.eye = 1.6;
@@ -459,10 +545,12 @@ export function createCity(ctx) {
   }
 
   const player = { x: 0, z: 0, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  const hourNow = { minutes: 0 };
   const watched = new THREE.Vector3();
 
   function update(dt) {
-    t += dt;
+    seenAt = minutes();
+    hourNow.minutes = seenAt;
     player.x = controls.x;
     player.z = controls.z;
     player.yaw = controls.yaw;
@@ -481,6 +569,8 @@ export function createCity(ctx) {
     toys.update(dt, player);
     east.update(dt, player);
     west.update(dt, player);
+    lowDown.update(dt, player);
+    traffic.update(dt, player, hourNow);
     updateReport(dt);
 
     doorOpen += (doorTarget - doorOpen) * Math.min(1, dt * 3.2);
@@ -494,8 +584,6 @@ export function createCity(ctx) {
       homeOpen = homeTarget > homeOpen ? Math.min(1, homeOpen + dt * 2.4) : Math.max(0, homeOpen - dt * 1.6);
       doors.openHome(smooth(homeOpen));
     }
-    // After a night at the Centre, the only thing you can think of to say.
-    if (restedLine > 0 && (restedLine -= dt) <= 0) io.say(TAKEN.back, CITY_HINTS.you);
     // Walking up to the open doorway is enough: no key needed.
     const E = CITY.PLAZA.z1;
     if (doorOpen > 0.8 && !leaving && player.z < E + 0.85 && Math.abs(player.x - CITY.STUDENTS_X) < 0.6) enterWalk();
@@ -562,9 +650,16 @@ export function createCity(ctx) {
       hud.bandWarn(BAND_LINES.hesitation);
       io.say(STREET_LINES.lookedUp);
     }
+    // Enough of you have noticed. In the square, somebody has to look up first.
+    const S = CITY.SQUARE;
+    const inSquare = controls.z < S.z0 && controls.z > S.z1 && Math.abs(controls.x) < 12;
+    lookingUp = me && me.allies.length >= ALLIES_NEEDED && inSquare && controls.pitch > 0.6 && !leaving ? lookingUp + dt : 0;
+    if (lookingUp > 1.2) {
+      lookingUp = 0;
+      io.ending('lookup');
+    }
     updateSound();
     updateLight();
-    void dt;
   }
 
   function updateSound() {
@@ -583,23 +678,45 @@ export function createCity(ctx) {
     }
   }
 
-  // The day goes by slowly: a white morning, a warm afternoon, and after ten minutes or so an
-  // evening that nobody has to go home for.
-  const MORNING = { sky: new THREE.Color('#dfe6ea'), sun: new THREE.Color('#ffffff'), ground: new THREE.Color('#c9c9c4'), hemi: 2.2, level: 1.0 };
-  const AFTERNOON = { sky: new THREE.Color('#e9e2d2'), sun: new THREE.Color('#ffe9c4'), ground: new THREE.Color('#cfc5b4'), hemi: 2.05, level: 1.15 };
-  const EVENING = { sky: new THREE.Color('#b9a9b4'), sun: new THREE.Color('#ffb98a'), ground: new THREE.Color('#8f8794'), hemi: 1.45, level: 0.75 };
+  // The light of the hour: a white morning, a warm afternoon, a long dusk, and then the lamps.
+  const hour = (h) => h * 60;
+  const LIGHTS = [
+    [hour(0), '#1f2634', '#8fa3c8', '#23272f', 0.85, 0.16, -30, 55],
+    [hour(5), '#1f2634', '#8fa3c8', '#23272f', 0.85, 0.16, -30, 55],
+    [hour(6.5), '#d8cfca', '#ffe0bd', '#b7b0a8', 1.75, 0.8, -60, 26],
+    [hour(8), '#dfe6ea', '#ffffff', '#c9c9c4', 2.2, 1.0, -30, 60],
+    [hour(12), '#e3e9ea', '#ffffff', '#cdccc6', 2.25, 1.1, 0, 68],
+    [hour(16), '#e9e2d2', '#ffe9c4', '#cfc5b4', 2.05, 1.15, 28, 44],
+    [hour(18.4), '#e2bf98', '#ffb27c', '#a8988a', 1.6, 1.0, 46, 20],
+    [hour(19.6), '#8c7d95', '#e2916f', '#6d6876', 1.2, 0.5, 58, 10],
+    [hour(20.6), '#232a3a', '#8fa3c8', '#282d37', 0.9, 0.18, -30, 55],
+    [hour(26), '#1f2634', '#8fa3c8', '#23272f', 0.85, 0.16, -30, 55],
+  ].map(([at, sky, sunColour, ground, hemiLevel, level, x, y]) => ({
+    at, sky: new THREE.Color(sky), sun: new THREE.Color(sunColour), ground: new THREE.Color(ground), hemi: hemiLevel, level, x, y,
+  }));
+  const WINDOW_LIGHT = new THREE.Color('#f0b865');
+  const LAMP_DAY = new THREE.Color('#6a6860');
+  const LAMP_NIGHT = new THREE.Color('#fff0cc');
   function updateLight() {
-    const p = clamp((t + (walked ? 150 : 0)) / 600, 0, 1) * 2; // 0 morning, 1 afternoon, 2 evening
-    const a = p < 1 ? MORNING : AFTERNOON;
-    const b = p < 1 ? AFTERNOON : EVENING;
-    const k = p < 1 ? p : p - 1;
+    const now = minutes();
+    let i = 1;
+    while (i < LIGHTS.length - 1 && LIGHTS[i].at < now) i += 1;
+    const a = LIGHTS[i - 1];
+    const b = LIGHTS[i];
+    const k = smooth(clamp((now - a.at) / (b.at - a.at), 0, 1));
     scene.background.lerpColors(a.sky, b.sky, k);
     scene.fog.color.copy(scene.background);
     hemi.groundColor.lerpColors(a.ground, b.ground, k);
     hemi.intensity = a.hemi + (b.hemi - a.hemi) * k;
     sun.color.lerpColors(a.sun, b.sun, k);
     sun.intensity = a.level + (b.level - a.level) * k;
-    sun.position.set(-30 + 70 * (p / 2), 60 - 35 * (p / 2), 20);
+    sun.position.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 20);
+    const dark = darkness(now);
+    lampLight.set(dark);
+    kit.mats.lamp.emissive.lerpColors(LAMP_DAY, LAMP_NIGHT, dark);
+    // Curtains lit from inside, until curfew.
+    const home = clamp((now - HOURS.bedtime) / 60, 0, 1) * (1 - 0.85 * clamp((now - HOURS.curfew - 15) / 25, 0, 1));
+    kit.mats.curtain.emissive.copy(WINDOW_LIGHT).multiplyScalar(home * 0.75);
   }
 
   return {
@@ -636,12 +753,18 @@ export function createCity(ctx) {
     crowd,
     cameras,
     doors,
+    traffic,
     kit,
     parts,
     items,
+    get things() {
+      return items.all;
+    },
     mover,
     anchors: A,
     reported,
+    fetch,
+    minutes,
     get talkingTo() {
       return talkingTo;
     },

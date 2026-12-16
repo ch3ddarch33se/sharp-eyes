@@ -22,8 +22,11 @@ export function createHud(root, { keyLabel = () => 'E' } = {}) {
   const band = el(
     'div',
     'band',
-    `<div class="band-title"><span>${BAND_LINES.title}</span><span class="band-clock"></span><span class="band-led"></span></div><div class="band-line"></div><div class="band-meter"><div class="band-meter-fill"></div></div>`,
+    `<div class="band-title"><span class="band-name">${BAND_LINES.title}</span><span class="band-clock"></span><span class="band-led"></span></div><div class="band-due"></div><div class="band-line"></div><div class="band-meter"><div class="band-meter-fill"></div></div>`,
   );
+  const bandName = band.querySelector('.band-name');
+  const bandDue = band.querySelector('.band-due');
+  let dueShown = ''; // what the list says now, so that it is only drawn when it changes
   const bandLine = band.querySelector('.band-line');
   const bandClock = band.querySelector('.band-clock');
   const bandMeter = band.querySelector('.band-meter');
@@ -94,6 +97,25 @@ export function createHud(root, { keyLabel = () => 'E' } = {}) {
     setClock(text, late = false) {
       bandClock.textContent = text || '';
       bandClock.classList.toggle('late', !!late);
+    },
+    // The weekday on the band (its own name without one), and the clock beside it.
+    setDay(text) {
+      const t = text || BAND_LINES.title;
+      if (bandName.textContent !== t) bandName.textContent = t;
+    },
+    // What is still to be done today, and the money: [{ text, at, late }]. Null: nothing.
+    setDue(items, money = '') {
+      const key = items ? `${money}|${items.map((i) => `${i.text}${i.at}${i.late}`).join('|')}` : '';
+      if (key === dueShown) return;
+      dueShown = key;
+      bandDue.replaceChildren();
+      if (!items) return;
+      for (const i of items) {
+        const row = el('div', i.late ? 'band-row late' : 'band-row');
+        row.append(el('span', '', plain(i.text)), el('span', '', plain(i.at)));
+        bandDue.append(row);
+      }
+      if (money) bandDue.append(el('div', 'band-money', plain(money)));
     },
     // The hesitation meter on the band, 0 to 1. Pass null to put it away.
     setMeter(level) {
@@ -167,6 +189,7 @@ export function createHud(root, { keyLabel = () => 'E' } = {}) {
       hud.setBlink(0);
       hud.setDim(0);
       hud.setClock('');
+      hud.setDue(null);
       hud.setMeter(null);
       hud.setBandVisible(true);
     },
@@ -227,10 +250,11 @@ export function controlHint(bindings) {
     'Mouse to look',
     `${k('forward')}${k('left')}${k('back')}${k('right')} to move`,
     `${k('run')} run`,
+    `${k('crouch')} crawl`,
     `${k('jump')} jump`,
     `${k('use')} or click to use and talk`,
     `${k('map')} map`,
-    `${k('notes')} things you noticed`,
+    `${k('notes')} what you noticed`,
     '<kbd>Esc</kbd> close or menu',
   ].join(' · ');
 }

@@ -9,12 +9,15 @@
 // where they have been.
 
 // Asking the way somewhere, however it is put.
-const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'find', 'direction', 'how far'];
+const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'direction', 'how far'];
 
 export default {
   id: 'citizen',
   name: 'Citizen',
-  hint: 'Ask about the walk, the way, the square…',
+  voiced: true, // speaks as the person the city says they are (about.role), from common.js
+  role: 'adult',
+  borrow: { child: 'secondGrader' }, // a child answers questions about things the way the second grader does
+  hint: 'Say hi. Ask where they are going…', // NEW
   greeting: [
     'Sorry, I\'m in a bit of a hurry. What is it?',
     'Yes? Quickly, please.',
@@ -25,7 +28,7 @@ export default {
     // Directions come first, and each place has its own answer.
     {
       id: 'way_walk',
-      keywords: ['the walk', 'daily walk', 'hallway', 'corridor', 'exit', 'entrance', 'scanner'],
+      keywords: ['the walk', 'daily walk', 'hallway', 'corridor', 'entrance', 'scanner'],
       also: WAY,
       lines: [
         'The Daily Walk? End of the street, past the square.',
@@ -40,18 +43,20 @@ export default {
     },
     {
       id: 'way_home',
-      keywords: ['my home', 'my house', 'my door', 'my street', 'i live', 'way home', 'blue door'],
-      also: WAY,
+      keywords: ['my home', 'my house', 'my door', 'my street', 'i live', 'way home', 'get home', 'blue door'],
+      also: [...WAY, 'find', 'get home'],
       lines: ['Yours is the blue door, isn\'t it? Bottom of the street. Everyone else\'s is grey.'],
     },
     {
       id: 'way_school',
       keywords: ['school', 'eastgate', 'elementary'],
+      also: WAY,
       lines: ['Eastgate Elementary is at the east end of the street.'],
     },
     {
       id: 'way_station',
       keywords: ['station', 'train'],
+      also: WAY,
       lines: ['The old station is at the west end. It\'s closed. Nothing down there.'],
     },
     {

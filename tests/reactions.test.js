@@ -109,3 +109,17 @@ test('the files keep their shape and their voices', () => {
   // The second grader tells the teacher.
   assert.ok(REACTIONS.secondGrader.danger.first.some((l) => /teacher|telling/i.test(l)));
 });
+
+test('kindness never assumes home is safe', () => {
+  for (const [id, r] of Object.entries(REACTIONS)) {
+    if (id === 'mom') continue; // she is the one at home, and she is asking
+    for (const line of r.hurt.first) {
+      assert.ok(!/\b(at home|tell mom|someone at home)\b/i.test(line), `${id}: ${line}`);
+      assert.ok(!/helpline|hotline/i.test(line), `${id}: ${line}`);
+    }
+  }
+  assert.ok(REACTIONS.kiosk.hurt.first.includes('YOU ARE NOT ALONE. Please talk to someone you trust today.'));
+  assert.ok(REACTIONS.default.hurt.first.some((l) => /Who do you trust most\?/.test(l)));
+  // The player has no name.
+  for (const r of Object.values(REACTIONS)) for (const e of Object.values(r)) for (const line of [...(e.first || []), ...(e.again || [])]) assert.ok(!/\bDaniel\b/.test(line), line);
+});

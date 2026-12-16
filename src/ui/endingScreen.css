@@ -1,0 +1,169 @@
+/* The card after an ending. Black, large, few words; the colour of the doors tells the kind. */
+.ending-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5vh 6vw;
+  background: #000;
+  color: #ecebe6;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  text-align: center;
+  user-select: none;
+  cursor: default;
+  animation: ending-in 1.2s ease-out both;
+}
+
+@keyframes ending-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ending-box {
+  max-width: 46em;
+  width: 100%;
+}
+
+.ending-counter {
+  font-size: 1.05em;
+  letter-spacing: 0.32em;
+  color: #8d8b85;
+  margin-bottom: 1.2em;
+}
+
+.ending-new {
+  display: inline-block;
+  margin-left: 1em;
+  padding: 0.12em 0.5em;
+  font-size: 0.8em;
+  letter-spacing: 0.2em;
+  color: #000;
+  background: #e9c95a;
+  border-radius: 0.2em;
+  vertical-align: 0.1em;
+}
+
+.ending-title {
+  margin: 0 0 0.9em;
+  font-size: clamp(2.2em, 6vw, 4.2em);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+}
+
+.kind-bad .ending-title {
+  color: #e7d8d4;
+}
+
+.kind-good .ending-title {
+  color: #f3e7c4;
+}
+
+.ending-lines {
+  min-height: 7.5em;
+  margin-bottom: 1.8em;
+}
+
+.ending-line {
+  margin: 0 0 0.55em;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-style: italic;
+  font-size: clamp(1.15em, 2.4vw, 1.5em);
+  line-height: 1.4;
+  color: #d6d4cd;
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+
+.ending-line.show {
+  opacity: 1;
+}
+
+/* Twelve little doors. */
+.ending-doors {
+  display: flex;
+  justify-content: center;
+  gap: 0.7em;
+  margin-bottom: 0.8em;
+}
+
+.ending-door {
+  width: 2.1em;
+  height: 3.3em;
+  border-radius: 1.05em 1.05em 0.1em 0.1em;
+  border: 2px solid #3a3a3a;
+  background: #111;
+  color: #4a4a4a;
+  font-size: 1em;
+  line-height: 3.3em;
+  font-weight: 700;
+}
+
+.ending-door.lit.kind-bad {
+  background: #8f4b45;
+  border-color: #b8726a;
+}
+
+.ending-door.lit.kind-strange {
+  background: #5b9bc9;
+  border-color: #8dbde0;
+}
+
+.ending-door.lit.kind-good {
+  background: #e9c95a;
+  border-color: #f6e19a;
+}
+
+.ending-door.current {
+  outline: 3px solid #ecebe6;
+  outline-offset: 4px;
+}
+
+.ending-tally {
+  font-size: 0.95em;
+  letter-spacing: 0.26em;
+  color: #77756f;
+  margin-bottom: 2.2em;
+}
+
+.ending-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 1.2em;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+.ending-buttons.show {
+  opacity: 1;
+}
+
+.ending-button {
+  font: inherit;
+  font-size: 1.15em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding: 0.7em 1.8em;
+  color: #000;
+  background: #ecebe6;
+  border: 0;
+  border-radius: 0.2em;
+  cursor: pointer;
+}
+
+.ending-button.quiet {
+  color: #ecebe6;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #6f6d68;
+}
+
+.ending-button:hover,
+.ending-button:focus-visible,
+.ending-button:focus {
+  outline: 3px solid #e9c95a;
+  outline-offset: 4px;
+}

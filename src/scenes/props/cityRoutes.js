@@ -135,6 +135,20 @@ export function cityRoutes() {
     // Over the north road beside the avenue, and down the avenue's far pavement.
     line(id('nRoadS', innerX), id('nRoadN', innerX));
     line(id('nRoadS', outerX), id('nRoadN', outerX));
+
+    // Out past the end of the south road: the school (east) and the station (west), both doors
+    // facing the city at z -27, and on the north road the processing building (west) and the
+    // building site by the wall (east).
+    const gate = add(`${p}.gate`, X(44.5), -27);
+    line(id('sRoadN', xEnd), gate);
+    line(id('sRoadS', xEnd), gate);
+    if (s > 0) {
+      line(gate, add('e.yard', 53, -27), add('door.school', 61.2, -26));
+      line(id('nRoadS', nEnd), add('e.site', 52, -71), add('wall.site', 59.5, -73));
+    } else {
+      line(gate, add('w.forecourt', -50, -27), add('door.station', -56.8, -27));
+      line(id('nRoadS', nEnd), add('w.portico', -49.5, -71.5), add('door.work', -54.2, -73));
+    }
   }
   return createRoutes({ nodes, edges });
 }

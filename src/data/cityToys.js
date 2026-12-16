@@ -133,7 +133,7 @@ export const SUGGESTION_THANKS = [
 // --- The notice board ---
 // One notice each time you look. `days` lists the days it is up (missing: every day).
 export const NOTICES = [
-  { title: 'TODAY', lines: ['Day {day} of the Daily Walk.', 'Every walk begins clean.'] }, // NEW, then bible (the slogan)
+  { title: 'TODAY', lines: ['Another {weekday} of the Daily Walk.', 'Every walk begins clean.'] }, // NEW, then bible (the slogan)
   { title: 'FOUND', lines: ['One glove. Left.', 'The owner may collect it at the Wellness Centre.'] }, // NEW
   { title: 'ROOM TO LET', lines: ['Furnished. Curtains included.', 'The last tenant no longer needs it.'] }, // NEW
   { title: 'BOOK CLUB', lines: ['This month: the Civic Handbook, chapter one.', 'Next month: chapter one.'] }, // NEW
@@ -156,23 +156,24 @@ export const NOTICE_FOOTERS = [
 ];
 
 // --- The bus stop ---
-// The timetable: each route is either LATE or left at a time that has already gone.
-export const BUS_ROUTES = ['1  NORTH ROAD', '2  EASTGATE ELEMENTARY', '3  THE SQUARE', '4  THE EDGE', '5  HOME']; // NEW
-export const BUS_STATUS = ['LATE', 'LATE', 'VERY LATE', 'LEFT {time}', 'LEFT {time}', 'LEFT {time}']; // NEW
+// The timetable: every route goes OUT OF TOWN, and every bus is on time. (The bus does come:
+// src/scenes/props/traffic.js.)
+export const BUS_ROUTES = ['1  OUT OF TOWN', '2  OUT OF TOWN (VIA THE SQUARE)', '3  OUT OF TOWN (EXPRESS)', '4  OUT OF TOWN (STOPPING)', '5  OUT OF TOWN (LAST)']; // NEW
+export const BUS_STATUS = ['ON TIME', 'ON TIME', 'DUE', 'DUE {time}', 'EVERY FEW MINUTES', 'ARRIVING']; // NEW
 export const BUS_TIMES = ['06:52', '06:58', '07:04', '07:11', '07:16', '07:23', '07:29']; // NEW
 export const BUS_FOOTERS = [
-  'Buses run on time. Please arrive earlier.', // NEW
-  'Waiting is a kind of walking.', // NEW
-  'Your bus has been noted as missed.', // NEW
-  'There is no need to run.', // NEW
+  'Buses run on time. So do you.', // NEW
+  'Tickets from the machine only. 60 credits.', // NEW
+  'Please face the front for the whole journey.', // NEW
+  'Every bus comes back.', // NEW
   'The next bus is the one after this one.', // NEW
   'Sit, and keep your eyes on the road.', // NEW
 ];
 export const BUS_BELL = [
-  'Ding. Your request for a bus has been logged.', // NEW
-  'Ding. A bus is on its way, in general.', // NEW
+  'Ding. The driver has been told you are waiting.', // NEW
+  'Ding. Your bus is already on its way round.', // NEW
   'Ding. Thank you for waiting. Please continue.', // NEW
-  'Ding. Nobody comes. The bell seems pleased anyway.', // NEW
+  'Ding. Somewhere, a bus slows down a little.', // NEW
   'Ding. Your place in the queue is first, and also last.', // NEW
   'Ding. Please do not ring again. It has been heard.', // NEW
 ];

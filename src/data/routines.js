@@ -46,5 +46,9 @@ export const ERRANDS = {
   evening: { doing: 'You are out for a little air before it gets dark.', say: ['Out for some air before the lamps come on.', 'Once round the square, then in. I like to be in.'] },
   late: { doing: 'You are late and almost running.', say: ['Late! I\'m late. Sorry. Late.', 'Can\'t stop. I\'ve been late twice this month.'] },
   watch: { doing: 'You are standing about, watching the street, as if you were waiting for somebody.', say: ['Oh, nothing. Enjoying the morning. How are you finding everything?', 'Waiting for a friend. You look like you want to talk about something.'] },
+  school_drop: { doing: 'You have just left your child at the school gate and you are walking home.', say: ['Dropped off. Waved. Nobody waved back. That\'s normal now.', 'Home, then out again. The day is mostly in between.'] }, // NEW
+  follow: { doing: 'You are walking along with the person you were just talking to, because they asked.', say: ['I\'m coming. Don\'t walk so fast, it looks odd.', 'Just going your way. It happens to be my way.'] }, // NEW
+  wait: { doing: 'You were asked to wait here, so you are waiting.', say: ['I\'m waiting. You asked me to. I\'m good at it.', 'Still here. Standing still is allowed, I checked.'] }, // NEW
+  patrol: { doing: 'It is after curfew and you are walking the streets, looking for anyone who is out.', say: ['It is late. You should be indoors.', 'We are only walking. Walk with us.'] }, // NEW
   escort: { doing: 'You are seeing that somebody does their Daily Walk.', say: ['We\'re just walking the same way as you.', 'After you. We insist.'] },
 };

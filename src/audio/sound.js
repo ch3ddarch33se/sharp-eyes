@@ -665,6 +665,82 @@ export function createSound() {
     }
   }
 
+  // A fist on a wooden door, and the whole frame with it.
+  function pound() {
+    if (!ready()) return;
+    const t = now();
+    for (const [dt, s] of [[0, 1], [0.3, 0.95], [0.6, 1], [0.86, 1.1]]) {
+      tone({ freq: rand(92, 104), freqEnd: 52, t: t + dt, attack: 0.002, decay: 0.2, peak: 0.3 * s });
+      noise({ t: t + dt, attack: 0.001, decay: 0.09, peak: 0.24 * s, filter: 'lowpass', freq: 520, q: 1 });
+      noise({ t: t + dt + 0.03, attack: 0.002, decay: 0.09, peak: 0.05 * s, filter: 'bandpass', freq: 2500, q: 4 });
+    }
+  }
+
+  // --- The street: cars and the bus. `level` (0 to 1) is how near they are. ---
+
+  // A small, polite car horn.
+  function horn(level = 1) {
+    if (!ready()) return;
+    const l = Math.min(Math.max(num(level, 1), 0), 1);
+    if (l <= 0) return;
+    const t = now();
+    for (const [freq, g] of [[392, 1], [494, 0.8]]) {
+      tone({ type: 'square', freq, t, attack: 0.012, decay: 0.34, peak: 0.045 * g * l });
+      tone({ type: 'triangle', freq, t, attack: 0.012, decay: 0.36, peak: 0.07 * g * l });
+    }
+  }
+  // Tyres that stop in time.
+  function brake(level = 1) {
+    if (!ready()) return;
+    const l = Math.min(Math.max(num(level, 1), 0), 1);
+    if (l <= 0) return;
+    const t = now();
+    noise({ t, attack: 0.03, decay: 0.42, peak: 0.07 * l, filter: 'bandpass', freq: 2300, freqEnd: 1500, q: 5 });
+    noise({ t: t + 0.36, attack: 0.004, decay: 0.12, peak: 0.12 * l, filter: 'lowpass', freq: 240 });
+  }
+  // Air let out: the doors of the bus.
+  function hiss(level = 1) {
+    if (!ready()) return;
+    const l = Math.min(Math.max(num(level, 1), 0), 1);
+    if (l <= 0) return;
+    const t = now();
+    noise({ t, attack: 0.02, decay: 0.75, peak: 0.09 * l, filter: 'highpass', freq: 2600, freqEnd: 5200 });
+    noise({ t: t + 0.55, attack: 0.004, decay: 0.1, peak: 0.12 * l, filter: 'lowpass', freq: 320 });
+  }
+  // One car going by.
+  function carPass(level = 1) {
+    if (!ready()) return;
+    const l = Math.min(Math.max(num(level, 1), 0), 1);
+    if (l <= 0) return;
+    const t = now();
+    noise({ t, attack: 0.75, decay: 1.2, peak: 0.1 * l, filter: 'lowpass', freq: 620, freqEnd: 260, q: 0.6 });
+    tone({ type: 'triangle', freq: 82, freqEnd: 64, t, attack: 0.75, decay: 1.1, peak: 0.035 * l });
+  }
+  // A coin dropped into a machine.
+  function coin() {
+    if (!ready()) return;
+    const t = now();
+    [[0, 2350], [0.07, 3140], [0.19, 1980]].forEach(([dt, freq]) => {
+      tone({ type: 'triangle', freq, t: t + dt, attack: 0.001, decay: 0.16, peak: 0.06 });
+      noise({ t: t + dt, attack: 0.001, decay: 0.02, peak: 0.04, filter: 'highpass', freq: 5200 });
+    });
+    noise({ t: t + 0.34, attack: 0.002, decay: 0.07, peak: 0.1, filter: 'lowpass', freq: 500 });
+  }
+  // Cloth and hands along the ground.
+  function rustle() {
+    if (!ready()) return;
+    const t = now();
+    noise({ t, attack: 0.07, decay: 0.16, peak: rand(0.035, 0.05), filter: 'bandpass', freq: rand(900, 1500), freqEnd: 700, q: 0.7 });
+    noise({ t: t + 0.12, attack: 0.004, decay: 0.07, peak: 0.05, filter: 'lowpass', freq: 300 });
+  }
+  // Somebody whistling two notes, a street away.
+  function whistle() {
+    if (!ready()) return;
+    const t = now();
+    tone({ freq: 1180, freqEnd: 1320, t, attack: 0.05, decay: 0.3, peak: 0.035 });
+    tone({ freq: 1320, freqEnd: 990, t: t + 0.42, attack: 0.05, decay: 0.5, peak: 0.035 });
+  }
+
   // A locked handle: two short metal clacks that go nowhere.
   function rattle() {
     if (!ready()) return;
@@ -675,13 +751,15 @@ export function createSound() {
     }
   }
 
-  // A door opening slowly on a dry hinge: a rising, scratchy groan.
-  function creak() {
+  // A door opening slowly on a dry hinge: a rising, scratchy groan. `pitch` above 1 is a
+  // smaller door.
+  function creak({ pitch = 1 } = {}) {
     if (!ready()) return;
+    const k = Math.min(Math.max(num(pitch, 1), 0.5), 4);
     const t = now();
-    tone({ type: 'sawtooth', freq: 160, freqEnd: 240, t, attack: 0.15, decay: 0.7, peak: 0.035 });
-    tone({ type: 'sawtooth', freq: 330, freqEnd: 410, t: t + 0.1, attack: 0.1, decay: 0.5, peak: 0.015 });
-    noise({ t, attack: 0.2, decay: 0.6, peak: 0.04, filter: 'bandpass', freq: 1200, freqEnd: 1700, q: 3 });
+    tone({ type: 'sawtooth', freq: 160 * k, freqEnd: 240 * k, t, attack: 0.15 / k, decay: 0.7 / k, peak: 0.035 });
+    tone({ type: 'sawtooth', freq: 330 * k, freqEnd: 410 * k, t: t + 0.1 / k, attack: 0.1 / k, decay: 0.5 / k, peak: 0.015 });
+    noise({ t, attack: 0.2 / k, decay: 0.6 / k, peak: 0.04, filter: 'bandpass', freq: 1200 * k, freqEnd: 1700 * k, q: 3 });
   }
 
   // A door closing: a latch click and a low thump.
@@ -1186,6 +1264,14 @@ export function createSound() {
     nextStation: safe(nextStation),
     right: safe(right),
     knock: safe(knock),
+    pound: safe(pound),
+    horn: safe(horn),
+    brake: safe(brake),
+    hiss: safe(hiss),
+    carPass: safe(carPass),
+    coin: safe(coin),
+    rustle: safe(rustle),
+    whistle: safe(whistle),
     rattle: safe(rattle),
     creak: safe(creak),
     doorShut: safe(doorShut),

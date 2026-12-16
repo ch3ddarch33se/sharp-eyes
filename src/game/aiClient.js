@@ -13,15 +13,73 @@
 //     help, or words the provider would not take) is not a failure either: the hand-written
 //     line is used, and the model stays on.
 //   - Odd lines (homework, insults...) are never sent: src/game/talk.js answers them itself.
-//     The answer says whether the person walks off ('leaves') or reports the player ('reports').
+//     Nor are earlier odd lines sent along as the conversation so far.
+//   - The answer may say what the person does: walks off ('leaves'), reports the player
+//     ('reports'), comes along ('follows'), waits ('waits') or goes somewhere ('goes', with `place`).
+//   - About the person, only ids and small numbers are sent (see aboutForServer).
+
+import { offTopic } from './topicGuard.js';
 
 const PROBE_TIMEOUT_MS = 4000; // never blocks the player
 const PROBE_RETRY_MS = 15000;
 const PROBE_RETRIES = 3;
 const GRACE_MS = 700; // on top of the server's own timeout
+export const MAX_WAIT_MS = 6000; // the longest the player ever waits before the hand-written line
 const SLOW_MS = 3500; // a reply slower than this is used, but counts against the model
 const MAX_FAILURES = 4;
 const MAX_PAUSE_MS = 120000;
+const ACTS = new Set(['', 'leaves', 'reports', 'follows', 'waits', 'goes']);
+
+// A number from 0 to 999 that stays the same for the same person: the server picks their way of
+// talking by it. Made from the person's key (a string, or an object with key/id/seed/name).
+export function whoNumber(person) {
+  const key = person && typeof person === 'object' ? person.key ?? person.id ?? person.seed ?? person.name ?? '' : person;
+  if (key === undefined || key === null || key === '') return undefined;
+  let h = 0x811c9dc5;
+  const s = String(key);
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h % 1000;
+}
+
+// What the server is told about the person: ids and small numbers, nothing else. The server checks
+// every one again. -> an object, or null when there is nothing to say.
+export function aboutForServer(about) {
+  if (!about || typeof about !== 'object') return null;
+  const out = {};
+  for (const k of ['role', 'errand', 'mood']) if (typeof about[k] === 'string' && about[k].length <= 24) out[k] = about[k];
+  const int = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : undefined);
+  const nums = { day: int(about.day, 1, 9999), minutes: int(about.minutes, 0, 1439), trust: int(about.trust, 0, 3), met: int(about.met, 0, 99) };
+  for (const [k, v] of Object.entries(nums)) if (v !== undefined) out[k] = v;
+  for (const k of ['walked', 'truant']) if (typeof about[k] === 'boolean') out[k] = about[k];
+  const who = Number.isInteger(about.who) && about.who >= 0 && about.who <= 999 ? about.who : whoNumber(about.person);
+  if (who !== undefined) out.who = who;
+  return Object.keys(out).length ? out : null;
+}
+
+// The conversation so far without the odd lines and the reactions to them (a sad line is left
+// out too, but the kind answer to it stays).
+export function plainHistory(history, classify = offTopic) {
+  const out = [];
+  let skipReply = false;
+  for (const line of Array.isArray(history) ? history : []) {
+    if (!line || typeof line.text !== 'string') continue;
+    if (line.who === 'you') {
+      let reason = '';
+      try {
+        reason = classify(line.text);
+      } catch {
+        reason = '';
+      }
+      skipReply = !!reason && reason !== 'hurt';
+      if (reason) continue;
+    } else if (skipReply) {
+      skipReply = false;
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
 
 export function createAiClient({
   url = '/api/chat',
@@ -87,7 +145,7 @@ export function createAiClient({
       }
       const d = got.res && got.res.ok ? got.data : null;
       status = d && d.ok === true && d.ai === true ? 'on' : 'off';
-      if (d && Number.isFinite(d.timeoutMs)) timeoutMs = Math.min(Math.max(d.timeoutMs, 1000), 8000);
+      if (d && Number.isFinite(d.timeoutMs)) timeoutMs = Math.min(Math.max(d.timeoutMs, 1000), MAX_WAIT_MS - GRACE_MS);
       if (d && Number.isFinite(d.maxCalls)) maxCalls = Math.max(0, d.maxCalls);
       return status === 'on';
     });
@@ -119,13 +177,14 @@ export function createAiClient({
       retries = 0;
       pausedUntil = 0;
     },
-    // -> { text, act } from the model, or null: use the hand-written line. Never throws.
-    async respond({ id, place = '', text, history = [], unlocked = [] }) {
+    // -> { text, act, place? } from the model, or null: use the hand-written line. Never throws.
+    async respond({ id, place = '', text, history = [], unlocked = [], about = null }) {
       // Asked in the background; this reply does not wait for the answer.
       if (status !== 'on') probe();
       if (status !== 'on' || skip(id) || calls >= maxCalls || now() < pausedUntil || !isOnline()) return null;
       const mine = epoch;
       const started = now();
+      const short = aboutForServer(about);
       calls += 1;
       const got = await getJson(
         url,
@@ -133,7 +192,14 @@ export function createAiClient({
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           // The line just typed travels as `text`; history is what came before it.
-          body: JSON.stringify({ character: id, place, text, history: history.slice(0, -1).slice(-6), unlocked }),
+          body: JSON.stringify({
+            character: id,
+            place,
+            text,
+            history: plainHistory(Array.isArray(history) ? history.slice(0, -1) : []).slice(-6),
+            unlocked,
+            ...(short ? { about: short } : {}),
+          }),
         },
         timeoutMs + GRACE_MS,
       );
@@ -143,7 +209,9 @@ export function createAiClient({
       if (d && got.res.ok && d.ok === true && said.trim()) {
         streak = now() - started > SLOW_MS ? streak + 1 : 0;
         if (streak >= 2) switchOff(); // working, but too slow to keep a showcase moving
-        return { text: said.trim(), act: d.act === 'leaves' || d.act === 'reports' ? d.act : '' };
+        const act = ACTS.has(d.act) ? d.act : '';
+        if (act === 'goes') return typeof d.place === 'string' && /^[a-z]{2,12}$/.test(d.place) ? { text: said.trim(), act, place: d.place } : { text: said.trim(), act: '' };
+        return { text: said.trim(), act };
       }
       // Thrown away for what it said, not because anything is broken.
       if (got && got.res && got.res.status === 422) return null;

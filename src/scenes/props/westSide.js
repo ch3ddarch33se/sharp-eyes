@@ -14,7 +14,15 @@ import {
   BINS,
   SWING,
   TARP,
+  SHUTTER_LOW,
+  CORRIDOR_COLD,
+  TALLY,
+  STAFF_SIGN,
+  STAFF_DOOR,
+  WORK_WINDOW,
+  TIME_CLOCK,
 } from '../../data/westSide.js';
+import { HOURS, isWorkday } from '../../game/week.js';
 
 // The west end of the city, three parts:
 //   station     the old closed station: tiled front, ticket hall, and a corridor the exact size
@@ -28,7 +36,36 @@ const listOf = (v) => (Array.isArray(v) ? v.filter((s) => typeof s === 'string')
 // The way something faces, as a rotation about Y for a plane that faces +Z.
 const FACE = { east: Math.PI / 2, west: -Math.PI / 2, north: Math.PI, south: 0 };
 
+// Where the evening shift is in its day: 'weekend' | 'early' | 'open' | 'late' | 'closed'.
+// 'open' and 'late' are when the staff door lets you clock in (late after the bell).
+export function workState(minutes, day) {
+  if (!isWorkday(day)) return 'weekend';
+  const m = ((Number(minutes) || 0) % 1440 + 1440) % 1440;
+  if (m < HOURS.workOpens) return 'early';
+  if (m < HOURS.workBell) return 'open';
+  if (m < HOURS.workCloses) return 'late';
+  return 'closed';
+}
+
 // --- Textures ---------------------------------------------------------------------------------------
+
+// The plate over the staff door.
+function staffSignTexture(lines) {
+  const [c, g] = makeCanvas(512, 192);
+  g.fillStyle = '#d9dcd8';
+  g.fillRect(0, 0, 512, 192);
+  g.fillStyle = '#25282c';
+  g.fillRect(0, 0, 512, 70);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const rows = lines.length ? lines : [''];
+  rows.forEach((line, i) => {
+    g.fillStyle = i === 0 ? '#e9ebe6' : '#25282c';
+    fitFont(g, line, i === 0 ? 46 : 34, 470);
+    g.fillText(line, 256, i === 0 ? 36 : 70 + (i - 0.5) * 56 + 4);
+  });
+  return toTexture(c);
+}
 
 // The enamel sign over the arch, painted over in grey; the old letters still show through.
 function stationSignTexture(lines, closed) {
@@ -262,6 +299,10 @@ function hoardingTexture(fence) {
 export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.random } = {}) {
   const M = CITY.MARGIN;
   const rand = () => num(typeof rng === 'function' ? rng() : typeof io.rng === 'function' ? io.rng() : Math.random(), 0.5);
+  // The time and the day, from the game when it can tell us; otherwise a weekday noon.
+  let today = 1;
+  const minutes = () => num(io?.minutes?.(), 12 * 60);
+  const day = () => num(io?.day?.(), today);
   const say = (text) => io?.say?.(text);
   const sound = (name, ...args) => io?.sound?.[name]?.(...args);
   // A caption from a list, never the same one twice in a row.
@@ -327,7 +368,10 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   boxAt(st, 'stationShell', HALL.x1, COR.x1, 0, 8, HALL.z0, COR.z0); // corridor walls
   boxAt(st, 'stationShell', HALL.x1, COR.x1, 0, 8, COR.z1, HALL.z1);
   boxAt(st, 'stationShell', HALL.x1, COR.x1, COR.h, 8, COR.z0, COR.z1); // corridor ceiling
-  boxAt(st, 'stationShell', COR.x1, BACK, 0, 8, HALL.z0, HALL.z1); // behind the shutter
+  // Behind the shutter, solid except for a low slot under it that goes back into the dark.
+  const UNDER = { h: 0.24, back: COR.x1 - 0.7 };
+  boxAt(st, 'stationShell', COR.x1, BACK, UNDER.h, 8, HALL.z0, HALL.z1);
+  boxAt(st, 'stationShell', UNDER.back, BACK, 0, UNDER.h, HALL.z0, HALL.z1);
   st.flat('stationShell', FX, HALL.x1, AZ + 2, AZ - 2, 0.004); // under the arch
   st.flat('stationShell', HALL.x0, HALL.x1, HALL.z0, HALL.z1, 0.004);
 
@@ -395,10 +439,21 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   tile(vplane(st, 'stationCorridorTile', corLen, COR.h, corX, COR.h / 2, COR.z0 - 0.01, FACE.north), 'xy');
   tile(vplane(st, 'stationCorridorTile', corLen, COR.h, corX, COR.h / 2, COR.z1 + 0.01, FACE.south), 'xy');
   tile(st.flat('stationCorridorTile', HALL.x1, COR.x1, COR.z0, COR.z1, 0.006), 'xz');
-  // The steel shutter, and the thin line of light under it.
-  boxAt(st, 'metal', COR.x1, COR.x1 + 0.1, 0.05, COR.h, COR.z0, COR.z1);
-  for (let y = 0.3; y < COR.h; y += 0.3) boxAt(st, 'metal', COR.x1 + 0.1, COR.x1 + 0.13, y, y + 0.04, COR.z0 - 0.02, COR.z1 + 0.02);
-  vplane(st, 'stationGlow', 3, 0.05, COR.x1 + 0.11, 0.025, AZ, FACE.east);
+  // The steel shutter, stopped a forearm short of the floor. Standing, all you see under it is
+  // dark and a thin line of light far back; low down you see how much room there is.
+  boxAt(st, 'metal', COR.x1, COR.x1 + 0.1, UNDER.h, COR.h, COR.z0, COR.z1);
+  for (let y = UNDER.h + 0.25; y < COR.h; y += 0.3) boxAt(st, 'metal', COR.x1 + 0.1, COR.x1 + 0.13, y, y + 0.04, COR.z0 - 0.02, COR.z1 + 0.02);
+  st.flat('void', UNDER.back, COR.x1, COR.z0, COR.z1, 0.004);
+  vplane(st, 'void', 3, UNDER.h, UNDER.back + 0.01, UNDER.h / 2, AZ, FACE.east);
+  vplane(st, 'stationGlow', 3, 0.05, UNDER.back + 0.02, 0.025, AZ, FACE.east);
+  // Marks in fours, scratched low on the tiles beside it: ten groups, the fifth line never drawn.
+  const scratch = seededRandom(40);
+  for (let k = 0; k < 10; k++) {
+    for (let i = 0; i < 4; i++) {
+      const x = -76.85 + k * 0.1 + i * 0.018;
+      st.push('metal', new THREE.BoxGeometry(0.006, 0.1 + scratch() * 0.02, 0.004).rotateZ((scratch() - 0.5) * 0.15).translate(x, 0.2 + scratch() * 0.02, COR.z0 - 0.012));
+    }
+  }
   st.flat('stationGlow', COR.x1 + 0.1, COR.x1 + 0.45, COR.z0 - 0.05, COR.z1 + 0.05, 0.009);
   const shutterPos = new THREE.Vector3(COR.x1 + 0.4, 1.4, AZ);
 
@@ -422,7 +477,38 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   st.walk(HALL.x1 + 1.5, COR.x1 + M, COR.z0 - M, COR.z1 + M);
   st.finish();
 
+  let underLooked = false; // looked under it: now you can go
   spots.push(
+    {
+      id: 'west:under',
+      pos: new THREE.Vector3(COR.x1 + 0.12, 0.12, AZ),
+      radius: 2.0,
+      minDot: 0.5,
+      low: true,
+      label: () => (underLooked ? L.underGo : L.underLook),
+      use: () => {
+        if (underLooked) {
+          sound('rustle');
+          io?.leave?.('lost');
+          return;
+        }
+        sound('whisper');
+        io?.read?.({ ...SHUTTER_LOW });
+        underLooked = true;
+      },
+    },
+    {
+      id: 'west:tally',
+      pos: new THREE.Vector3(-76.4, 0.2, COR.z0 - 0.05),
+      radius: 1.8,
+      minDot: 0.6,
+      low: true,
+      label: L.tally,
+      use: () => {
+        sound('paper');
+        io?.read?.({ ...TALLY });
+      },
+    },
     { id: 'west:shutter', pos: shutterPos, radius: 2.2, minDot: 0.6, label: () => (pending ? '' : L.knock), use: knockShutter },
     { id: 'west:ticket', pos: ticketPos, radius: 2.0, label: L.ticket, use: () => { sound('click'); say(pick(TICKET_WINDOW)); } },
     {
@@ -456,7 +542,62 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   const PZ = -73; // the old portico's middle, facing the north road
   pr.footprint(PX, -72, -59.5, -95.5);
   pr.paving(PX, -46, -60, -95);
-  boxAt(pr, 'processingConcrete', PX, -72, 0, 14, -59.5, -95.5);
+  // The concrete mass, with one lit room let into its front: the evening shift's sorting room.
+  const ROOM = { z0: -80.2, z1: -82.8, sill: 0.95, top: 2.25, h: 3, back: PX - 3.4, skin: 0.25 };
+  boxAt(pr, 'processingConcrete', PX, -72, 0, 14, -59.5, ROOM.z0);
+  boxAt(pr, 'processingConcrete', PX, -72, 0, 14, ROOM.z1, -95.5);
+  boxAt(pr, 'processingConcrete', ROOM.back, -72, 0, 14, ROOM.z0, ROOM.z1);
+  boxAt(pr, 'processingConcrete', PX, ROOM.back, ROOM.h, 14, ROOM.z0, ROOM.z1);
+  boxAt(pr, 'processingConcrete', PX, PX - ROOM.skin, 0, ROOM.sill, ROOM.z0, ROOM.z1);
+  boxAt(pr, 'processingConcrete', PX, PX - ROOM.skin, ROOM.top, ROOM.h, ROOM.z0, ROOM.z1);
+  // Inside, every surface bright: it is lit as if somebody were always working.
+  kit.mat('workLit', '#e8e4d4', { emissive: new THREE.Color('#77725f') });
+  const RZ = (ROOM.z0 + ROOM.z1) / 2;
+  const RW = ROOM.z0 - ROOM.z1;
+  const RD = PX - ROOM.skin - ROOM.back;
+  const RX = (PX - ROOM.skin + ROOM.back) / 2;
+  vplane(pr, 'workLit', RW, ROOM.h, ROOM.back + 0.01, ROOM.h / 2, RZ, FACE.east);
+  vplane(pr, 'workLit', RD, ROOM.h, RX, ROOM.h / 2, ROOM.z0 - 0.01, FACE.north);
+  vplane(pr, 'workLit', RD, ROOM.h, RX, ROOM.h / 2, ROOM.z1 + 0.01, FACE.south);
+  pr.push('workLit', new THREE.PlaneGeometry(RD, RW).rotateX(Math.PI / 2).translate(RX, ROOM.h - 0.01, RZ));
+  pr.flat('grey', PX - ROOM.skin, ROOM.back, ROOM.z0, ROOM.z1, 0.01);
+  // The window: a frame and two bars, no glass to catch the light.
+  boxAt(pr, 'stone', PX, PX + 0.06, ROOM.sill - 0.06, ROOM.sill, ROOM.z0 + 0.05, ROOM.z1 - 0.05);
+  boxAt(pr, 'stone', PX, PX + 0.06, ROOM.top, ROOM.top + 0.06, ROOM.z0 + 0.05, ROOM.z1 - 0.05);
+  // Everything small in and by the room shares one batch, each piece painted its own colour.
+  kit.mat('workPiles', '#ffffff', { vertexColors: true, emissive: new THREE.Color('#2a2824') });
+  const piece = (colour, x0, x1, y0, y1, z0, z1) =>
+    pr.push('workPiles', tintGeo(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), colour));
+  const STEEL = '#8d9196';
+  for (const z of [ROOM.z0 - 0.87, ROOM.z1 + 0.87]) piece(STEEL, PX - 0.04, PX + 0.02, ROOM.sill, ROOM.top, z + 0.02, z - 0.02);
+  // Two long tables running back into the room, and on them, things sorted into piles.
+  const piles = seededRandom(23);
+  const GLOVES = ['#3b3a38', '#6d4b33', '#8a2f2c', '#2f4a6a', '#5d6b45', '#b9a27a'];
+  for (const tz of [RZ + 0.6, RZ - 0.6]) {
+    piece('#b8b2a2', PX - 0.45, ROOM.back + 0.3, 0.72, 0.76, tz + 0.35, tz - 0.35);
+    for (const s of [-1, 1]) for (const x of [PX - 0.55, ROOM.back + 0.4]) piece(STEEL, x - 0.02, x + 0.02, 0, 0.72, tz + s * 0.3 + 0.02, tz + s * 0.3 - 0.02);
+  }
+  const pile = (geo, colour) => pr.push('workPiles', tintGeo(geo, colour));
+  // Nearest the window: gloves. Then glasses, folded. Then small shoes, in pairs.
+  for (let i = 0; i < 22; i++) {
+    const x = PX - 0.7 - piles() * 0.6;
+    const z = RZ + 0.6 + (piles() - 0.5) * 0.45;
+    pile(new THREE.BoxGeometry(0.16, 0.025, 0.1).rotateY(piles() * 3).translate(x, 0.775 + (i % 5) * 0.022, z), GLOVES[i % GLOVES.length]);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = PX - 1.6 - piles() * 0.6;
+    const z = RZ + 0.6 + (piles() - 0.5) * 0.45;
+    pile(new THREE.BoxGeometry(0.12, 0.03, 0.04).rotateY(piles() * 0.6 - 0.3).translate(x, 0.78 + (i % 3) * 0.03, z), i % 3 ? '#1d1e20' : '#7a6a52');
+  }
+  for (let r = 0; r < 4; r++) {
+    for (let k = 0; k < 4; k++) {
+      const len = 0.11 + r * 0.025; // sorted by size
+      const x = PX - 0.8 - r * 0.55;
+      const z = RZ - 0.82 + k * 0.15;
+      const c = GLOVES[(r * 4 + k) % GLOVES.length];
+      for (const s of [-1, 1]) pile(new THREE.BoxGeometry(len, 0.05, 0.05).translate(x, 0.785, z + s * 0.032), c);
+    }
+  }
 
   // The library's steps, columns and pediment, still sticking out of the new wall.
   boxAt(pr, 'stone', PX, PX + 3.2, 0, 0.2, PZ + 6, PZ - 6);
@@ -522,6 +663,67 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   pr.group.add(hatch, crate);
   const HATCH_CYCLE = 15;
   let hatchT = rand() * HATCH_CYCLE;
+
+  // The staff door, its sign, and the time clock beside it.
+  const STAFF = { z: -91.6, clockZ: -90.3 };
+  boxAt(pr, 'stone', PX, PX + 0.08, 0, 2.3, STAFF.z + 0.62, STAFF.z + 0.52);
+  boxAt(pr, 'stone', PX, PX + 0.08, 0, 2.3, STAFF.z - 0.52, STAFF.z - 0.62);
+  boxAt(pr, 'stone', PX, PX + 0.08, 2.2, 2.3, STAFF.z + 0.62, STAFF.z - 0.62);
+  boxAt(pr, 'grey', PX, PX + 0.05, 0, 2.2, STAFF.z + 0.52, STAFF.z - 0.52);
+  piece(STEEL, PX + 0.05, PX + 0.1, 1.0, 1.05, STAFF.z - 0.3, STAFF.z - 0.42);
+  vplane(pr, 'workLit', 0.3, 0.4, PX + 0.055, 1.6, STAFF.z, FACE.east); // a small lit window in the door
+  pr.sign(staffSignTexture(listOf(STAFF_SIGN)), 1.3, 0.49, PX + 0.02, 2.7, STAFF.z, FACE.east).name = 'staffSign';
+  piece(STEEL, PX, PX + 0.18, 1.1, 1.55, STAFF.clockZ + 0.2, STAFF.clockZ - 0.2);
+  vplane(pr, 'workLit', 0.22, 0.1, PX + 0.185, 1.45, STAFF.clockZ, FACE.east); // its little display
+  boxAt(pr, 'grey', PX, PX + 0.08, 0.7, 1.0, STAFF.clockZ + 0.18, STAFF.clockZ - 0.18); // the card rack
+  for (let i = 0; i < 6; i++) piece('#efe6c8', PX + 0.08, PX + 0.09, 0.78, 1.04, STAFF.clockZ + 0.15 - i * 0.06, STAFF.clockZ + 0.11 - i * 0.06);
+  pr.solid(PX, PX + 0.3, STAFF.clockZ + 0.25, STAFF.clockZ - 0.25);
+  let staffLine = 0;
+  spots.push(
+    {
+      id: 'west:staffDoor',
+      pos: new THREE.Vector3(PX + 0.1, 1.2, STAFF.z),
+      radius: 2.2,
+      label: () => {
+        const st = workState(minutes(), day());
+        return st === 'open' ? L.clockIn : st === 'late' ? L.clockInLate : L.staffDoor;
+      },
+      use: () => {
+        const st = workState(minutes(), day());
+        if ((st === 'open' || st === 'late') && typeof io?.duty === 'function') {
+          sound('click');
+          io.duty('work');
+          return;
+        }
+        sound('rattle');
+        const list = STAFF_DOOR[st] || STAFF_DOOR.closed;
+        say(list[staffLine++ % list.length]);
+      },
+    },
+    {
+      id: 'west:timeClock',
+      pos: new THREE.Vector3(PX + 0.2, 1.3, STAFF.clockZ),
+      radius: 2.0,
+      minDot: 0.85,
+      label: L.clockMachine,
+      use: () => {
+        sound('click');
+        io?.read?.({ ...TIME_CLOCK });
+      },
+    },
+    {
+      id: 'west:workWindow',
+      pos: new THREE.Vector3(PX + 0.1, 1.6, RZ),
+      radius: 2.6,
+      minDot: 0.75,
+      label: L.workWindow,
+      use: () => {
+        sound('whisper');
+        io?.read?.({ ...WORK_WINDOW });
+      },
+    },
+  );
+  anchors.work = new THREE.Vector3(PX + 0.1, 1.6, RZ);
 
   pr.walk(PX + M, -46.95, -60 - M, -95 + M);
   pr.walk(PX + M, -45.5, -68, -78); // overlaps the north road
@@ -600,10 +802,40 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   // What moves
   // =====================================================================================================
   const near = (p, x, z, r) => p && Math.hypot(p.x - x, p.z - z) < r;
+  // In the far half of the corridor, somebody beyond the shutter walks when you walk: one of
+  // their steps a moment after each of yours. Crawling, the cold along the floor is noticed.
+  const ECHO = { from: -70, stride: 0.74, delay: 0.32 };
+  const steps = { x: 0, z: 0, have: false, acc: 0, wait: -1, cold: false };
+  function corridor(p, player, step) {
+    const inside = p && p.x < ECHO.from && p.x > COR.x1 - 0.5 && Math.abs(p.z - AZ) < 1.6;
+    if (!inside) {
+      steps.have = false;
+      steps.wait = -1;
+      return;
+    }
+    if (steps.have) {
+      const d = Math.hypot(p.x - steps.x, p.z - steps.z);
+      if (d < 1.5) steps.acc += d; // a jump is a teleport, not a step
+      if (steps.acc >= ECHO.stride) {
+        steps.acc -= ECHO.stride;
+        if (steps.wait < 0) steps.wait = ECHO.delay;
+      }
+    }
+    steps.x = p.x;
+    steps.z = p.z;
+    steps.have = true;
+    if (steps.wait >= 0 && (steps.wait -= step) < 0) sound('footstep', { soft: true, echo: true });
+    const low = num(player?.eyeY, 1.6) < 1;
+    if (low && !steps.cold && p.x < COR.x1 + 4) {
+      steps.cold = true;
+      say(CORRIDOR_COLD);
+    }
+  }
 
   function update(dt, player) {
     const step = clamp(num(dt, 0), 0, 0.1);
     const p = posOf(player);
+    corridor(p, player, step);
 
     // The swing: a little on its own, more if pushed.
     swingT += step;
@@ -650,6 +882,11 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   // A new day: the chair is closer to the shutter, the light under it may be off.
   function reset({ day = 1 } = {}) {
     const d = Math.max(1, Math.floor(num(day, 1)));
+    today = d;
+    underLooked = false;
+    steps.cold = false;
+    steps.have = false;
+    steps.wait = -1;
     chair.position.x = -68 - ((d - 1) % 6) * 1.5;
     chair.rotation.y = Math.PI + (rand() - 0.5) * 0.5;
     shutterLit = d === 1 || rand() > 0.3;
@@ -693,6 +930,16 @@ function posOf(player) {
   seenAt.x = x;
   seenAt.z = z;
   return seenAt;
+}
+
+// A box painted one colour, for a batch whose pieces are each coloured separately.
+function tintGeo(geo, hex) {
+  const col = new THREE.Color(hex);
+  const n = geo.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
 }
 
 // A few boxes merged into one geometry (for the small things that move).

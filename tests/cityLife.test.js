@@ -15,10 +15,12 @@ function lamps() {
   return out;
 }
 
-function make(seed = 1) {
+// At ten on a Monday morning (unless told otherwise) the class is chanting and the yard is out.
+function make(seed = 1, clock = { m: 600 }) {
   const sounds = [];
   const io = {
     sound: new Proxy({}, { get: (t, k) => () => sounds.push(k) }),
+    minutes: () => clock.m,
   };
   const routes = cityRoutes();
   const life = createCityLife({
@@ -266,7 +268,8 @@ test('talking: they stop and face you, then carry on, leave, or report', () => {
   for (let f = 0; f < 40; f++) life.update(DT, p);
   assert.equal(kid.label(), '');
 
-  const other = life.people.find((a) => a.kind === 'walker' && !a.hidden && a !== walker);
+  // (Not an observer: they are never in a hurry.)
+  const other = life.people.find((a) => a.kind === 'walker' && !a.hidden && a !== walker && a.role !== 'observer');
   life.talkStart(other.key);
   life.talkEnd(other.key, 'reports');
   life.update(DT, p);
@@ -301,5 +304,181 @@ test('a new morning differs from the last', () => {
   assert.notEqual(pos(), a);
   assert.ok(life.debug.ev.list.length >= 2 && life.debug.ev.list.length <= 3);
   assert.ok(typeof evA === 'string');
-  assert.ok(life.people.length <= 72);
+  assert.ok(life.people.length <= 100);
+});
+
+// --- The townspeople's day -----------------------------------------------------------------------
+
+const doorwayNear = (life, x, z) => {
+  const places = [...life.debug.houses, ...Object.values(life.debug.PLACE).filter(Boolean)];
+  return places.some((pl) => pl.steps && pl.steps.some((s) => Math.hypot(s.x - x, s.z - z) < 1.2));
+};
+
+test('a Monday morning: out of front doors, into the school and work, never popping up in view', () => {
+  const clock = { m: 7 * 60 + 30 };
+  const { life } = make(12, clock);
+  life.start({ day: 1 });
+  const p = { x: 0, z: -40, yaw: Math.PI, eyeY: 1.6, moving: false, speed: 0 };
+  const seen = new Map(life.debug.walkers.map((a) => [a, !a.hidden]));
+  const inSchool = new Set();
+  const inWork = new Set();
+  for (let f = 0; f < (130 / 0.5) / DT; f++) { // 07:30 to 09:40
+    life.update(DT, p);
+    clock.m += DT * 0.5;
+    for (const a of life.debug.walkers) {
+      const was = seen.get(a);
+      const is = !a.hidden;
+      if (is && !was) {
+        // Appeared: in a doorway, or somewhere the player could not see it happen.
+        const d = Math.hypot(a.x - p.x, a.z - p.z);
+        assert.ok(doorwayNear(life, a.x, a.z), `${a.key} appeared at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}, not in a doorway`);
+        assert.ok(d > 3, `${a.key} appeared beside the player`);
+      }
+      if (!is && was && a.inPlace === life.debug.PLACE.school) inSchool.add(a.key);
+      if (!is && was && a.inPlace === life.debug.PLACE.work) inWork.add(a.key);
+      seen.set(a, is);
+    }
+  }
+  assert.ok(inSchool.size >= 5, `${inSchool.size} went into the school`);
+  assert.ok(inWork.size >= 2, `${inWork.size} went to work`);
+  for (const a of life.debug.walkers) {
+    assert.ok(a.role && a.res && a.house, `${a.key} has a role and a house`);
+  }
+  // At 09:40 the class is due in the square, but they never appear in front of the player: only
+  // once the player looks the other way.
+  assert.ok(life.debug.kids.every((k) => k.hidden), 'not while the player is looking at their place');
+  p.yaw = 0;
+  for (let f = 0; f < 3 / DT; f++) life.update(DT, p);
+  assert.ok(life.debug.kids.every((k) => !k.hidden));
+});
+
+test('about(): what a conversation knows about somebody', () => {
+  const { life } = make(13);
+  const p = { x: 0, z: -20, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  for (let f = 0; f < 20; f++) life.update(DT, p);
+  const w = life.debug.walkers.find((a) => !a.hidden);
+  const ab = life.about(w.key);
+  assert.equal(ab.person, w.key);
+  assert.ok(['child', 'student', 'adult', 'parent', 'elder', 'worker', 'observer'].includes(ab.role));
+  assert.ok(typeof ab.errand === 'string' && ab.errand.length > 0);
+  assert.equal(typeof ab.observerNear, 'boolean');
+  // An observer is labelled like anybody else.
+  const o = life.debug.walkers.find((a) => a.role === 'observer');
+  assert.equal(life.about(o.key).label, 'Citizen');
+  assert.equal(life.about(life.debug.kids[0].key).role, 'child');
+  assert.equal(life.about('nobody'), null);
+});
+
+test('obey(): follows a step behind, waits, goes where asked', () => {
+  const { life, routes } = make(14);
+  const p = { x: 0, z: -12, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  for (let f = 0; f < 20; f++) life.update(DT, p);
+  const w = life.debug.walkers.find((a) => !a.hidden && a.role !== 'observer' && Math.hypot(a.x - p.x, a.z - p.z) < 40);
+  assert.ok(w, 'somebody out');
+  // Stand beside them, talk, and ask them along; then walk north up the street.
+  p.x = w.x;
+  p.z = w.z + 1.2;
+  life.talkStart(w.key);
+  life.talkEnd(w.key, '');
+  assert.ok(life.obey(w.key, 'follows'));
+  let far = 0;
+  for (let f = 0; f < 30 / DT; f++) {
+    if (f > 40 && p.z > -22) {
+      p.z -= 1.4 * DT;
+      p.moving = true;
+      p.speed = 1.4;
+    } else p.moving = false;
+    life.update(DT, p);
+    if (f > 200) far = Math.max(far, Math.hypot(w.x - p.x, w.z - p.z));
+  }
+  assert.ok(far < 3.5, `kept within ${far.toFixed(1)} m`);
+  assert.equal(w.doing, 'follow');
+
+  assert.ok(life.obey(w.key, 'waits'));
+  const x0 = w.x;
+  for (let f = 0; f < 20 / DT; f++) life.update(DT, p);
+  assert.equal(w.x, x0, 'waits where they are');
+
+  assert.ok(life.obey(w.key, 'goes', { place: 'square' }));
+  let reached = false;
+  for (let f = 0; f < 120 / DT && !reached; f++) {
+    life.update(DT, p);
+    reached = w.doing === 'there' && w.target === life.debug.PLACE.square;
+  }
+  assert.ok(reached, `went to the square (${w.doing})`);
+  assert.equal(life.obey('nobody', 'follows'), false);
+  assert.ok(routes.nodes[routes.near(w.x, w.z)]);
+});
+
+test('people the player informed on are gone, every day after', () => {
+  const clock = { m: 8 * 60 };
+  const { life } = make(15, clock);
+  const target = life.debug.walkers[3];
+  life.start({ day: 2, gone: [target.key] });
+  const p = { x: 0, z: -40, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  for (let f = 0; f < 4000; f++) {
+    life.update(DT, p);
+    clock.m += DT * 0.5;
+    assert.ok(target.hidden, 'not seen again');
+  }
+  life.start({ day: 3, gone: [target.key] });
+  assert.ok(target.gone && target.hidden);
+  // A new game: everybody is back.
+  life.start({ day: 1 });
+  assert.ok(!target.gone);
+});
+
+test('they notice a player crawling, and say so', () => {
+  const { life, log } = make(16);
+  const k = life.debug.walkers.find((a) => !a.hidden && a.doing === 'there') || life.people.find((a) => a.kind === 'group' && !a.hidden);
+  const p = { x: k.x + 1.5, z: k.z, yaw: 0, eyeY: 0.5, moving: false, speed: 0 };
+  for (let f = 0; f < 40; f++) life.update(DT, p);
+  assert.ok(log.say.some((s) => /drop|down there|pavement|nothing down/.test(s.text)), log.say.map((s) => s.text).join(' / '));
+});
+
+test('after curfew two officials walk the streets, and come for a player they see', () => {
+  const clock = { m: 22 * 60 + 30 };
+  const { life, log } = make(17, clock);
+  life.start({ day: 1 });
+  const p = { x: 0, z: -40, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  life.update(DT, p);
+  assert.ok(life.debug.patrol.on, 'out on patrol');
+  assert.ok(life.debug.walkers.filter((a) => !a.hidden).length <= 6, 'hardly anybody else out');
+  assert.ok(life.debug.kids.every((k) => k.hidden), 'no class at night');
+  for (let f = 0; f < 400 / DT && life.officials.state !== 'caught'; f++) {
+    // Stand still facing whoever is nearest, so they are seen and they see.
+    life.update(DT, p);
+    clock.m += DT * 0.5;
+  }
+  assert.ok(log.coming >= 1, 'they came');
+  assert.equal(life.officials.state, 'caught');
+});
+
+test('the officials reach a player standing in a gap in a fence (1 m, not 0.6)', async () => {
+  const { createCityKit } = await import('../src/scenes/props/cityKit.js');
+  const { buildCentre, buildBlocks } = await import('../src/scenes/props/city.js');
+  const { buildEast } = await import('../src/scenes/props/eastSide.js');
+  const { buildWest } = await import('../src/scenes/props/westSide.js');
+  const { createMover } = await import('../src/engine/collision.js');
+  const { createWayfinder } = await import('../src/engine/wayfinder.js');
+  const kit = createCityKit();
+  const parts = [buildCentre(kit, {}).part, ...buildBlocks(kit, {}).parts, ...buildEast(kit, {}).parts, ...buildWest(kit, {}).parts];
+  const mover = createMover({ walkable: parts.flatMap((q) => q.walkable), colliders: parts.flatMap((q) => q.colliders), radius: 0.3 });
+  for (const [x, z] of [[58.4, -14.9], [46.4, -17.1], [38.0, -53.5]]) {
+    const caught = { n: 0 };
+    const life = createCityLife({
+      crowd: createCrowd({ max: 100 }),
+      routes: cityRoutes(),
+      doors: kit.doors,
+      way: createWayfinder({ open: mover.allowed }),
+      io: { minutes: () => 600 },
+      rng: seededRandom(3),
+    });
+    life.on('caught', () => caught.n++);
+    const p = { x, z, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+    life.update(DT, p);
+    life.alarm(2);
+    for (let f = 0; f < 150 / DT && life.officials.state === 'coming'; f++) life.update(DT, p);
+    assert.equal(life.officials.state, 'caught', `at ${x}, ${z}: ${life.officials.state}, ${life.officials.distance.toFixed(2)} m`);
+  }
 });

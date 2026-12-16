@@ -15,6 +15,7 @@ import {
   REPLY_RULES,
   CHARACTER_PROMPTS,
   PLACE_NOTES,
+  PLACE_NOW,
   UNLOCKS,
   VOICE_SAMPLES,
   OPEN_PLACES,
@@ -22,7 +23,15 @@ import {
   CANON_RULE,
   TAG_RULE,
   MACHINE_TAG_RULE,
+  FORBIDDEN_TALK,
+  GO_PLACES,
+  MOODS,
+  TRUST_NOTES,
+  QUIRKS,
 } from '../src/data/dialogue/prompts.js';
+import { ROLES, ERRANDS } from '../src/data/routines.js';
+import { weekdayName, partOfDay, clockText } from '../src/game/week.js';
+import { plainHistory } from '../src/game/aiClient.js';
 
 const json = (status, body, headers = {}) => ({ status, body, headers });
 const fail = (status, reason, headers) => json(status, { ok: false, reason }, headers);
@@ -132,28 +141,94 @@ export function allowedUnlocks(id, unlocked) {
   return out;
 }
 
+// --- The person being played ---------------------------------------------------------------------
+
+// What the browser may say about the person: ids from fixed tables and small numbers. Anything
+// else, or out of range, is dropped, so nothing typed by a caller reaches the instructions.
+const whole = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined);
+export function readAbout(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const pick = (v, table) => (typeof v === 'string' && Object.hasOwn(table, v) ? v : undefined);
+  const out = {
+    role: pick(raw.role, ROLES),
+    errand: pick(raw.errand, ERRANDS),
+    mood: pick(raw.mood, MOODS),
+    day: whole(raw.day, 1, 9999),
+    minutes: typeof raw.minutes === 'number' && raw.minutes >= 0 && raw.minutes < 1440 ? Math.floor(raw.minutes) : undefined,
+    walked: typeof raw.walked === 'boolean' ? raw.walked : undefined,
+    truant: typeof raw.truant === 'boolean' ? raw.truant : undefined,
+    trust: whole(raw.trust, 0, 3),
+    met: whole(raw.met, 0, 99),
+    who: whole(raw.who, 0, 999),
+  };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+const titleCase = (w) => w.charAt(0) + w.slice(1).toLowerCase();
+
+// The person in words: who they are, what they are doing, when it is, how well they know the
+// player, and the one habit that makes them sound like nobody else. [] when nothing is known.
+export function describeAbout(about = {}) {
+  const lines = [];
+  if (about.role) lines.push(ROLES[about.role].is);
+  if (about.errand) lines.push(`Right now: ${ERRANDS[about.errand].doing}`);
+  if (about.mood) lines.push(MOODS[about.mood]);
+  if (about.day !== undefined || about.minutes !== undefined) {
+    const when = [];
+    if (about.day !== undefined) when.push(titleCase(weekdayName(about.day)));
+    if (about.minutes !== undefined) when.push(`${partOfDay(about.minutes)}, ${clockText(about.minutes)}`);
+    lines.push(`It is ${when.join(', ')}.`);
+  }
+  if (about.truant) lines.push('It is a school day, and the person talking to you should be at school right now.');
+  if (about.walked === false && about.minutes !== undefined && about.minutes >= 17 * 60) {
+    lines.push('It is getting late, and they talk like someone who has not done their Daily Walk today.');
+  }
+  if (about.trust !== undefined) lines.push(TRUST_NOTES[about.trust]);
+  // `met` counts this conversation too.
+  if (about.met >= 4) lines.push('You have already talked to them several times, and you wonder why they keep coming back.');
+  else if (about.met >= 2) lines.push('You have talked to them before.');
+  if (about.who !== undefined) lines.push(QUIRKS[about.who % QUIRKS.length]);
+  return lines;
+}
+
+// How the person takes the things nobody is supposed to notice.
+export function forbiddenTalk(about = {}, home = false) {
+  if (home) return FORBIDDEN_TALK.home;
+  if (about.role === 'observer') return FORBIDDEN_TALK.observer;
+  if ((about.trust || 0) >= 2) return FORBIDDEN_TALK.trusted;
+  return FORBIDDEN_TALK.wary;
+}
+
+// Earlier odd lines are left out of what the model sees: the same rule as the game's (aiClient.js).
+export { plainHistory };
+
 // One system message and one user message. Earlier lines of the conversation travel as
 // quoted context inside the user message, never as the model's own turns: a caller could
 // otherwise write "the character" agreeing to anything.
-export function buildMessages({ id, place, text, history, unlocked = [] }, dialogue) {
+export function buildMessages({ id, place, text, history, unlocked = [], about = {} }, dialogue) {
   const who = CHARACTER_PROMPTS[id];
   const placeVoice = who.places && who.places[place];
   const earned = allowedUnlocks(id, unlocked);
   const secrets = earned.map((u) => `- ${UNLOCKS[u].knows}`);
   // A hand-written line on the same topic, as a sample of the voice: only on topics that
   // give nothing away, or that the player has unlocked.
-  const sample = dialogue.reply(id, text, { place });
+  const sample = dialogue.reply(id, text, { place, about });
   const topics = [...(VOICE_SAMPLES[id] || []), ...earned.flatMap((u) => UNLOCKS[u].samples || [])];
   const hint = sample.group && topics.includes(sample.group) ? sample.text : '';
   // After the walk: everything the character has to say on the topic, so nothing is made up.
   const canon = OPEN_PLACES.includes(place) ? dialogue.linesOn(id, text, { place }) : [];
+  // Somebody at home is who they are: only the day and the time come from the game.
+  const person = describeAbout(who.home ? { day: about.day, minutes: about.minutes, truant: about.truant, walked: about.walked } : about);
+  const where = (about.minutes !== undefined && PLACE_NOW[place]) || PLACE_NOTES[place] || null;
   const system = [
     WORLD_PROMPT,
     '',
     who.voice,
     placeVoice || null,
     who.listener,
-    PLACE_NOTES[place] || null,
+    where,
+    ...(person.length ? ['', 'Who you are right now:', ...person.map((l) => `- ${l}`)] : []),
     '',
     'What you know:',
     ...[...WORLD_FACTS, ...who.knows].map((f) => `- ${f}`),
@@ -163,6 +238,8 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
     '',
     'Rules for your reply:',
     ...REPLY_RULES.map((r) => `- ${r}`),
+    // Only for people met in the open city, who the game describes; never in the story's scenes.
+    who.machine || !person.length ? null : `- ${forbiddenTalk(about, who.home)}`,
     `- ${who.machine ? MACHINE_TAG_RULE : TAG_RULE}`,
     ...(canon.length
       ? ['', CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
@@ -170,7 +247,7 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
   ]
     .filter((l) => l !== null)
     .join('\n');
-  const earlier = history.map((l) => `${l.who === 'you' ? 'They said' : 'You said'}: ${l.text}`);
+  const earlier = plainHistory(history).map((l) => `${l.who === 'you' ? 'They said' : 'You said'}: ${l.text}`);
   const user = earlier.length
     ? `Earlier in this conversation:\n${earlier.join('\n')}\n\nNow they say: ${text}`
     : text;
@@ -252,21 +329,35 @@ export function cleanReply(raw, opts) {
 // The tag at the end of a reply says whether the character walks off or reports the player.
 // Read in plain code, however it is written ("[Leaves]", "[ walks away ]", "[report]"), and
 // every bit of square-bracketed text is taken out of what is shown.
+// [goes:square] names a place; only those in GO_PLACES count, and a [goes] with any other place
+// is no tag at all.
 const TAG = /\[([^[\]]{0,80})\]/g;
 export function readTags(raw) {
   if (typeof raw !== 'string') return { text: '', act: '' };
   let act = '';
+  let where = '';
   for (const [, inside] of raw.slice(0, 4000).matchAll(TAG)) {
-    const tag = inside.toLowerCase();
+    const tag = inside.toLowerCase().trim();
+    const going = tag.match(/^(?:goes|go|going)\s*(?::|to|-)\s*(?:the\s+)?([a-z]+)/);
     // Not "logged": the kiosk logs every concern, and a logged concern is not a report.
-    if (/report|flag/.test(tag)) act = 'reports';
-    else if (!act && /leav|left|walk|away|goes|go off|exit|turns? (away|round)/.test(tag)) act = 'leaves';
+    if (/report|flag/.test(tag)) {
+      act = 'reports';
+      where = '';
+    } else if (act) continue;
+    else if (going) {
+      if (GO_PLACES.includes(going[1])) {
+        act = 'goes';
+        where = going[1];
+      }
+    } else if (/^follow/.test(tag)) act = 'follows';
+    else if (/^(wait|stay)/.test(tag)) act = 'waits';
+    else if (/leav|left|walk|away|goes|go off|exit|turns? (away|round)/.test(tag)) act = 'leaves';
   }
   const text = raw
     .replace(TAG, ' ')
     .replace(/\[[^\]]*$/, ' ') // a tag cut off at the token limit
     .replace(/[[\]]/g, ' ');
-  return { text, act };
+  return where ? { text, act, place: where } : { text, act };
 }
 
 // Real help from outside the world: sums and formulas, code, numbered steps, recipes, web
@@ -292,10 +383,13 @@ export function helped(text) {
 
 // What the character does in the end. The model may end a conversation, but it may only report
 // a line that could frighten somebody: never sadness, doubt or small talk, whatever its tag says.
+// Following, waiting or going somewhere only when the player asked for it.
+const ASKED = /\b(come|coming|follow|walk with|go with|wait|stay|meet|take me|show me|lead|lets go|let us go|join|with me|go to|head to|walk me|bring me)\b/i;
 export function finalAct({ id, text, tag = '' }) {
   const machine = !!(CHARACTER_PROMPTS[id] && CHARACTER_PROMPTS[id].machine);
   if (tag === 'reports') return alarming(text) ? 'reports' : '';
   if (tag === 'leaves') return machine ? '' : 'leaves';
+  if (tag === 'follows' || tag === 'waits' || tag === 'goes') return machine || !ASKED.test(String(text)) ? '' : tag;
   return '';
 }
 
@@ -424,13 +518,14 @@ export function createChatHandler({
       .filter((l) => l.text);
 
     const unlocked = allowedUnlocks(id, data.unlocked);
+    const about = readAbout(data.about);
 
     if (!configured()) return fail(503, 'not_configured');
     // Homework, searches, code, insults, anything dangerous or sad: the game answers these with
     // hand-written reactions, so no model is asked and nothing is spent on them.
     if (offTopic(text)) return fail(422, 'dropped');
 
-    const messages = buildMessages({ id, place, text, history, unlocked }, dialogue);
+    const messages = buildMessages({ id, place, text, history, unlocked, about }, dialogue);
     // One time limit for the whole answer, however many keys it takes. Another key is asked when
     // this one is at fault, and also when it has said nothing for keyTryMs: the slow one is not cut
     // off, and the first good answer wins. At most keysPerRequest keys, and none is started with
@@ -470,11 +565,12 @@ export function createChatHandler({
             ring.rest(i, config.keyDownMs);
           }
           const raw = got.data.choices && got.data.choices[0] && got.data.choices[0].message && got.data.choices[0].message.content;
-          const { text: said, act: tag } = readTags(typeof raw === 'string' ? raw : '');
+          const { text: said, act: tag, place: where } = readTags(typeof raw === 'string' ? raw : '');
           const reply = cleanReply(said, { typed: text, desk: CHARACTER_PROMPTS[id].desk });
           if (!reply) return fail(502, 'empty'); // thrown out by the filters
           if (helped(reply)) return fail(422, 'helped');
-          return json(200, { ok: true, reply, act: finalAct({ id, text, tag }) });
+          const act = finalAct({ id, text, tag });
+          return json(200, act === 'goes' ? { ok: true, reply, act, place: where } : { ok: true, reply, act });
         }
         if (got.refused && got.status === 400) {
           log('chat: the provider would not take the words');
