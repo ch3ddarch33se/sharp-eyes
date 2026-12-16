@@ -21,6 +21,7 @@ export const ACTIONS = Object.freeze([
   action('crouch', 'Crawl (look low)', 'Movement', 'ShiftLeft', ['ShiftRight', 'KeyC']),
   action('jump', 'Jump', 'Movement', 'Space'),
   action('use', 'Use, talk, read', 'Interaction', 'KeyE', ['Mouse0', 'Enter']),
+  action('wheelie', 'Bicycle wheelie (hold)', 'Other', 'KeyR'),
   action('bell', 'Bicycle bell', 'Other', 'KeyQ'),
   action('map', 'City map', 'Other', 'KeyM'),
   action('notes', 'Notebook', 'Other', 'Tab'),

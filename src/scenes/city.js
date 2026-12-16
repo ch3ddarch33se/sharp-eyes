@@ -31,6 +31,8 @@ import { HOURS, darkness } from '../game/week.js';
 import { ALLIES_NEEDED } from '../game/life.js';
 import { createBegging, EYE as BEG_EYE } from '../game/begging.js';
 import { createBag } from '../game/bag.js';
+import { createRobbery } from '../game/robbery.js';
+import { TRAFFIC_SPEAKERS } from '../data/traffic.js';
 import { linkCast, KEEPERS } from '../game/memory.js';
 import { overheard, smallTalk } from '../data/memory.js';
 import { BEGGING } from '../data/begging.js';
@@ -286,6 +288,19 @@ export function createCity(ctx) {
   const toys = buildToys(kit, { things: THING, io, rng, seats });
   const lowDown = createLowDown(kit, { io, rng }); // what people leave where nobody looks
   // The rest of the city, the telephone boxes and the bicycles.
+  io.rob = createRobbery({
+    rng, cameras: kit.lampHeads,
+    io: Object.assign(Object.create(io), {
+      people: () => life.people, nameOf: (p) => nameOf(p), driverName: TRAFFIC_SPEAKERS.driver,
+      robbed: () => ctx.robbed?.(),
+      // However little they thought of you before: somebody is coming now.
+      report(band) {
+        ctx.suspect?.(100, 'car');
+        if (!report) reported();
+        report.band = band;
+      },
+    }),
+  });
   const town = createTown(kit, { io, rng });
   const phoneBoxes = createPhoneBoxes(kit, { boxes: PHONES, io, rng, busy: () => !!ctx.busy?.() });
   const bikes = createBikes(kit, { racks: BIKE_RACKS, io, rng, controls });
@@ -722,7 +737,7 @@ export function createCity(ctx) {
     [1.2, () => {
       alert = 40;
       sound.notice?.();
-      hud.bandWarn(REPORTED.band[0], 4200);
+      hud.bandWarn(report.band || REPORTED.band[0], 4200);
     }],
     [2.6, () => life.alarm(1)],
     [6.0, () => {
@@ -790,6 +805,7 @@ export function createCity(ctx) {
     endCup();
     view.grade = GRADE;
     report = null; // whatever was said before you went indoors is over
+    io.rob.reset(d);
     alert = 0;
     escorting = false;
     lookingUp = 0;
@@ -909,6 +925,7 @@ export function createCity(ctx) {
     west.update(dt, player);
     lowDown.update(dt, player);
     traffic.update(dt, player, hourNow);
+    if (!leaving) io.rob.update(dt, player);
     if (carried) updateCarried();
     town.update(dt, player, hourNow);
     phoneBoxes.update(dt, player, hourNow);

@@ -211,7 +211,7 @@ export function describeAbout(about = {}, { habit = true } = {}) {
     const when = [];
     if (about.day !== undefined) when.push(titleCase(weekdayName(about.day)));
     if (about.minutes !== undefined) when.push(`${partOfDay(about.minutes)}, ${clockText(about.minutes)}`);
-    lines.push(`It is ${when.join(', ')}.`);
+    lines.push(`It is ${when.join(', ')}${about.minutes === undefined ? '' : ' right now. Any other time said earlier has gone by'}.`);
   }
   if (about.truant) lines.push('It is a school day, and the person talking to you should be at school right now.');
   if (about.walked === false && about.minutes !== undefined && about.minutes >= 17 * 60) {

@@ -277,6 +277,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   let clock = 0;
   let quiet = false; // true while reset() draws: nothing is asked of anybody else
   const later = (secs, fn) => pending.push({ t: clock + secs, fn });
+  const rob = io.rob || null; // src/game/robbery.js
   // A spot that rides on a vehicle: `at` is local [x, y, z].
   const ride = (v, id, at, label, use, enabled) => {
     const s = { id, pos: new THREE.Vector3(), local: new THREE.Vector3(...at), v, radius: 2.6, minDot: 0.72, label, use, enabled };
@@ -289,7 +290,9 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     const { W: w, cab, seat, door, look } = v.sh;
     if (!v.parked) {
       // At the driver's window (the left-hand side: people drive on the right).
-      ride(v, `${v.id}:lift`, [w / 2 + 0.05, cab.y0 + 0.3, seat[1] + 0.3], LABEL.lift, () => {
+      ride(v, `${v.id}:lift`, [w / 2 + 0.05, cab.y0 + 0.3, seat[1] + 0.3], rob ? () => (v.window > 0 && !rob.done(v.id) ? rob.snatchLabel : LABEL.lift) : LABEL.lift, () => {
+        // The window is down, and there is a bag on the seat.
+        if (rob && v.window > 0 && rob.snatch(v.id)) return;
         v.window = 1;
         v.dirty = true;
         sound().whirr?.();
@@ -299,10 +302,14 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
       }, () => still(v));
     }
     // The handle of the passenger's door, on the kerb side.
-    ride(v, `${v.id}:handle`, [-door.x, door.y, door.z], LABEL.handle, () => {
-      sound().rattle?.();
-      const text = v.parked ? nextHandleP() : nextHandleD();
-      later(0.5, () => say(text));
+    const handle = ride(v, `${v.id}:handle`, [-door.x, door.y, door.z], rob && v.parked ? () => rob.label(v.id, LABEL.handle) : LABEL.handle, () => {
+      const locked = () => {
+        sound().rattle?.();
+        const text = v.parked ? nextHandleP() : nextHandleD();
+        later(0.5, () => say(text));
+      };
+      if (rob && v.parked) rob.use(v.id, handle.pos, locked);
+      else locked();
     }, () => still(v));
     ride(v, `${v.id}:look`, [look.x, look.y, look.z], LABEL.look, () => {
       const text = v.parked ? nextLookP() : nextLookD();

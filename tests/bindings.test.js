@@ -43,6 +43,7 @@ test('the action list, in order, with its defaults', () => {
       ['crouch', 'Crawl (look low)', 'Movement', 'ShiftLeft', ['ShiftRight', 'KeyC']],
       ['jump', 'Jump', 'Movement', 'Space', []],
       ['use', 'Use, talk, read', 'Interaction', 'KeyE', ['Mouse0', 'Enter']],
+      ['wheelie', 'Bicycle wheelie (hold)', 'Other', 'KeyR', []],
       ['bell', 'Bicycle bell', 'Other', 'KeyQ', []],
       ['map', 'City map', 'Other', 'KeyM', []],
       ['notes', 'Notebook', 'Other', 'Tab', []],

@@ -50,6 +50,7 @@ export function createLife({ rng = Math.random } = {}) {
       fired: false,
       suspicion: 0,
       concerns: 0,
+      robbed: 0, // cars they know you have been into
       informed: [], // who you have told the kiosk about
       allies: [], // who has told you they noticed too
       trust: new Map(), // person -> 0..3
@@ -109,6 +110,8 @@ export function createLife({ rng = Math.random } = {}) {
     get concerns() { return s.concerns; },
     get allies() { return s.allies.slice(); },
     get informed() { return s.informed.slice(); },
+    get robbed() { return s.robbed; },
+    rob() { s.robbed += 1; },
     get walked() { return !!s.walk; },
     get school() { return s.school; },
     get work() { return s.work; },

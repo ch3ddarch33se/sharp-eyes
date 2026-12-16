@@ -51,6 +51,7 @@ export function createTalk({
   onAct,
   onLearned = null,
   memory = null,
+  now = null, // what time it is, and what goes with it: asked again for every answer
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (t) => clearTimeout(t),
 }) {
@@ -96,6 +97,13 @@ export function createTalk({
     }
   }
 
+  // The clock goes on while somebody types: what they are told about the hour is the hour it is
+  // now, not the one at which the conversation began.
+  function refresh(mine) {
+    const fresh = now ? now() : null;
+    if (fresh) mine.about = { ...(mine.about || {}), ...fresh };
+  }
+
   function suggest(mine) {
     if (typeof talkBox.setSuggestions !== 'function') return;
     const list = mine.ending || !dialogue.suggestions ? [] : dialogue.suggestions(mine.id, { about: mine.about || {}, history: mine.history, place: mine.place });
@@ -119,6 +127,7 @@ export function createTalk({
 
   async function answer(mine, typed) {
     if (mine.ending || current !== mine) return; // they are already going
+    refresh(mine);
     const { id, place, history, unlocked, about } = mine;
     // The conversation so far, without this line; of earlier talks only today's count here.
     const before = history.filter((h) => !h.when || h.when === 'today');
@@ -247,6 +256,20 @@ export function createTalk({
         talkBox.addLine({ who: 'them', text: line });
       }
       return true;
+    },
+    // Somebody has said something to the player outside a conversation: called up the stairs, or
+    // on the telephone. They know they said it. In the middle of talking to them it is simply the
+    // next line, and true comes back: it needs no caption.
+    said(person, line, { day } = {}) {
+      const words = String(line || '').trim();
+      if (!person || !words) return false;
+      if (current && !current.ending && ((current.about && current.about.person) || current.id) === person) {
+        current.history.push({ who: 'them', text: words });
+        talkBox.addLine({ who: 'them', text: words });
+        return true;
+      }
+      memory?.keepHistory(person, [{ who: 'them', text: words }], Number.isFinite(day) ? { day } : {});
+      return false;
     },
     close() {
       if (!current) return;

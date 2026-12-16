@@ -150,6 +150,13 @@ export function createHome(ctx) {
   const speak = (speaker, text) => {
     if (text) captions.caption({ kind: 'dialogue', speaker, text: fill(text, { day: dayNow() }) });
   };
+  // Whatever Mom says out loud she has said: it is there the next time you talk to her, and if you
+  // are talking to her already it is simply her next line.
+  const momSays = (text) => {
+    if (!text) return;
+    const words = fill(text, { day: dayNow() });
+    if (!ctx.said?.('mom', words)) speak(MOM, words);
+  };
   const hint = (text) => {
     if (text) captions.caption({ kind: 'hint', text });
   };
@@ -500,7 +507,7 @@ export function createHome(ctx) {
   function talkToMom() {
     const about = { person: 'mom', role: 'parent', trust: 3, ...(life()?.moment?.() || {}) };
     if (ctx.talkTo && ctx.talkTo('parent', { place: 'home', about })) return;
-    speak(MOM, nextChat());
+    momSays(nextChat());
   }
 
   // Her note on the table: where she is, then whatever needs saying today.
@@ -535,7 +542,10 @@ export function createHome(ctx) {
     }
     const { caller, lines } = phone;
     stopPhone(false);
-    for (const line of lines) speak(PHONE.callers[caller] || caller, line);
+    for (const line of lines) {
+      if (caller === 'mom') ctx.said?.('mom', fill(line, { day: dayNow() }));
+      speak(PHONE.callers[caller] || caller, line);
+    }
   }
   function updatePhone(dt) {
     if (!phone) return;
@@ -636,7 +646,7 @@ export function createHome(ctx) {
       case 'school2':
         if (mom.here) {
           if (id === 'school2') sound.thud?.(); // a pan put down hard
-          speak(MOM, nextShout[id]());
+          momSays(nextShout[id]());
         } else ringPhone('mom', [nextShout.phone()]);
         return true;
       case 'walk1':
@@ -810,7 +820,7 @@ export function createHome(ctx) {
     steps.reset();
     emit('awake');
     // Mom, if she is in, says one thing from the kitchen.
-    if (wakeLine && mom.here) speak(MOM, wakeLine);
+    if (wakeLine && mom.here) momSays(wakeLine);
     wakeLine = '';
   }
 

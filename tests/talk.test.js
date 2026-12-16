@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createMemory } from '../src/game/memory.js';
 import { createTalk, readingPause } from '../src/game/talk.js';
 import { createDialogue, REASONS } from '../src/game/dialogue.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
@@ -256,7 +257,7 @@ function fakeDialogue({ reply = {}, odd = null } = {}) {
   };
 }
 
-function rigWith(dialogue, respond) {
+function rigWith(dialogue, respond, more = {}) {
   const r = rig({ respond });
   const acts = [];
   const replies = [];
@@ -269,6 +270,7 @@ function rigWith(dialogue, respond) {
     releaseMouse() {},
     captureMouse() {},
     respond,
+    ...more,
     onAct: (a) => acts.push(a),
     setTimer: (fn, ms) => {
       const t = { fn, ms, cleared: false };
@@ -353,4 +355,34 @@ test('a reaction carries its fx too', async () => {
   r.runTimers();
   assert.equal(r.acts[0].act, 'reports');
   assert.deepEqual(r.acts[0].fx, { suspect: 20 });
+});
+
+test('the clock goes on while somebody types: every answer is asked for with the time it is now', async () => {
+  const d = fakeDialogue();
+  const asked = [];
+  let minutes = 8 * 60 + 46;
+  const r = rigWith(d, async (q) => (asked.push(q), null), { now: () => ({ minutes, clock: `${minutes}` }) });
+  r.talk.open('parent', { place: 'home', about: { person: 'mom', role: 'parent', minutes, clock: '526' } });
+  await r.box.say('what time is it');
+  minutes = 9 * 60 + 30;
+  await r.box.say('and now?');
+  assert.deepEqual(asked.map((q) => q.about.minutes), [526, 570]);
+  assert.equal(d.seen.reply[1].about.clock, '570');
+  assert.equal(asked[1].about.person, 'mom', 'the rest of what is known stays');
+});
+
+test('what somebody calls out between conversations is theirs: they remember it, and in the middle of one it is their next line', async () => {
+  const d = fakeDialogue();
+  const asked = [];
+  const memory = createMemory();
+  const r = rigWith(d, async (q) => (asked.push(q), null), { memory });
+  assert.equal(r.talk.said('mom', 'IT IS QUARTER TO NINE.', { day: 1 }), false, 'nobody is talking: it wants a caption');
+  r.talk.open('parent', { place: 'home', about: { person: 'mom', role: 'parent', day: 1 } });
+  await r.box.say('what did you just say');
+  assert.ok(asked[0].history.some((h) => h.who === 'them' && h.text === 'IT IS QUARTER TO NINE.' && h.when === 'today'));
+  assert.equal(r.talk.said('mom', 'SHOES!', { day: 1 }), true, 'it is in the box already');
+  assert.equal(r.talk.said('walker3', 'Morning.', { day: 1 }), false);
+  await r.box.say('ok');
+  assert.ok(asked[1].history.some((h) => h.text === 'SHOES!' && !h.when));
+  assert.ok(!asked[1].history.some((h) => h.text === 'Morning.'));
 });

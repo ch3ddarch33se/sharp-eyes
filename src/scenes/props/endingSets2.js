@@ -144,6 +144,131 @@ function bus(k) {
   };
 }
 
+// --- RIGHT OF WAY: behind the wheel, the same forty-eight metres of street, for good --------------
+function driver(k) {
+  const root = new THREE.Group();
+  const P = 48; // one stretch of street, and then the same again
+  const COPIES = 4;
+  const ZEBRA = -44.2; // in each stretch: where the car stops once, right behind it
+  const ALL = P * COPIES;
+  const right = createPart('row');
+  const doors = houseRow(right, { x0: 0, x1: ALL, z: -3, rng: () => 0.5, wall: '#ebe8e0' }); // all as wide: it repeats
+  for (let i = 3; i < doors.length; i += doors.length / COPIES) right.box(FRONT_DOOR_COLOR, 1.02, 2.12, 0.1, doors[i], 1.06, -2.97);
+  const row = right.finish();
+  const town = new THREE.Group();
+  for (const s of [1, -1]) {
+    const r = s > 0 ? row : row.clone();
+    r.rotation.y = -s * (Math.PI / 2); // the fronts face the road from both sides
+    r.position.set(s > 0 ? 1 : -4, 0, s > 0 ? P - ALL : P);
+    town.add(r);
+  }
+  const ground = createPart('ground');
+  const mid = P - ALL / 2;
+  ground.box('#3b3d40', 6, 0.1, ALL, -1.5, -0.05, mid);
+  for (const x of [2.75, -5.75]) ground.box('#d8d6cf', 2.5, 0.16, ALL, x, -0.02, mid);
+  for (let i = 0; i < COPIES; i++) {
+    const z1 = P - i * P;
+    for (const x of [-1.62, -1.38]) ground.box('#d9a52e', 0.12, 0.02, P - 6, x, 0.01, z1 - P / 2 + 2.5);
+    for (let k = 0; k < 6; k++) ground.box('#d8d6cf', 0.5, 0.02, 2.4, -4.0 + k, 0.012, z1 + ZEBRA);
+    for (const z of [-10, -26, -42]) lamppost(ground, 1.85, z1 + z);
+  }
+  town.add(ground.finish());
+  root.add(town);
+
+  // Inside: the driver sits on the left.
+  const cab = createPart('cab');
+  const C = '#8d979a';
+  cab.box('#33373b', 1.5, 0.28, 0.4, 0, 0.78, -0.82); // dashboard
+  // The car in front: the same car. It stops when you stop.
+  const F = -10.5;
+  cab.box(C, 1.5, 0.62, 3.7, 0, 0.56, F);
+  cab.box('#33373b', 1.3, 0.46, 1.9, 0, 1.08, F - 0.1);
+  cab.box(C, 1.32, 0.05, 1.7, 0, 1.33, F - 0.1);
+  for (const x of [-0.6, 0.6]) {
+    cab.box('#b3362c', 0.22, 0.12, 0.04, x, 0.62, F + 1.86, { basic: true });
+    cab.box('#33373b', 0.2, 0.5, 0.6, x, 0.25, F + 1.15);
+  }
+  cab.box('#33373b', 0.46, 0.1, 0.3, -0.34, 0.95, -0.78); // the hood over the dials
+  cab.box(C, 1.44, 0.05, 1.1, 0, 0.78, -1.5); // bonnet
+  cab.box(C, 1.5, 0.06, 1.9, 0, 1.46, 0.25); // roof
+  for (const x of [-0.74, 0.74]) {
+    cab.box('#33373b', 0.07, 0.75, 2.2, x, 0.5, 0); // doors, up to the glass
+    cab.box(C, 0.05, 0.62, 0.06, x * 0.99, 1.17, -0.62, { rx: 0.35 }); // pillars
+    cab.box(C, 0.05, 0.62, 0.1, x, 1.17, 0.42);
+  }
+  cab.box(C, 0.2, 0.06, 0.03, 0, 1.36, -0.5); // the mirror
+  for (const x of [-0.36, 0.36]) {
+    cab.box('#6d6257', 0.5, 0.14, 0.5, x, 0.42, 0.2);
+    cab.box('#6d6257', 0.5, 0.62, 0.12, x, 0.74, 0.5);
+  }
+  // The passenger is a coat.
+  cab.box('#5b4a3a', 0.44, 0.52, 0.16, 0.36, 0.78, 0.36);
+  cab.box('#5b4a3a', 0.12, 0.42, 0.14, 0.12, 0.72, 0.28, { rx: 0.4 });
+  cab.box('#5b4a3a', 0.12, 0.42, 0.14, 0.6, 0.72, 0.28, { rx: 0.4 });
+  cab.box('#33373b', 0.26, 0.1, 0.26, 0.36, 1.1, 0.38); // and a hat
+  root.add(cab.finish());
+  const wheel = new THREE.Group();
+  const onWheel = createPart('hands');
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * TAU;
+    onWheel.box('#1f2123', 0.062, 0.03, 0.03, Math.sin(a) * 0.18, Math.cos(a) * 0.18, 0, { rz: -a });
+  }
+  onWheel.box('#1f2123', 0.34, 0.03, 0.02, 0, 0, 0);
+  onWheel.box('#c9a23a', 0.07, 0.07, 0.04, 0, -0.06, 0.03); // the padlock
+  onWheel.box('#1f2123', 0.05, 0.05, 0.015, 0, -0.01, 0.03);
+  for (const s of [-1, 1]) {
+    onWheel.box(YOU.skin, 0.07, 0.09, 0.07, s * 0.175, 0.03, 0.02, { rz: -s * 0.3 });
+    onWheel.box(YOU.coat, 0.09, 0.09, 0.34, s * 0.2, -0.04, 0.2, { rx: 0.35 });
+  }
+  wheel.add(onWheel.finish());
+  wheel.position.set(-0.36, 0.93, -0.52);
+  wheel.rotation.x = -0.42;
+  root.add(wheel);
+
+  // Who comes to try the handle: you, as the others see you.
+  const you = k.person(YOU);
+  you.group.position.set(2.6, 0.06, -5);
+
+  // Eight metres a second; a stop at the crossing from 12 to 16.
+  const gone = (t) => {
+    if (t < 10) return 8 * t;
+    if (t < 12) return 80 + 8 * (t - 10) - 2 * (t - 10) ** 2;
+    if (t < 16) return 88;
+    if (t < 18) return 88 + 2 * (t - 16) ** 2;
+    return 96 + 8 * (t - 18);
+  };
+  return {
+    group: root,
+    duration: 24,
+    env: { bg: '#dfe4e8', hemi: ['#ffffff', '#cfcac0', 2.2], sun: ['#fff4e0', 0.7, [6, 8, 2]] },
+    look: { yaw: 1.5, pitch: 0.4 },
+    steps: null,
+    cam(t, o) {
+      const go = t < 11.5 || t > 16.4 ? 1 : 0;
+      o.x = -0.36;
+      o.z = 0.12;
+      o.eye = 1.2 + Math.sin(t * 13) * 0.003 * go;
+      o.yaw = -0.04 - span(t, 12.6, 13.4) * 0.95 + span(t, 15.6, 16.4) * 0.95; // over to the handle, and back
+      o.pitch = -0.08;
+    },
+    update(t, dt, fx) {
+      if (fx.once('engine')) fx.sound.setLayer?.('hum', 0.5);
+      const d = gone(t);
+      town.position.z = d % P;
+      wheel.rotation.z = Math.sin(t * 0.9) * 0.03;
+      if (t > 10.2 && fx.once('brake')) fx.sound.brake?.();
+      // Across the pavement to the door, a look inside, and left behind.
+      const come = span(t, 11.6, 13.2);
+      you.group.position.set(lerp(2.9, 1.22, come), lerp(0.06, 0, come), lerp(-3.4, -0.05, come) + (d > 88 ? d - 88 : 0));
+      you.group.rotation.y = lerp(Math.PI * 0.8, Math.PI / 2, span(t, 12.6, 13.3));
+      you.group.visible = t > 10.5 && t < 20;
+      you.setWalk(t * 5, 0.6 * (t > 11.6 && t < 13 ? 1 : 0));
+      if (t > 13.4 && fx.once('try')) fx.sound.rattle?.();
+      if (t > 14.5 && fx.once('again')) fx.sound.rattle?.();
+    },
+  };
+}
+
 // --- FORTY DAYS: tally marks in the dark, light at the end, and the children's song --------------
 function drawTally(g, w, h, count) {
   g.fillStyle = '#4a4946';
@@ -929,4 +1054,4 @@ function clampTurn(d, most) {
   return Math.max(-most, Math.min(most, d));
 }
 
-export const SETS_TWO = { bus, lost, observer, doors, under, lookup, withdrawn };
+export const SETS_TWO = { bus, driver, lost, observer, doors, under, lookup, withdrawn };

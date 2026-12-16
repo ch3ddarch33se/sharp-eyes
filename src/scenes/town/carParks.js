@@ -1,5 +1,6 @@
 import { createVehicles, vehicleSize } from '../props/vehicles.js';
-import { PLATES } from '../../data/traffic.js';
+import { PLATES, TRAFFIC_LABELS, HANDLE_PARKED } from '../../data/traffic.js';
+import * as THREE from 'three';
 
 // Where the cars are while everybody is at work: standing in the car parks. Each has its own
 // time to arrive and to leave, the same every working day, and comes or goes only while the
@@ -20,7 +21,7 @@ const hash = (n) => {
   return s - Math.floor(s);
 };
 
-export function createCarParks(kit, { bays = [], blocked = null } = {}) {
+export function createCarParks(kit, { bays = [], blocked = null, io = null } = {}) {
   const P = kit.part('carParks');
   const cars = [];
   const lots = [];
@@ -86,8 +87,22 @@ export function createCarParks(kit, { bays = [], blocked = null } = {}) {
   for (const c of cars) show(c, true); // the drawing knows how big each car park is
   commit();
 
+  // Every one of them can be tried, and broken into (src/game/robbery.js).
+  const spots = [];
+  const rob = io?.rob;
+  if (rob) cars.forEach((car, i) => {
+    const id = `bay${i}`;
+    const at = new THREE.Vector3(car.x, 0.95, car.z);
+    const locked = () => {
+      io.sound?.rattle?.();
+      io.say?.(HANDLE_PARKED[(i * 5 + 1) % HANDLE_PARKED.length]);
+    };
+    spots.push({ id: `car:${id}`, pos: at, radius: 2.9, minDot: 0.72, label: () => rob.label(id, TRAFFIC_LABELS.handle), use: () => rob.use(id, at, locked, { reach: 3.4 }), enabled: () => car.here });
+  });
+
   return {
     part: P,
+    spots,
     groups: lots.map((l) => l.V.group),
     cars,
     // A few cars a second are looked at: nobody is in a hurry.

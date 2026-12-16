@@ -1,4 +1,4 @@
-// The thirteen endings. Each is a short scene (src/scenes/endings.js) and then a card
+// The fourteen endings. Each is a short scene (src/scenes/endings.js) and then a card
 // (src/ui/endingScreen.js). Every line here was written for this version of the game and is
 // marked NEW so the author can check it against the world bible.
 //
@@ -17,6 +17,7 @@ export const ENDING_ORDER = [
   'forfeit',
   'slow',
   'centre',
+  'driver',
   'evicted',
   'curtains',
   'bus',
@@ -105,6 +106,27 @@ export const ENDINGS = {
       say(20, 'Everything is lovely.'), // NEW
     ],
     hint: 'Let the two grey coats catch you.', // NEW
+  },
+
+  // Caught after robbing a car.
+  driver: {
+    title: 'RIGHT OF WAY', // NEW
+    kind: 'bad',
+    lines: [
+      'You took something out of a car.', // NEW
+      'They let you keep the car.', // NEW
+      'You may not get out of it.', // NEW
+    ],
+    captions: [
+      say(1, 'Nobody shouts. Somebody hands you the keys.'), // NEW
+      say(4.8, 'A blue door. A lamppost. A blue door.'), // NEW
+      say(8.6, 'There is a padlock on the steering wheel. It is on your side.'), // NEW
+      say(13.2, 'Somebody tries the handle. They are wearing your coat.'), // NEW
+      say(16.2, 'Locked. You keep both hands on the wheel.'), // NEW
+      say(19.8, 'A blue door. A lamppost. A blue door.'), // NEW
+    ],
+    centre: 'THANK YOU FOR DRIVING', // NEW
+    hint: 'What is in a parked car belongs to somebody.', // NEW
   },
 
   evicted: {

@@ -271,6 +271,7 @@ const talk = createTalk({
     backToWorld();
   },
   respond: (question) => ai.respond(question),
+  now: () => my.moment(),
   onClose(was) {
     talkGoneUntil = performance.now() + (was.byItself ? LATE_ESC_MS.byItself : LATE_ESC_MS.closed);
     // The scene first: the person carries on, walks off, comes along, or reports what was said.
@@ -364,6 +365,8 @@ const ctx = {
   life: my,
   duty,
   suspect,
+  robbed: () => my.rob(),
+  said: (person, line) => talk.said(person, line, { day: my.day }),
   ending,
   memory: () => endingsSeen.list(), // the endings seen so far: some small things know about them
   objective,
@@ -412,7 +415,11 @@ function updateLife(dt) {
 function called(id) {
   if (id === 'blackout') return fallAsleep();
   if (active === scenes.home) return void scenes.home.call?.(id);
-  if (CALLED[id]) hud.bandWarn(CALLED[id], 6000);
+  if (CALLED[id]) {
+    hud.bandWarn(CALLED[id], 6000);
+    const mom = /^MOM: (.+)$/.exec(CALLED[id]); // she remembers what she wrote to you
+    if (mom) talk.said('mom', mom[1], { day: my.day });
+  }
   if (id === 'walk3') scenes.city.fetch?.(); // this time somebody comes for you
   return undefined;
 }
@@ -998,12 +1005,12 @@ scenes.city.on('lost', () => my.lostThem());
 scenes.city.on('taken', () => {
   talk.close(); // in the middle of a sentence, or of a page
   closeTop();
-  ending('centre');
+  ending(my.robbed ? 'driver' : 'centre'); // there is always a car that needs somebody
 });
 
 // --- The end ------------------------------------------------------------------------------------------------------------
 
-// `id` is one of the twelve in src/data/endings.js: a short scene, then the card. `dark` when the
+// `id` is one of those in src/data/endings.js: a short scene, then the card. `dark` when the
 // screen is black already.
 function ending(id, { dark = false } = {}) {
   if (mode !== 'play' || isOver() || !ENDING_ORDER.includes(id)) return;

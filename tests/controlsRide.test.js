@@ -79,7 +79,7 @@ test('riding: forward pedals up to the top speed, sprint goes faster, the eye is
   assert.ok(g.c.rideSpeed > 9.5, `${g.c.rideSpeed}`);
 });
 
-test('riding: a tap of the jump key hops, the bell has a key of its own', () => {
+test('riding: the jump key jumps at once, the bell has a key of its own', () => {
   const g = game();
   g.c.mount();
   g.key('KeyQ');
@@ -92,15 +92,32 @@ test('riding: a tap of the jump key hops, the bell has a key of its own', () => 
     most = Math.max(most, g.camera.position.y);
   }
   assert.deepEqual(g.heard, ['bell', 'hop', 'land']);
-  assert.ok(most > 1.9 && most < 2.1, `${most}`);
+  assert.ok(most > 2.1 && most < 2.4, `${most}`);
   assert.ok(Math.abs(g.camera.position.y - 1.62) < 0.02, 'down again');
   assert.equal(g.c.ridePitch, 0);
 });
 
-test('riding: the jump key held lifts the front wheel and keeps it up; let go and it comes down', () => {
+test('riding: jump held down is one jump, and never a wheelie; both at once work', () => {
   const g = game();
   g.c.mount();
+  g.key('KeyW');
+  g.run(2);
   g.key('Space');
+  g.run(2);
+  assert.equal(g.c.ridePitch, 0);
+  assert.deepEqual(g.heard, ['hop', 'land']);
+  g.up('Space');
+  g.key('KeyR');
+  g.run(1);
+  g.key('Space');
+  g.run(0.2);
+  assert.ok(g.c.ridePitch > 0.3 && g.c.rideAir > 0.2, `${g.c.ridePitch} ${g.c.rideAir}`);
+});
+
+test('riding: the wheelie key held lifts the front wheel and keeps it up; let go and it comes down', () => {
+  const g = game();
+  g.c.mount();
+  g.key('KeyR');
   g.run(0.6);
   assert.equal(g.c.ridePitch, 0, 'not at a standstill');
   g.key('KeyW');
@@ -114,7 +131,7 @@ test('riding: the jump key held lifts the front wheel and keeps it up; let go an
   }
   assert.ok(low > 0.4 && high < 0.65, `${low} to ${high}`);
   assert.ok(g.c.rideSpeed > 8);
-  g.up('Space');
+  g.up('KeyR');
   g.run(0.8);
   assert.equal(g.c.ridePitch, 0);
   assert.deepEqual(g.heard, ['wheelDown']);

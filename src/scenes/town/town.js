@@ -88,7 +88,8 @@ export function createTown(kit, { io, rng = Math.random, only = null } = {}) {
   if (!only) {
     parts.push(...buildOpenGround(kit, T).parts);
     // The cars of the people at work, and the bus that calls at every pole.
-    const carParks = createCarParks(kit, { bays, blocked: io.blocked });
+    const carParks = createCarParks(kit, { bays, blocked: io.blocked, io });
+    spots.push(...carParks.spots);
     parts.push(carParks.part);
     groups.push(...carParks.groups);
     districts.push({ id: 'carParks', ...carParks });

@@ -20,14 +20,13 @@ const BACK_WAIT = 0.35; // seconds at a standstill before the back key rolls you
 const FOLLOW = 3.2; // how quickly the heading closes on the view (per second)
 const STEER_IN = 9; // how quickly a steering key comes in (per second): taps are gentle
 
-// What else it can do. Hold the jump key and the front wheel comes up; tap it and the whole
+// What else it can do. Hold the wheelie key and the front wheel comes up; press jump and the whole
 // bicycle hops; hold the crawl key and the back wheel slides round.
 export const TRICKS = {
-  tap: 0.17, // seconds: let go sooner than this, it was a tap
   pitch: 0.52, // radians: how high the front wheel is held
   least: 1.6, // metres a second: slower than this there is no balancing on one wheel
   steer: 0.55, // of the usual turning, on one wheel
-  hop: 2.7, // metres a second, upwards (37 cm)
+  hop: 3.5, // metres a second, upwards (37 cm)
   gravity: 9.8,
   skid: 5, // metres a second lost, per second, with the back wheel locked
   skidTurn: 1.9, // how much sharper it turns
@@ -120,7 +119,7 @@ export function stepRide(r, input, dt, o = BIKE) {
   return keyTurn;
 }
 
-// The front wheel and the hop, after stepRide. `wheelie`: the key is held; `hop`: it was tapped.
+// The front wheel and the hop, after stepRide. `wheelie`: the key is held; `hop`: jump was pressed.
 // Returns what came down this step: { wheel, hop } in metres a second, 0 for nothing.
 export function stepTricks(r, { wheelie = false, hop = false } = {}, dt) {
   const down = { wheel: 0, hop: 0 };

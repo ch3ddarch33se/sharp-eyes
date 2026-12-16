@@ -4,11 +4,11 @@ import { ENDINGS, ENDING_ORDER, ENDING_SCREEN, WITHDRAWN_SCREEN, endingLines, en
 import { SCREEN_TEXT } from '../src/data/canon.js';
 
 // The ids every area of the game agrees on (shared notes).
-const IDS = ['walker', 'forfeit', 'slow', 'centre', 'evicted', 'curtains', 'bus', 'lost', 'observer', 'doors', 'under', 'lookup', 'withdrawn'];
+const IDS = ['walker', 'forfeit', 'slow', 'centre', 'driver', 'evicted', 'curtains', 'bus', 'lost', 'observer', 'doors', 'under', 'lookup', 'withdrawn'];
 
 const allWords = (e) => [e.title, e.hint, e.centre || '', ...e.lines, ...e.captions.map((c) => c.text)];
 
-test('there are exactly the thirteen agreed endings, each once in the order', () => {
+test('there are exactly the fourteen agreed endings, each once in the order', () => {
   assert.deepEqual([...ENDING_ORDER].sort(), [...IDS].sort());
   assert.deepEqual(Object.keys(ENDINGS).sort(), [...IDS].sort());
   for (const id of IDS) assert.ok(isEnding(id));
@@ -59,9 +59,9 @@ test('card lines fill in the facts and leave out a line whose fact is missing', 
 
 test('the card counts this ending as found and lights the right doors', () => {
   const card = endingCard({ id: 'bus', found: ['walker', 'lookup', 'nonsense'], facts: {} });
-  assert.equal(card.counter, 'ENDING 7');
-  assert.equal(card.tally, '3 OF 13 FOUND');
-  assert.equal(card.doors.length, 13);
+  assert.equal(card.counter, 'ENDING 8');
+  assert.equal(card.tally, '3 OF 14 FOUND');
+  assert.equal(card.doors.length, 14);
   assert.deepEqual(card.doors.filter((d) => d.lit).map((d) => d.id), ['walker', 'bus', 'lookup']);
   assert.equal(card.doors.find((d) => d.current).id, 'bus');
   assert.equal(endingCard({ id: 'nope' }), null);
@@ -70,16 +70,16 @@ test('the card counts this ending as found and lights the right doors', () => {
 
 test('the title screen gets a hint for every ending not found yet', () => {
   const hints = endingHints(['bus', 'walker']);
-  assert.equal(hints.length, 11);
+  assert.equal(hints.length, 12);
   assert.ok(!hints.some((h) => h.id === 'bus'));
-  assert.equal(endingHints().length, 13);
+  assert.equal(endingHints().length, 14);
   assert.equal(endingHints(IDS).length, 0);
 });
 
-test('the title screen lists all thirteen, names only for the ones found', () => {
+test('the title screen lists all fourteen, names only for the ones found', () => {
   const list = endingList(['withdrawn']);
-  assert.equal(list.length, 13);
-  assert.deepEqual(list[12], { id: 'withdrawn', kind: 'good', found: true, text: 'WITHDRAWN' });
+  assert.equal(list.length, 14);
+  assert.deepEqual(list[13], { id: 'withdrawn', kind: 'good', found: true, text: 'WITHDRAWN' });
   assert.equal(list[0].text, ENDINGS.walker.hint);
 });
 
