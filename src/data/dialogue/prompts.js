@@ -34,7 +34,7 @@ export const REPLY_RULES = [
   'Remember the conversation so far and refer back to it when it fits. Do not start the way your last reply started, and do not start with their name.', // NEW
   'Now and then ask them something back, the way people do.', // NEW
   'Say nothing you would not know yourself.', // NEW
-  'The other person can see you: do not say what you look like, or whether you are a man or a woman.', // NEW
+  'The other person can see you: do not say what you look like, or whether you are a man or a woman. Never guess about them either: no "boy", "girl", "son", "sir" or "miss".', // NEW
   'If they sound sad, hurt or unsafe, be kind and take it seriously. Stay with them, ask who they trust, and never walk away from them or report them for it.', // NEW
 ];
 
