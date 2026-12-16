@@ -54,7 +54,7 @@ test('the key is the only thing left to set: address, model and options come fro
   const { url, init, body } = calls[0];
   assert.equal(url, 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions');
   assert.equal(init.headers.Authorization, `Bearer ${KEY}`);
-  assert.equal(body.model, 'qwen3.8-flash');
+  assert.equal(body.model, AI.model);
   // Off by name, at the top level of the body: this model thinks by default.
   assert.equal(body.enable_thinking, false);
   assert.equal(body.stream, false);
