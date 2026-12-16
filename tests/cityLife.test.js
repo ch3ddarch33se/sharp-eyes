@@ -627,3 +627,22 @@ test('the kiosk: one at it, the rest in a line behind, and the line moves up', (
   for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) > 0.7, `apart: ${JSON.stringify(at)}`);
   assert.ok(some.every((a) => a.doing === 'there'));
 });
+
+test('having gone wide round a car, they come back to the footpath when a wall is ahead', () => {
+  const road = (x, z) => z < -24 && z > -30;
+  let parked = true;
+  const solid = (x, z) => (parked && x > -1 && x < 1.5 && z < -24.4 && z > -26.6 ? Math.min(x + 1, 1.5 - x, z + 26.6, -24.4 - z) : 0);
+  // North of the road a wall stands a step to either side of the footpath.
+  const wall = (x, z) => z < -30.5 && z > -33 && Math.abs(x) > 0.7;
+  const way = { straight: (ax, az, bx, bz) => { for (let t = 0; t <= 1; t += 0.1) if (wall(ax + (bx - ax) * t, az + (bz - az) * t)) return false; return true; }, path: () => null };
+  const { life, a, p } = alone(26, 'home.m2', 'sq.m.b', { road, solid, way }, {});
+  let still = 0;
+  for (let t = 0; t < 120 && a.doing === 'go'; t += DT) {
+    life.update(DT, p);
+    assert.ok(!wall(a.x, a.z), `in the wall at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+    still = a.v === 0 ? still + DT : 0;
+    assert.ok(still < 12, `stuck at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+    if (a.z < -28) parked = false;
+  }
+  assert.equal(a.doing, 'there');
+});

@@ -187,6 +187,7 @@ export function createCity(ctx) {
     clear: (ax, az, bx, bz) => !throughBuilding(ax, az, bx, bz, kit.blocks),
     solid: (x, z) => traffic.inside(x, z), // how deep inside a car, the bus or a parked van
     road: (x, z) => traffic.inRoad(x, z),
+    swept: (x, z) => traffic.sweeps(x, z),
     way: createWayfinder({ open: mover.allowed }),
     io,
     rng,

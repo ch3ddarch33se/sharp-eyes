@@ -61,7 +61,7 @@ const NOW_DEFAULT = 480;
 
 // `doors`: the city's front doors (kit.doors: { x, z, rotY, id, empty }); the townspeople live
 // behind the ordinary ones. `townSeed` fixes who lives where (the same every day).
-export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, solid = () => 0, road = () => false, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1, doors = DEFAULT_DOORS, townSeed = 7, residents = 52 } = {}) {
+export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, solid = () => 0, road = () => false, swept = () => false, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1, doors = DEFAULT_DOORS, townSeed = 7, residents = 52 } = {}) {
   const R = typeof rng === 'function' ? rng : Math.random;
   const rand = (a, b) => a + (b - a) * R();
   const pickOf = (list) => list[Math.floor(R() * list.length) % list.length];
@@ -249,7 +249,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
     // Nor into the side of a car or the bus; out of its way always. (After a good while of
     // waiting, anything is better than a street that never moves again.)
-    if (a.byCar < 20) {
+    if (a.byCar < (a.kind === 'official' ? 2 : 20)) {
       const deep = solid(nx, nz);
       if (deep > 0 && deep > solid(a.x, a.z) + 1e-4) {
         a.blockedByCar = true;
@@ -445,11 +445,19 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     const free = ignoreOthers || a.squeeze > 0;
     let ok = stepOk(a, u, free);
     if (!ok && a.seg === seg0 && a.off !== off0) {
-      // Round something: to the side first, then on. Otherwise it may only be the drift to the
-      // side that is blocked: straight on, then.
-      if (a.dodge) u = u0;
-      else a.off = off0;
-      ok = stepOk(a, u, free);
+      // Round something, or on the way back from it: to the side first, then on.
+      const off1 = a.off;
+      const u1 = u;
+      if (a.dodge || Math.abs(off0) > SIDE + 0.05) {
+        u = u0;
+        ok = stepOk(a, u, free);
+      }
+      // Or it may only be the drift to the side that is blocked: straight on, then.
+      if (!ok) {
+        a.off = off0;
+        u = u1;
+        ok = stepOk(a, u, free);
+      } else a.off = off1;
     }
     if (ok) {
       a.u = u;
@@ -473,7 +481,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.aside = 2; // step to their own right; someone coming the other way does the same
       if (a.blockedByCar) a.byCar += dt;
       // The player, or a car that is not going anywhere: round it.
-      if (a.look <= 0 && ((a.blockedByPlayer && a.wait > 0.5) || (a.blockedByCar && a.wait > 2.5))) {
+      if (a.look <= 0 && ((a.blockedByPlayer && a.wait > 0.5) || (a.blockedByCar && a.wait > (a.kind === 'official' ? 0.3 : 2.5)))) {
         a.look = 0.4;
         a.dodge = wayRound(a);
       }
@@ -504,7 +512,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     a.behind = null;
     if (!canStep(a, RX, RZ, free)) return false;
     // At the kerb, until the car on the line across has gone by.
-    if (road(RX, RZ) && !road(a.x, a.z) && !clearAcross(a, u)) {
+    if (a.kind !== 'official' && road(RX, RZ) && !road(a.x, a.z) && !clearAcross(a, u)) {
       a.blockedByCar = true;
       return false;
     }
@@ -654,8 +662,9 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     for (const w of walkers) if (w !== who && !w.hidden && w.path.length && w.path[w.path.length - 1] === id) return true;
     return false;
   }
-  // Nobody stands about in the road, nor where somebody else does.
-  const mayStand = (id, who) => !road(N[id].x, N[id].z) && !(who && standsAt(id, who));
+  // Nobody stands about in the road, nor on a corner the bus cuts, nor where somebody else does.
+  const standing = new Set(nodeIds.filter((n) => !road(N[n].x, N[n].z) && !swept(N[n].x, N[n].z)));
+  const mayStand = (id, who) => standing.has(id) && !(who && standsAt(id, who));
   // The node whose distance from the player is nearest to d metres. `who` (optional): not one
   // where somebody else is standing, or on their way to stand.
   function nodeAt(d, who = null) {
@@ -676,6 +685,14 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     const ok = nodeIds.filter((n) => {
       const d = distP(N[n].x, N[n].z);
       return d >= lo && d <= hi && !inView(N[n].x, N[n].z, 0.2);
+    });
+    return ok.length ? pickOf(ok) : null;
+  }
+  // Somewhere with a building in between, when everything else lies in front of the player.
+  function behindNode(lo, hi) {
+    const ok = nodeIds.filter((n) => {
+      const d = distP(N[n].x, N[n].z);
+      return d >= lo && d <= hi && !clear(N[n].x, N[n].z, P.x, P.z);
     });
     return ok.length ? pickOf(ok) : null;
   }
@@ -1829,7 +1846,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     let more = 6;
     a.onArrive = () => {
       const seen = inView(a.x, a.z, 0.2) && distP(a.x, a.z) < 60 && clear(a.x, a.z, P.x, P.z);
-      const n = seen && more-- > 0 ? hiddenNode(14, 60) : null;
+      const n = seen && more-- > 0 ? hiddenNode(14, 60) || behindNode(12, 60) : null;
       if (!n || n === endNode(a) || !goTo(a, n)) return hide(a);
       // Still in plain sight: on round a corner, and gone as soon as nobody is looking.
       a.vanishWhenUnseen = true;
@@ -1915,8 +1932,10 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
           { x: -2.55, z: -22.9 },
           { x: 2.55, z: -56.9 },
         ];
-        const near = doors.filter((d) => distP(d.x, d.z) < 45);
-        const d = pickOf(near.length ? near : doors);
+        // Never out of thin air in front of the player: where they are not looking, for now.
+        const near = doors.filter((d) => distP(d.x, d.z) < 45 && distP(d.x, d.z) > 7 && !inView(d.x, d.z, 0.2));
+        if (!near.length) return false;
+        const d = pickOf(near);
         const [m1, m2, w] = extras;
         if (!m1.hidden || !m2.hidden || !w.hidden) return false;
         const away = farthestFromPlayer(nodesNear(routes.near(d.x, d.z), 40));
@@ -1932,7 +1951,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         // Somebody across the street watches, if they can arrive unseen.
         const wx = d.x < 0 ? 2.95 : -2.95;
         const wz = d.z + 1.5;
-        if (!inView(wx, wz) || distP(wx, wz) > 22) {
+        if (!inView(wx, wz, 0.2)) {
           show(w, wx, wz, faceYaw(d.x - wx, 0));
           w.task = 'watch';
           w.place = 'nervous';
@@ -2311,7 +2330,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         emit('caught', { x: bx, z: bz });
         return;
       }
-      off.farT = best > 38 ? off.farT + dt : 0;
+      // Lost by getting away from them, not by standing still far off.
+      off.farT = best > 38 ? off.farT + (P.moving ? dt : dt * 0.3) : 0;
       if (off.farT > 25) {
         officials.state = 'lost';
         emit('lost', {});

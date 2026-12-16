@@ -896,6 +896,21 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     return deep;
   }
   const inRoad = (x, z) => ROADS.some((r) => nearRect(r, x, z, 0));
+  // Does anything that drives pass over this point, or close by it, somewhere on its way? The bus
+  // cuts the corners of the pavement: whoever stood about there would stop it for good.
+  const longest = new Map(); // path -> the longest vehicle on it
+  for (const v of vehicles) if (!v.parked && (longest.get(v.car.path)?.L || 0) < v.sh.L) longest.set(v.car.path, v.sh);
+  const along = { x: 0, z: 0, yaw: 0 };
+  function sweeps(x, z, room = 0.9) {
+    for (const [path, sh] of longest) {
+      for (let s = 0; s < path.length; s += 0.5) {
+        pathAt(path, s, along);
+        if (Math.abs(along.x - x) > 7 || Math.abs(along.z - z) > 7) continue;
+        if (outOfBox(along.x, along.z, along.yaw, sh.L, sh.W, x, z, room, pushed)) return true;
+      }
+    }
+    return false;
+  }
 
   // Keep the player out of every car. Returns the corrected position, or null if none was needed.
   const pushed = { x: 0, z: 0 };
@@ -984,6 +999,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     block,
     inside,
     inRoad,
+    sweeps,
     get cars() {
       return cars;
     },

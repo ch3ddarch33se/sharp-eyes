@@ -192,3 +192,39 @@ test('a door opens when somebody who lives there uses it', () => {
   }
   assert.ok(opened >= 5, `${opened} doors opened by the people who live there`);
 });
+
+test('wait at the bus stop and the bus comes, with people about who watch you', () => {
+  for (const seed of [1, 4, 9]) {
+    const g = game(seed);
+    g.at(10);
+    g.city.start({ from: 'home', day: 1, fresh: true });
+    const machine = g.city.things.find((i) => i.id === 'ticketMachine').pos;
+    let came = 0;
+    for (let t = 0.05; t < 240 && !came; t += 0.05) {
+      g.controls.setPose({ x: machine.x, z: machine.z + 1.2 });
+      g.city.update(0.05);
+      g.life.pass(0.025);
+      if (g.city.traffic.bus.state === 'open') came = t;
+    }
+    assert.ok(came, `seed ${seed}: four minutes and no bus`);
+  }
+});
+
+test('the officials reach somebody who stands still, wherever that is', () => {
+  const g = game(3);
+  g.at(10);
+  g.city.start({ from: 'home', day: 1, fresh: true });
+  for (const [x, z] of [[0, -12], [-22, -28], [14, -72], [30, -60], [58, -36], [-18, -56], [42, -72]]) {
+    if (!g.city.mover.allowed(x, z)) continue;
+    g.controls.setPose({ x, z, yaw: 0 });
+    g.city.update(0.05);
+    g.city.life.callOff();
+    g.city.life.alarm(2);
+    let t = 0;
+    for (; t < 150 && g.city.life.officials.state === 'coming'; t += 0.05) {
+      g.controls.setPose({ x, z });
+      g.city.update(0.05);
+    }
+    assert.equal(g.city.life.officials.state, 'caught', `${x}, ${z}: ${g.city.life.officials.state} after ${t.toFixed(0)} s`);
+  }
+});
