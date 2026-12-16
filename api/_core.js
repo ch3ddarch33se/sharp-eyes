@@ -436,7 +436,6 @@ export function createChatHandler({
   rng = Math.random,
   log = (...a) => console.error(...a),
 } = {}) {
-  const dialogue = createDialogue(CHARACTERS);
   const take = createRateLimiter(config.rateLimit, now);
   const places = new Set(Object.keys(PLACE_NOTES));
 
@@ -525,7 +524,8 @@ export function createChatHandler({
     // hand-written reactions, so no model is asked and nothing is spent on them.
     if (offTopic(text)) return fail(422, 'dropped');
 
-    const messages = buildMessages({ id, place, text, history, unlocked, about }, dialogue);
+    // A fresh one each time: what one player was told is never carried over to another.
+    const messages = buildMessages({ id, place, text, history, unlocked, about }, createDialogue(CHARACTERS, { rng }));
     // One time limit for the whole answer, however many keys it takes. Another key is asked when
     // this one is at fault, and also when it has said nothing for keyTryMs: the slow one is not cut
     // off, and the first good answer wins. At most keysPerRequest keys, and none is started with

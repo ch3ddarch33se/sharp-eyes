@@ -755,10 +755,21 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
   }
   // Somebody who lives there is on their way in or out: the door opens onto a dark hall, and
   // shuts behind them. Not when the player is busy with that door, or knows it to be bolted.
-  function pass(i) {
+  const lives = (i) => state[i].kind === 'locked' || state[i].kind === 'answers';
+  // Could somebody come out of door i just now, with the player looking on?
+  function canPass(i) {
     const s = state[i];
-    if (!s || i === homeIndex || s.busy || s.slot >= 0 || s.story.facts.lock) return false;
-    if (s.kind !== 'locked' && s.kind !== 'answers') return false;
+    if (!s || i === homeIndex || s.busy || s.story.facts.lock || !lives(i)) return false;
+    if (s.slot >= 0) return s.passing && s.target > 0; // already open, for the rest of the family
+    return pool.some((p, j) => j > 0 && p.owner < 0);
+  }
+  function pass(i) {
+    if (!canPass(i)) return false;
+    const s = state[i];
+    if (s.slot >= 0) {
+      s.open = 0; // held for the next one
+      return true;
+    }
     if (!openDoor(i, 'nothing', { hold: 1.3, speed: 2.6 })) return false;
     s.passing = true;
     return true;
@@ -1006,13 +1017,13 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
   }
 
   // A new day. `memory` (optional) is what remember() gave on the day before; without it the
-  // doors follow on from the last day they were reset for, if that was yesterday. `gone`:
+  // doors follow on from the last day they were reset for, if that was earlier. `gone`:
   // keys of houses that have been emptied. `minutes`: the time now, if io.minutes is missing.
   function reset({ day: d = 1, seed, minutes, gone, lived, memory } = {}) {
     const sd = typeof seed === 'number' && Number.isFinite(seed) ? seed : Math.floor(rng() * 1e9);
     const today = Math.max(1, Math.floor(Number(d)) || 1);
     const before = memory && typeof memory === 'object' ? memory : remember();
-    let past = before.doors && (before.day === undefined || before.day === today - 1) ? before.doors : null;
+    let past = before.doors && (before.day === undefined || before.day < today) ? before.doors : null;
     if (!past && !memory && today === day) past = carried; // the same day again: the same follow-ons
     carried = past;
     day = today;
@@ -1043,6 +1054,9 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
       s.after = s.kind === 'empty' && why(i).includes('centre');
       s.offset = plan.offset[i] || 0;
       s.story = createStory(plan.scenes[i], s.offset);
+      // A house that was bricked up or emptied is still so tomorrow, and the day after.
+      if (s.kind === 'brick' && (s.wet || why(i).includes('sealed'))) s.story.marks.push('sealed');
+      if (s.after) s.story.marks.push('centre');
       place(i);
     });
     if (plan.nested >= 0) nestSpot.pos.set(0, doors[plan.nested].y + 0.35, 0.1).applyMatrix4(frames[plan.nested]);
@@ -1146,9 +1160,10 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     update,
     openHome,
     remember,
+    canPass,
     pass,
     // Houses whose people are not there any more today: bricked up, or standing empty.
-    emptied: () => plan.kinds.map((k, i) => (k === 'empty' || (k === 'brick' && plan.wet[i]) ? i : -1)).filter((i) => i >= 0),
+    emptied: () => plan.kinds.map((k, i) => (k === 'empty' || (k === 'brick' && state[i].story.marks.includes('sealed')) ? i : -1)).filter((i) => i >= 0),
     dispose,
     // For tests only: what each door is and how it stands.
     debug: { state, pool, leaves, handles, paint, frames, get plan() { return plan; }, use, label, nest, nestSpot },

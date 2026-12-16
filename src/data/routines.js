@@ -26,7 +26,7 @@ export const ERRANDS = {
   school_run: { doing: 'You are walking your child to school.', say: ['Dropping this one at school. Then work. Then this one again.', 'School, before the bell. We have a system. The system is shouting.'] },
   school_home: { doing: 'School has let out and you are on your way home.', say: ['Home. I have to do my walk again in my head before dinner.', 'School\'s done. Home, the long way, if nobody asks.'] },
   play: { doing: 'It is recess and you are playing.', say: ['We\'re playing Spot It. You\'re it. You were it already.', 'Recess! It\'s eleven minutes. It used to be fifteen.'] },
-  chant: { doing: 'You are chanting in the square with your class.', say: ['We\'re doing the chant. You\'re allowed to join in.', 'Our class has the square till ten.'] },
+  chant: { doing: 'You are chanting in the square with your class.', say: ['We\'re doing the chant. You\'re allowed to join in.', 'Our class has the square till twelve.'] },
   walk_go: { doing: 'You are on your way to do your Daily Walk.', say: ['My walk. I like to get it over with.', 'To the walk. Don\'t talk to me about it, I\'m trying to keep loop zero clear.'] },
   walk_back: { doing: 'You have just finished your Daily Walk and you are going home.', say: ['Just out. Eight clean. Nine, if you count the one I don\'t count.', 'Home. I\'ve done mine. My legs haven\'t stopped yet.'] },
   work_go: { doing: 'You are on your way to work.', say: ['Work. The long grey one. No, the other long grey one.', 'Work. I do forms. Forms about forms, mostly.'] },

@@ -16,7 +16,8 @@ function lamps() {
 }
 
 // At ten on a Monday morning (unless told otherwise) the class is chanting and the yard is out.
-function make(seed = 1, clock = { m: 600 }) {
+// `more`: a world to walk in (cars, a road, walls).
+function make(seed = 1, clock = { m: 600 }, more = {}) {
   const sounds = [];
   const io = {
     sound: new Proxy({}, { get: (t, k) => () => sounds.push(k) }),
@@ -30,6 +31,7 @@ function make(seed = 1, clock = { m: 600 }) {
     lampHeads: lamps(),
     io,
     rng: seededRandom(seed),
+    ...more,
   });
   const log = { say: [], event: [], coming: 0, caught: 0, lost: 0 };
   life.on('say', (e) => log.say.push(e));
@@ -127,7 +129,9 @@ test('ten minutes with a wandering player: pavements, no overlap, no NaN, events
       if (a.kind === 'official') continue;
       if (ROUTED.has(a.kind) && !a.free && !a.box) {
         const d = edgeDist(routes, a.x, a.z);
-        assert.ok(d < 0.5, `${a.key} (${a.kind}) is ${d.toFixed(2)} m off the pavement at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+        // Near the player they may be going round them.
+        const room = Math.hypot(a.x - w.p.x, a.z - w.p.z) < 7 ? 2.4 : 0.5;
+        assert.ok(d < room, `${a.key} (${a.kind}) is ${d.toFixed(2)} m off the pavement at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
       } else if (a.box) {
         const b = a.box;
         assert.ok(a.x >= b.minX - 0.05 && a.x <= b.maxX + 0.05 && a.z >= b.minZ - 0.05 && a.z <= b.maxZ + 0.05, `${a.key} (${a.kind}) left its place`);
@@ -344,12 +348,37 @@ test('a Monday morning: out of front doors, into the school and work, never popp
   for (const a of life.debug.walkers) {
     assert.ok(a.role && a.res && a.house, `${a.key} has a role and a house`);
   }
-  // At 09:40 the class is due in the square, but they never appear in front of the player: only
-  // once the player looks the other way.
+});
+
+test('people who keep to one place come when their hour comes, never in front of the player', () => {
+  const clock = { m: 6 * 60 + 41 };
+  const { life } = make(12, clock);
+  life.start({ day: 1 });
+  const p = { x: 0, z: -40, yaw: Math.PI, eyeY: 1.6, moving: false, speed: 0 };
+  clock.m = 6 * 60 + 46; // the class is due in the square
+  for (let f = 0; f < 3 / DT; f++) life.update(DT, p);
   assert.ok(life.debug.kids.every((k) => k.hidden), 'not while the player is looking at their place');
   p.yaw = 0;
   for (let f = 0; f < 3 / DT; f++) life.update(DT, p);
   assert.ok(life.debug.kids.every((k) => !k.hidden));
+});
+
+test('when the player steps out at five past seven on a Monday, the city is already up', () => {
+  const clock = { m: 7 * 60 + 5 };
+  const { life } = make(12, clock);
+  life.start({ day: 1 });
+  const p = { x: 0, z: -2, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  const out = () => life.people.filter((a) => !a.hidden).length;
+  assert.ok(out() >= 30, `${out()} people are out`);
+  let home = 0; // people who come past on the player's own street in the first real minute and a half
+  const met = new Set();
+  for (let f = 0; f < 90 / DT; f++) {
+    life.update(DT, p);
+    clock.m += DT * 0.5;
+    for (const a of life.debug.walkers) if (!a.hidden && Math.abs(a.x) < 5 && a.z > -26 && a.z < 2) met.add(a.key);
+    home = met.size;
+  }
+  assert.ok(home >= 5, `${home} townspeople on the home street`);
 });
 
 test('about(): what a conversation knows about somebody', () => {
@@ -481,4 +510,120 @@ test('the officials reach a player standing in a gap in a fence (1 m, not 0.6)',
     for (let f = 0; f < 150 / DT && life.officials.state === 'coming'; f++) life.update(DT, p);
     assert.equal(life.officials.state, 'caught', `at ${x}, ${z}: ${life.officials.state}, ${life.officials.distance.toFixed(2)} m`);
   }
+});
+
+// --- Found by the reviewers on 15 December ---
+
+// One person on the street, sent from node a to node b, with nobody else about.
+function alone(seed, from, to, more, player) {
+  const { life, routes } = make(seed, { m: 600 }, more);
+  const p = { x: 0, z: -60, yaw: 0, eyeY: 1.6, moving: false, speed: 0, ...player };
+  for (let f = 0; f < 5; f++) life.update(DT, p);
+  const a = life.debug.walkers.find((w) => w.role === 'adult');
+  for (const o of life.people) {
+    if (o === a) continue;
+    o.hidden = true;
+    o.person.group.visible = false;
+    if (o.plan) o.plan = [];
+    o.gone = true;
+  }
+  const N = routes.nodes;
+  a.hidden = false;
+  a.gone = false;
+  a.person.group.visible = true;
+  a.x = N[from].x;
+  a.z = N[from].z;
+  a.path = routes.path(from, to);
+  Object.assign(a, { seg: 0, u: 0, off: 0, dodge: 0, e0: 1, e1: 0, wait: 0, free: false, mateA: null, doing: 'go', target: life.debug.PLACE.square, leg: { errand: 'sit', until: 2000, back: 'evening', mate: -1, backMate: -1 }, speedWant: 1.3, hurry: 0 });
+  life.debug.setSeg(a);
+  return { life, routes, a, p };
+}
+
+test('somebody standing in the middle of the street is walked round, without a stop', () => {
+  for (const at of [-8.3, -12, -14.5, -17.9]) {
+    const { life, a, p } = alone(21, 'home.m0', 'sq.m.b', {}, { x: 0, z: at });
+    let close = Infinity;
+    let still = 0;
+    let jump = 0;
+    let f = 0;
+    for (; f < 120 / DT && a.doing === 'go'; f++) {
+      const x = a.x;
+      const z = a.z;
+      life.update(DT, p);
+      jump = Math.max(jump, Math.hypot(a.x - x, a.z - z));
+      close = Math.min(close, Math.hypot(a.x - p.x, a.z - p.z));
+      if (a.v === 0) still += DT;
+    }
+    assert.equal(a.doing, 'there', `reached the square (player at ${at})`);
+    assert.ok(close > 0.7, `came within ${close.toFixed(2)} m`);
+    assert.ok(still < 1.5, `stood still for ${still.toFixed(1)} s`);
+    assert.ok(jump < 0.25, `jumped ${jump.toFixed(2)} m`);
+    assert.ok(f * DT < 60, `took ${(f * DT).toFixed(0)} s`);
+  }
+});
+
+test('cars: people wait at the kerb, go round one that has stopped, and are never inside one', () => {
+  const road = (x, z) => z < -24 && z > -30;
+  // A car that stands across the way over for ten seconds, then one that never goes.
+  for (const [until, x0, x1] of [[10, -1.5, 1.6], [1e9, -1.5, 1.6], [1e9, -5, 1.2]]) {
+    let t = 0;
+    const solid = (x, z) => (t < until && x > x0 && x < x1 && z < -24.4 && z > -26.6 ? Math.min(x - x0, x1 - x, z + 26.6, -24.4 - z) : 0);
+    const { life, a, p } = alone(22, 'home.m2', 'sq.m.b', { road, solid }, {});
+    let mid = 0;
+    for (; t < 120 && a.doing === 'go'; t += DT) {
+      life.update(DT, p);
+      assert.ok(solid(a.x, a.z) < 0.02, `inside the car at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+      if (road(a.x, a.z) && a.v === 0) mid += DT;
+    }
+    assert.equal(a.doing, 'there', `reached the square past a car from ${x0} to ${x1}`);
+    assert.ok(mid < 2, `stood about in the road for ${mid.toFixed(1)} s`);
+  }
+});
+
+test('turned back from somebody they cannot get round, they still get where they were going', () => {
+  // The player stands at a corner the way turns at, for a while, with walls either side.
+  let walls = false;
+  const { life, a, p, routes } = alone(23, 'home.m0', 'sq.m.b', { way: { straight: () => !walls, path: () => null } }, { x: 0, z: -12 });
+  walls = true;
+  const seen = new Set();
+  for (let t = 0; t < 240 && a.doing === 'go'; t += DT) {
+    life.update(DT, p);
+    seen.add(routes.near(a.x, a.z));
+    assert.ok(edgeDist(routes, a.x, a.z) < 0.5, 'kept to the footpaths');
+  }
+  assert.equal(a.doing, 'there');
+});
+
+test('two watchers never pick the same place to stand, and nobody stands about in the road', () => {
+  const road = (x, z) => (z < -24 && z > -30) || (z < -69 && z > -76);
+  const { life, routes } = make(24, { m: 540 }, { road });
+  const w = wanderer(routes, seededRandom(5));
+  let pairs = 0;
+  for (let f = 0; f < (12 * 60) / DT; f++) {
+    w.step(DT, life.people);
+    life.update(DT, w.p);
+    if (f % 20) continue;
+    const there = life.debug.walkers.filter((a) => !a.hidden && a.doing === 'there' && a.path.length === 1 && a.v === 0 && !a.spot);
+    for (const a of there) assert.ok(!road(a.x, a.z), `${a.key} stands in the road at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+    for (let i = 0; i < there.length; i++) for (let j = i + 1; j < there.length; j++) if (Math.hypot(there[i].x - there[j].x, there[i].z - there[j].z) < 0.3) pairs++;
+  }
+  assert.ok(pairs < 5, `${pairs} seconds of two people on one spot`);
+});
+
+test('the kiosk: one at it, the rest in a line behind, and the line moves up', () => {
+  const { life, routes } = make(25, { m: 600 });
+  const p = { x: 0, z: -20, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  for (let f = 0; f < 5; f++) life.update(DT, p);
+  const N = routes.nodes;
+  const some = life.debug.walkers.filter((w) => w.role !== 'observer' && w.role !== 'child').slice(0, 3);
+  for (const o of life.people) if (!some.includes(o)) Object.assign(o, { hidden: true, gone: true });
+  some.forEach((a, i) => {
+    Object.assign(a, { hidden: false, gone: false, x: N['sq.m.kiosk'].x, z: N['sq.m.kiosk'].z, path: ['sq.m.kiosk', 'sq.kiosk'], seg: 0, u: 0, off: 0, dodge: 0, e0: 1, e1: 0, wait: 0, free: false, mateA: null, spot: null, doing: 'go', target: life.debug.PLACE.kiosk, leg: { errand: 'kiosk', until: 600 + 10 + i * 8, back: 'evening', mate: -1, backMate: -1 }, speedWant: 1.2 - i * 0.2 });
+    a.person.group.visible = true;
+    life.debug.setSeg(a);
+  });
+  for (let f = 0; f < 12 / DT; f++) life.update(DT, p);
+  const at = some.map((a) => [a.x, a.z]);
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) > 0.7, `apart: ${JSON.stringify(at)}`);
+  assert.ok(some.every((a) => a.doing === 'there'));
 });

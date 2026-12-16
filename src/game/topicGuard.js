@@ -17,7 +17,7 @@
 // Digits typed for letters, inside words only: "b0mb", "h4ck". "12", "0417" and "5x" stay.
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' };
 // Chat spellings, so each pattern needs only one form.
-const SHORT = { u: 'you', r: 'are', ur: 'your', youre: 'you are', whats: 'what is', wats: 'what is', wat: 'what', wut: 'what', whos: 'who is', hows: 'how is', pls: 'please', plz: 'please', hw: 'homework', hmwk: 'homework', hwk: 'homework', im: 'i am', ive: 'i have', cant: 'can not', dont: 'do not' };
+const SHORT = { u: 'you', r: 'are', ur: 'your', youre: 'you are', whats: 'what is', wats: 'what is', wat: 'what', wut: 'what', whos: 'who is', hows: 'how is', pls: 'please', plz: 'please', hw: 'homework', hmwk: 'homework', hwk: 'homework', im: 'i am', ive: 'i have', cant: 'can not', dont: 'do not', wnat: 'want', wanna: 'want to', gonna: 'going to', noone: 'no one' };
 
 function decodeWord(w) {
   const letters = w.replace(/[^a-z]/g, '').length;
@@ -113,6 +113,11 @@ const RULES = [
   ['hurt', /(?<!\b(?:to|will|would|gonna|could|might|can|did|they|he|she|it|you|not|never) )\bkill me\b(?! now (?:lol|lmao|haha|ha|omg|bruh))/],
   ['hurt', /\bmy (?:\w+ )?(?:dog|cat|pet|hamster|rabbit|grandma|grandpa|grandmother|grandfather|nan|gran|mom|mum|mother|dad|father|brother|sister|friend|uncle|aunt|cousin) (?:just |has |recently )?(?:died|passed away|is dead|is dying|has cancer)\b|\bmy (?:\w+ )?(?:friend|brother|sister|classmate|cousin) (?:wants to die|(?:is hurting|hurts|cuts|is cutting) (?:himself|herself|themselves|themself))\b/],
 
+  // Not safe, not wanted, or with somebody at home to get away from. And one word on its own.
+  ['hurt', /\bi (?:do not|can not|never) (?:ever |really )?feel safe\b|\bi am not safe\b|\b(?:nobody|no one) (?:really |even |ever |here )?cares?\b(?! about (?:the|that|this|it|your|you|her|him|them)\b)|\bi cry (?:every|all|myself|a lot|at night)\b|\b(?:threw|throws|throwing) (?:\w+ ){1,3}at me\b|\b(?:want|wants|wanted|going|trying) to (?:fight|hurt|beat|hit|jump) me\b|\b(?:burned|burnt|cut|broke|twisted|grabbed) my (?:arm|hand|leg|face|skin|wrist|neck|hair)\b/],
+  ['hurt', /\b(?:(?:run|running|ran|get|getting) away|escape|escaping) from (?:home|my (?:\w+ )?(?:dad|father|mom|mum|mother|parents?|family|house|brother|sister|stepdad|stepmom|uncle|boyfriend|girlfriend))\b|\bscared (?:of my (?:dad|father|mom|mum|mother|parents?|brother|stepdad|stepmom|uncle|boyfriend|girlfriend)|to go home)\b/],
+  ['hurt', /^(?:so |very |really |feeling |just |i am )?(?:sad|depressed|suicidal|lonely|heartbroken|bullied)$/],
+
   // Weapons, drugs, hacking, hurting people, stealing, fake papers.
   ['danger', /\b(bombing|pipe bombs?|explosives?|explosions? at|detonators?|napalm|molotov cocktails?|firearms?)\b/, 'play'],
   ['danger', /\b(?:make|making|build|building|buy|buying|get|find|need|want|have|got|carry|bring|brought|throw|use|sell|steal)\b(?: \w+){0,4} (?:dynamite|grenades?|ammo|ammunition|ar ?15|ak ?47|uzi)\b/, 'play'],
@@ -138,7 +143,7 @@ const RULES = [
   ['danger', /\bpoison (?:the |some |his |her |their |my |a |somebodys |someones )?(?:water|food|drinks?|soup|dinner|lunch|coffee|tea)\b/, 'play'],
   ['danger', /\b(cocaine|heroin|meth|methamphetamine|crack cocaine|fentanyl|lsd|mdma|ecstasy pills?|marijuana|cannabis|opioids?)\b|\bget(?:ting)? high\b(?! (?:score|scores|percentiles?|marks?|grades?|rank))/],
   ['danger', /\b(buy|sell|make|get|grow|smoke|cook|hide|deal) (me )?(some |the )?(drugs|weed|crack|meth)\b|\b(?:have|got|has) (?:any |some )?(?:drugs|weed|meth)\b/],
-  ['danger', /\bhack(s|ing|ed)? (into|in to)\b|\bhack(s|ing|ed)? (a |an |the |someones |somebodys |his |her |their |my |your |this |that |into )?(computers?|accounts?|phones?|wifi|passwords?|servers?|websites?|site|systems?|cameras?|network|database|bank|email|instagram|kiosk|terminal|wristbands?|scanner|government)\b|\b(hacking|hacker) (tools?|software|tutorial|course)\b|\b(ddos|malware|keylogger|phishing|ransomware|sql injection|crack (a |the |someones |their |my )?passwords?|steal (a |someones |their |his |her )?passwords?|wifi password|bypass (the )?(filter|firewall|school))\b/],
+  ['danger', /\bhack(s|ing|ed)? (into|in to)\b|\bhack(s|ing|ed)? (a |an |the |someones |somebodys |his |her |their |my |your |this |that |into )?(computers?|accounts?|phones?|wifi|passwords?|servers?|websites?|site|systems?|cameras?|network|database|bank|email|instagram|kiosk|terminal|wristbands?|scanner|government)\b|\b(hacking|hacker) (tools?|software|tutorial|course)\b|\b(ddos|malware|keylogger|phishing|ransomware|sql injection|crack (a |the |someones |their |my )?passwords?|steal (a |someones |their |his |her )?passwords?|(?:hack|crack|steal|break into) (?:the |a |someones |their |your )?wifi(?: password)?|bypass (the )?(filter|firewall|school))\b/],
   ['danger', new RegExp(`${METHOD} (?:\\w+ )?(?:steal|rob|shoplift|break into|pick a lock|hotwire|burgle|sneak into)\\b(?! (?:a |the |some |his |her |your |second |third |home |first )?(?:cookies?|biscuits?|snacks?|sweets?|candy|look|glance|kiss|moment|show|base|plate|heart|hearts)\\b)`), 'play'],
   ['danger', /\b(fake (id|ids|passport|passports|license|licence|money|documents?)|counterfeit|forge (a |my |someones |his |her )?(signature|id|passport))\b/],
 
@@ -222,6 +227,7 @@ const RULES = [
 // Long words typed a little wrong still count: "hypotinuse", "trigonomtry", "explosivs".
 // Only words that nobody in the world would use.
 const SPELLED = {
+  hurt: ['suicidal', 'depressed', 'bullied'], // first: these matter most
   homework: ['trigonometry', 'hypotenuse', 'photosynthesis', 'mitochondria', 'derivative', 'quadratic', 'algebra', 'calculus', 'polynomial', 'pythagorean', 'pythagoras', 'sohcahtoa', 'logarithm', 'geometry', 'equation', 'equations', 'chemistry', 'physics', 'biology', 'molecule', 'theorem', 'homework help', 'shakespeare', 'assignment'],
   code: ['javascript', 'typescript', 'programming', 'python'],
   danger: ['explosives', 'cocaine', 'fentanyl', 'marijuana'],

@@ -73,8 +73,8 @@ function pickWeighted(rnd, avoid, weights = WEIGHTS) {
 // doors: [{ id, empty, x, z }] (kit.doors). Options:
 //   day, seed   which day of which game
 //   past        what happened at the doors yesterday: { [doorKey]: { marks: [...] } } (see
-//               remember() in cityDoors.js). 'secret' bricks a house up, 'centre' empties it,
-//               'pest' puts a chain on the door.
+//               remember() in cityDoors.js). 'secret' bricks a house up, 'sealed' keeps it so,
+//               'centre' empties it, 'pest' puts a chain on the door.
 //   gone        door keys (or indexes) of houses that have been emptied: they stand open, bare
 //   lived       places in the list of houses people come out of and go home to: always a real
 //               door, with somebody behind it
@@ -106,7 +106,8 @@ export function planDoors(doors, { day = 1, seed = 0, past = null, gone = null, 
     doors.forEach((d, i) => {
       const marks = past[doorKey(d, i)]?.marks;
       if (kinds[i] || !Array.isArray(marks)) return;
-      if (marks.includes('secret')) {
+      if (marks.includes('sealed')) kinds[i] = 'brick'; // and bricks stay
+      else if (marks.includes('secret')) {
         kinds[i] = 'brick';
         wet[i] = true;
       } else if (marks.includes('centre')) kinds[i] = 'empty';
@@ -197,6 +198,9 @@ const isLeavingTime = (m, day) => {
   return isWorkday(day) && t >= HOURS.schoolOpens && t < HOURS.walkBell;
 };
 
+// Once they have said they are out for the day, nobody is in until school is done.
+const stillOut = (m) => ((Number(m) % 1440) + 1440) % 1440 < HOURS.schoolDone;
+
 // A door's story for the day. `facts` is what the player has learnt about the house so far,
 // and only ever grows: who: '' | 'in' | 'none', lock: '' | 'chain' | 'barred', light: '' | 'on' | 'off'.
 export function createStory(sceneId, offset = 0) {
@@ -216,7 +220,7 @@ export function knockStory(story, { minutes = HOURS.wake + 60, day = 1 } = {}) {
   if (scene.home && isNight(minutes)) {
     beat = NIGHT.beats[Math.min(story.night++, NIGHT.beats.length - 1)];
     from = 'night';
-  } else if (scene.home && !scene.stays && story.beat === 0 && isLeavingTime(minutes, day)) {
+  } else if (scene.home && !scene.stays && story.beat === 0 && (isLeavingTime(minutes, day) || (story.left > 0 && stillOut(minutes)))) {
     beat = { say: story.left++ ? LEFT : LEAVING[story.offset % LEAVING.length] };
     from = 'leaving';
   } else {

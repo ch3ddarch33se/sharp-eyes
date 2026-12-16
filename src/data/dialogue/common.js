@@ -153,7 +153,7 @@ export const ROLE_LINES = {
 
   adult: {
     greet: ['Sorry, I\'m in a bit of a hurry. What is it?', 'Yes? Quickly, please.', 'Oh. Hello. Do I know you?'], // NEW
-    metAgain: ['You again. Is something wrong?', 'We spoke this morning. Have you lost something?'], // NEW
+    metAgain: ['You again. Is something wrong?', 'We spoke earlier. Have you lost something?'], // NEW
     how: ['Fine, thanks. Busy.', 'Tired. Everyone\'s tired. Walk, then work.'], // NEW
     who: ['Just someone on the street. Like you.', 'Nobody. Just on my way somewhere.'], // NEW
     name: ['I\'d rather not give my name out here. Nothing personal.', 'Does it matter? It\'s on my band.'], // NEW
@@ -494,7 +494,7 @@ export const ADMISSIONS = [
   { who: ['parent'], text: 'Low: "They sent home a new photo for the class wall. Twenty-nine children. There were thirty."' }, // NEW
   { who: ['parent', 'adult'], text: 'Low: "Every bill has a line at the bottom that\'s blacked out. Every month a bit longer."' }, // NEW
   { who: ['elder'], text: 'Very quietly: "The doors had colours when I was a girl. Yellow, green. Yours is the last blue one."' }, // NEW
-  { who: ['elder'], text: 'Very quietly: "The station clock stopped at twenty to nine. I was on the platform. The train didn\'t come in."' }, // NEW
+  { who: ['elder'], text: 'Very quietly: "The station clock stopped at twenty to eight. I was on the platform. The train didn\'t come in."' }, // NEW
   { who: ['elder'], text: 'Very quietly: "My sister had a letter from outside, once. Different stamp. They came for the letter. Only the letter."' }, // NEW
   { who: ['elder'], text: 'Very quietly: "The bronze man had a different face when they put him up. I was there. I clapped."' }, // NEW
   { who: ['elder', 'adult'], text: 'Very quietly: "There were trees where the lampposts are. Same spacing. Exactly the same."' }, // NEW

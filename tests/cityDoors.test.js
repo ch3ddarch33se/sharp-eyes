@@ -220,6 +220,11 @@ test('the hour matters: out on a weekday morning, asleep after ten, in in the af
   // On a Saturday morning they are in.
   const sat = createStory(home.id, 1);
   assert.equal(knockStory(sat, { minutes: 8 * 60, day: 6 }).from, 'day');
+  // Gone for the day is gone for the day: still out long after the hour for leaving, whatever
+  // was said first; back once school is done.
+  for (const at of [9 * 60 + 30, 11 * 60, 14 * 60]) assert.equal(knockStory(morning, { minutes: at, day: 1 }).beat.say, TEXT.LEFT, `${at}`);
+  // But somebody nobody has seen leave may be in at eleven.
+  assert.equal(knockStory(createStory(home.id, 1), { minutes: 11 * 60, day: 1 }).from, 'day');
   // In the afternoon the scene plays.
   assert.equal(knockStory(morning, { minutes: 15 * 60, day: 1 }).from, 'day');
   // After ten, nobody answers, and the lights go out one after another.
@@ -478,6 +483,22 @@ test('doors remember: a secret bricks the house up, asking too often gets a chai
   assert.ok(state[a].wet);
   assert.equal(state[b].kind, 'empty');
   assert.equal(state[c].story.scene, 'chained');
+  // Bricks stay, and so does an empty house: the day after that, and after a day away.
+  const later = doors.remember();
+  for (const day of [4, 6]) {
+    const d3 = createCityDoors(kit, { io: fakeIo(), rng: () => 0.5 });
+    d3.reset({ day, seed: 20 + day, memory: later });
+    assert.equal(d3.debug.state[a].kind, 'brick', `day ${day}`);
+    assert.ok(!d3.debug.state[a].wet, 'the mortar has dried');
+    assert.equal(d3.debug.state[b].kind, 'empty', `day ${day}`);
+    assert.ok(d3.emptied().includes(a), 'and who lived there is still gone');
+    assert.ok(d3.emptied().includes(b));
+    const again = d3.remember();
+    d3.reset({ day: day + 1, seed: 40, memory: again });
+    assert.equal(d3.debug.state[a].kind, 'brick', `and on day ${day + 1}`);
+    assert.equal(d3.debug.state[b].kind, 'empty');
+    d3.dispose();
+  }
   // The same day again keeps them.
   doors.reset({ day: 3, seed: 11 });
   assert.equal(state[a].kind, 'brick');

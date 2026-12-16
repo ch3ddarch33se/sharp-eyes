@@ -101,7 +101,7 @@ export const HOME_LINES = {
   window: [
     'The street. Every house is the same house.', // NEW
     'The camera on the lamppost is looking in.', // NEW
-    'Nobody is out yet. Nobody is ever out yet.', // NEW
+    'The street. Everyone walks with their eyes down.', // NEW
     'The camera moves when you move.', // NEW
     'Yours is the only blue door.', // NEW
   ],
@@ -187,7 +187,7 @@ export const MOM_WAKE = {
     'Morning, love. It is {Day}. Shoes by the door.', // NEW
   ],
   weekday: [
-    'Morning. {Day}. School, work, the walk. Any order. All of them.', // NEW
+    'Morning. {Day}. School and the walk by nine. Work at half past three. All of them.', // NEW
     'There is bread. Eat it standing up if you have to.', // NEW
     'Morning, love. Your band was blinking. I did not look.', // NEW
   ],
@@ -274,7 +274,7 @@ export const PHONE = {
     ['We start at half past three. We started.'], // NEW
   ],
   schoolMissed: [
-    ['This is the upper school. You were not counted today.'], // NEW
+    ['This is the school office. You were not counted today.'], // NEW
     ['Your seat was counted as empty. Thank you.'], // NEW
   ],
   workMissed: [

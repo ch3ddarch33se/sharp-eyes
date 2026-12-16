@@ -29,6 +29,11 @@
   color: rgba(241, 242, 242, 0.72);
 }
 
+/* The controls line at the bottom waits while the map is up: its own key is written there. */
+#ui:has(> .cm-layer) .hint {
+  visibility: hidden;
+}
+
 @keyframes cm-up {
   from {
     opacity: 0;

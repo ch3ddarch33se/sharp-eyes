@@ -12,13 +12,13 @@ import { SCREEN_TEXT } from './canon.js';
 // Names for the map and for the line that appears when you first walk into one. x and z are
 // where the name sits on the map; `area` is the ground that counts as being there.
 export const PLACES = [
-  { id: 'home', name: 'Home', x: 0, z: 1.2, area: { minX: -3.5, maxX: 3.5, minZ: -8, maxZ: 2 }, quiet: true },
+  { id: 'home', name: 'Home', due: true, x: 0, z: 1.2, area: { minX: -3.5, maxX: 3.5, minZ: -8, maxZ: 2 }, quiet: true },
   { id: 'square', name: 'The square', x: 0, z: -41, area: { minX: -11, maxX: 11, minZ: -52, maxZ: -30 } }, // Draft 3
-  { id: 'walk', name: 'Daily Walk', x: 0, z: -80, area: { minX: -12, maxX: 12, minZ: -82, maxZ: -76 } }, // brief
+  { id: 'walk', name: 'Daily Walk', due: true, x: 0, z: -80, area: { minX: -12, maxX: 12, minZ: -82, maxZ: -76 } }, // brief
   { id: 'wellness', name: 'Civic Wellness Centre', x: -9, z: -61, area: { minX: -3.5, maxX: 0, minZ: -70, maxZ: -52 } }, // Draft 3
-  { id: 'school', name: 'Eastgate Elementary', x: 54, z: -26, area: { minX: 41, maxX: 62, minZ: -39.5, maxZ: -13 } }, // Draft 3
+  { id: 'school', name: 'Eastgate Elementary', due: true, x: 54, z: -26, area: { minX: 41, maxX: 62, minZ: -39.5, maxZ: -13 } }, // Draft 3
   { id: 'station', name: 'Old station', x: -54, z: -26, area: { minX: -80, maxX: -44, minZ: -39.5, maxZ: -13 } }, // bible (the closed stations)
-  { id: 'processing', name: 'Civic Safety Processing', x: -54, z: -78, area: { minX: -76, maxX: -42, minZ: -95, maxZ: -60 } }, // bible
+  { id: 'processing', name: 'Civic Safety Processing', map: 'Work: Civic Safety Processing', due: true, x: -54, z: -78, area: { minX: -76, maxX: -42, minZ: -95, maxZ: -60 } }, // bible
   { id: 'wall', name: 'The wall', x: 62, z: -73, area: { minX: 55, maxX: 68, minZ: -86, maxZ: -60 } }, // bible
 ];
 

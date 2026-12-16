@@ -195,7 +195,7 @@ export default {
       lines: [
         'The hallway is my favourite! It\'s like spot the difference, but you\'re inside it.',
         'The band dings when you get it right. Ding! I love the ding.',
-        'Eight right and you\'re out. One wrong and you\'re back to zero, but that\'s okay, you just go again.',
+        'Eight right and you\'re out. One wrong and you\'re back to EXIT 1, but that\'s okay, you just go again.', // NEW: it used to be zero
         'Your footsteps come back half a second late. It\'s like the hallway is copying you!',
         'All the doors are grey and the lights go bzzzz. Same every loop, unless something\'s different.',
       ],

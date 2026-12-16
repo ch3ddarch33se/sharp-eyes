@@ -6,25 +6,53 @@
 // places.cheerful (later Days): the same person, bright, rested and word-perfect.
 // The change is never explained.
 
+// Asking the way somewhere, however it is put.
+const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'direction', 'how far'];
+
 export default {
   id: 'neighbour',
   name: 'Neighbour',
   role: 'adult',
   forbidden: 'own', // grumbles in their own words first; asked again, they go
-  hint: 'Ask about the fence, the noise, the night…', // NEW
+  hint: 'Ask about the building, the noise, the night…', // NEW
   greeting: [
     "Oh. Morning. Don't mind the noise, I'm sure it stops eventually.",
-    "Another night of hammering behind that fence. Not that I'm complaining. Much.",
+    "Another night of hammering, from inside that building. Not that I'm complaining. Much.", // NEW: the fence is down
     "Morning. Did you hear the trucks last night? No? Lucky you.",
   ],
   groups: [
+    // The way, for somebody who has just come out of the blue door. All NEW.
+    {
+      id: 'way_school',
+      keywords: ['school', 'eastgate', 'elementary'],
+      also: WAY,
+      lines: ["School? Up to the road, then right, all the way east. Mind the cars."], // NEW
+    },
+    {
+      id: 'way_work',
+      keywords: ['work', 'my job', 'shift', 'lost property'],
+      also: WAY,
+      lines: ["Past the square, left before the walk, right to the end. The long grey one. They're all long grey ones."], // NEW
+    },
+    {
+      id: 'way_walk',
+      keywords: ['the walk', 'daily walk', 'hallway', 'entrance'],
+      also: WAY,
+      lines: ["Straight up the street, past the bronze man. You can't miss it. Nobody can."], // NEW
+    },
+    {
+      id: 'way_station',
+      keywords: ['station', 'train'],
+      also: WAY,
+      lines: ["Up to the road, then left. It's shut. It's been shut for years. Anyway."], // NEW
+    },
     {
       id: 'family',
       keywords: ['married', 'wife', 'husband', 'family', 'children'],
       lines: [
         "We're fine, thank you. Middling percentile, which is the safest place to be.",
         "We keep to ourselves at home. Seems wise lately.",
-        "Nobody at my table talks about the fence. I'm the only one who grumbles, and only out here.",
+        "Nobody at my table talks about that building. I'm the only one who grumbles, and only out here.", // NEW
       ],
     },
     {
@@ -55,7 +83,7 @@ export default {
         "COMING SOON: CIVIC WELLNESS CENTRE. FOR YOUR PEACE OF MIND. My peace of mind was the bench under the trees.",
         "Rehabilitation's for people who need support. I don't need support. I'm completely fine.",
         "Nobody's ever said what a wellness centre actually does. I'm sure it's lovely. Anyway.",
-        "They told me the fence was temporary. Everything's temporary until it isn't.",
+        "They told me the fence was temporary. It was. Nobody said what it was temporary for.", // NEW
       ],
     },
     {
@@ -63,18 +91,18 @@ export default {
       keywords: ['night', 'worker', 'crew'],
       lines: [
         "The hammering stops right before the morning walk, every time. Like they know exactly when we'll be out.",
-        "All that noise, every night, and in the morning the fence looks exactly the same. You'd think there'd be something to show for it.",
+        "All that noise, every night, and in the morning the building looks exactly the same. You'd think there'd be something to show for it.", // NEW
         "The crew's trucks don't even have names on the side. I'm sure that's normal. Anyway.",
-        "Lights on behind the fence until dawn. I've stopped counting the trucks. Anyway.",
+        "Light under those doors until dawn. I've stopped counting the trucks. Anyway.", // NEW
       ],
     },
     {
       id: 'park',
       keywords: ['park', 'fence', 'construct', 'building', 'view', 'noise', 'loud', 'hammer', 'tree'],
       lines: [
-        "They put a fence up where the park was. I used to see trees from my kitchen window.",
-        "Now they're painting smiling families on it. As if that's the same as having a park.",
-        "Whatever's behind there is going up fast. Or it went up a while ago and they just haven't taken the fence down. Anyway.",
+        "They put a fence up where the park was. I used to see trees from my kitchen window. Now I see that.", // NEW
+        "They had smiling families painted on the fence. As if that's the same as having a park.", // NEW
+        "It was finished behind that fence long before anyone saw it. Then one day, no fence. Anyway.", // bible
         "It ruined the view, that's all I'm saying. Saying it about the view is allowed.",
       ],
     },
@@ -170,7 +198,7 @@ export default {
     "Don't mind me. It's the noise at night. It gets into your head.",
   ],
   goodbye: [
-    "Go on, you'll be late for the walk.",
+    "Go on. Get your walk done.", // NEW
     "Mind how you go. And don't repeat any of that.",
     "Off you go. I was only grumbling.",
   ],

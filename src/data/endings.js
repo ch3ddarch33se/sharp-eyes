@@ -252,7 +252,7 @@ export const ENDINGS = {
 
 // The card's own words.
 export const ENDING_SCREEN = {
-  counter: 'ENDING {n} OF {total}', // NEW
+  counter: 'ENDING {n}', // NEW (how many have been found is said underneath)
   found: '{found} OF {total} FOUND', // NEW
   isNew: 'NEW', // NEW
   again: 'WAKE UP', // NEW

@@ -14,7 +14,7 @@ export default {
   forbidden: 'own',
   greeting: [
     'There you are. Have you eaten? You haven\'t eaten.', // NEW
-    'Morning, love. Shoes by the door, not on the mat.', // NEW
+    'Morning, love. Shoes by the door, not on the mat.', // NEW (after noon she says the part of day it is: src/game/dialogue.js)
     'Oh. You made me jump. Everything alright?', // NEW
   ],
   // Asked about the things nobody asks, when no group of hers has the words for it.
@@ -56,7 +56,7 @@ export default {
     broke: ['So am I. Do your shift and we\'ll manage.', 'Welcome to the family, love.'], // NEW
     beg: ['There\'s a jar. You know about the jar. It\'s empty.', 'Do your shift. Forty credits. That\'s how money happens.'], // NEW
     lost: ['You\'re in the kitchen, love. Sit down. Drink some water.', 'Lost? In your own house? Come here.'], // NEW
-    help: ['Help me with the dishes and I\'ll help you with anything.', 'What\'s wrong, love? Tell me.'], // NEW
+    help: ['The walk, love, and whatever else your band says. Out the blue door, straight up the street.', 'Out the blue door. School\'s to the right, the walk\'s straight up. Your band knows what\'s due.'], // NEW
     helpOffer: ['You could dry. That would be a miracle.', 'Oh, love. Just be home on time. That\'s help.'], // NEW
     kind: ['Flatterer. You want something.', 'Oh, stop it. Thank you.'], // NEW
     tired: ['I\'m always tired. That\'s what mothers look like.', 'Do I? I didn\'t sleep. The trucks again.'], // NEW
@@ -81,7 +81,13 @@ export default {
       id: 'way_school',
       keywords: ['school', 'eastgate'],
       also: WAY,
-      lines: ['Out the door, left, all the way to the east end. You\'ve walked it a thousand times.'], // NEW
+      lines: ['Out the door, up the street, then right, all the way to the east end. You\'ve walked it a thousand times.'], // NEW
+    },
+    {
+      id: 'way_work',
+      keywords: ['work', 'my job', 'my shift', 'lost property'],
+      also: WAY,
+      lines: ['Lost Property, love. Past the square, left before the walk, right to the end of the road. Staff door\'s at the far end of the long building.'], // NEW
     },
     {
       id: 'school',
@@ -167,7 +173,7 @@ export default {
     {
       id: 'score',
       keywords: ['score', 'percentile', 'rank', 'result'],
-      lines: ['Seventy-first, last time. Do better. I\'m not cross. Do better.', 'Every percentile is a carton, love. Every one.', 'Don\'t tell me your number. Just bring it up.'], // NEW
+      lines: ['%percentile%, last time. Do better. I\'m not cross. Do better.', 'It\'s on the fridge. I don\'t need to hear it out loud.', 'Every percentile is a carton, love. Every one.', 'Don\'t tell me your number. Just bring it up.'], // NEW
     },
     {
       id: 'statue',

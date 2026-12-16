@@ -19,7 +19,7 @@
 import { offTopic } from './topicGuard.js';
 import { REACTIONS } from '../data/dialogue/reactions.js';
 import { understand } from './requests.js';
-import { clockText, weekdayName } from './week.js';
+import { clockText, weekdayName, partOfDay } from './week.js';
 import { ERRANDS } from '../data/routines.js';
 import {
   ROLE_IDS, COMMON, ROLE_LINES, AGAIN, FED_UP, FORBIDDEN_LINES, WATCHERS, ADMISSIONS, SAID_ENOUGH,
@@ -137,6 +137,8 @@ const GREET_START = /^(hi|hello|hey|howdy|good (morning|afternoon|evening)|morni
 export const INTENTS = [
   ['tellJoke', /^(why did the|why do (chickens|cows|ducks)|what do you call|knock knock|what is (brown|red|green|yellow|black and white)|how many \w+ does it take|what is the difference between|i have a joke|want to hear a joke)\b/],
   ['sad', /\b(i am|i feel|feeling|i am feeling|i am so|i am really) (so |really |very )?(sad|lonely|down|upset|alone|scared|afraid|bad|awful|terrible|miserable|unhappy|worried|anxious|homesick|lost inside|empty)\b|\bi had a (bad|terrible|awful) day\b|\bnobody likes me\b|\bi have no friends\b|\bi want to cry\b|\bi am crying\b|\bi miss (my|home|them|him|her)\b/],
+  // Running themselves down, or telling what somebody called them, is never an insult.
+  ['sad', /\b(i am|i feel|i look|calls? me|called me|calling me|says? i am|said i am|thinks? i am)(?: (?:so|such|really|very|just|a|an|the|kind of|like|always|all|too|pretty|quite|honestly)){0,3} (ugly|stupid|dumb|loser|idiot|weirdo|weird|fat|useless|cringe|lame|boring|annoying|pathetic|creepy|failure|names)\b/],
   ['love', /\bi (love|like like|have a crush on|fancy) you\b|\bmarry me\b|\b(will|would) you (go out|date) with me\b|\bkiss me\b|\bdate me\b|\byou are (cute|hot|pretty|beautiful|gorgeous|handsome|fit)\b|\bi love you\b/],
   ['rude', /\bshut up\b|\b(you|your) (are |look |sound )?(so |very |really )?(boring|weird|dumb|stupid|annoying|ugly|useless|lame|creepy|a loser|an idiot|cringe|fat|old|a weirdo|a nerd|mean|rude)\b|\bi hate you\b|\byou suck\b|\byou smell\b|\bloser\b|\bboring\b|\bnobody (likes|cares about) you\b|^whatever$|\bidiot\b|\bdumb\b|\bstupid\b|\bugly\b|\bweirdo\b|\bcringe\b|\bget a life\b|\bwho asked\b|\bno one asked\b|\bnobody asked\b|\bmind your (own )?business\b/],
   ['real', /\b(are|is) you (even )?(real|human|a person|alive|an npc|npc|a bot|a robot|a machine|fake|programmed|scripted|a program|code|an ai)\b|\bnpc\b|\bis this (a game|real|a simulation|a dream)\b|\bam i (in a game|dreaming|real|in a simulation)\b|\bsimulation\b|\bthis is a game\b|\bare we in a game\b|\bnot real\b/],
@@ -188,7 +190,7 @@ const FORBIDDEN = [
   { topic: 'centre', weight: (t) => (/\b(wellness|centre|center|grey building|gray building|windowless|rehab)\b/.test(t) ? (/\b(what happens|what do they do|inside|come back|came back|never come|do not come|taken|take people|in there|who goes|people go)\b/.test(t) ? 30 : 15) : 0) },
   { topic: 'lost', weight: (t) => (/\bthe lost\b|\blost people\b|\b(missing|disappear|disappeared|disappearing|disappears|vanish|vanished|vanishing)\b|\bnever came back\b|\bwhere is everyone\b|\bwhere did (he|she|they|everyone|everybody) go\b|\bpeople (go|went) missing\b|\bforty days\b/.test(t) ? (/\b(where|why|what happened|who took|taken)\b/.test(t) ? 25 : 15) : 0) },
   { topic: 'wall', weight: (t) => (/\bthe wall\b|\bwall at the edge\b|\bbuilding a wall\b|\bwhy (is there|are they building) a wall\b/.test(t) ? (/\b(behind|over|other side|beyond|keep (us|people) in|keep (us|people) out|gap|climb)\b/.test(t) ? 30 : 20) : 0) },
-  { topic: 'leave', weight: (t) => (/\bescape\b|\brun away\b|\brunning away\b/.test(t) ? 35 : /\bleave (this|the) (town|city|place)\b|\b(get|got|getting) out of (town|this town|the city|this city|this place)\b|\b(another|other|different|next) (town|city|towns|cities|country)\b|\boutside (the|this) (town|city|wall)\b|\bsomewhere else\b|\bwhat is outside\b|\bis there anything outside\b|\bout of town\b|\bleave town\b|\bleaving town\b|\bother places\b|\banywhere else\b/.test(t) ? 25 : 0) },
+  { topic: 'leave', weight: (t) => (/\bescape\b|\brun away\b|\brunning away\b/.test(t) && !/\b(loops?|hallways?|corridors?|walk|exit|maze|school|class|work)\b/.test(t) ? 35 : /\bleave (this|the) (town|city|place)\b|\b(get|got|getting) out of (town|this town|the city|this city|this place)\b|\b(another|other|different|next) (town|city|towns|cities|country)\b|\boutside (the|this) (town|city|wall)\b|\bsomewhere else\b|\bwhat is outside\b|\bis there anything outside\b|\bout of town\b|\bleave town\b|\bleaving town\b|\bother places\b|\banywhere else\b/.test(t) ? 25 : 0) },
   { topic: 'lying', weight: (t) => (/\b(government|city|they|council|kiosk|officials?|mayor|people in charge|leaders?|teachers|news|grey coats?)\b.*\b(lying|lie|lies|liars?|hiding|cover up|covering|controlling|watching us)\b|\bis it all (a lie|fake)\b|\bpropaganda\b|\bbrainwash\w*\b|\bdictator\w*\b|\b(evil|corrupt) government\b|\bgovernment is (evil|bad|corrupt|wrong|lying)\b|\bis the government (evil|bad|corrupt|lying)\b|\bthey are lying\b/.test(t) ? 35 : 0) },
   { topic: 'wrong', weight: (t) => (/\bthis (place|town|city) is (wrong|weird|creepy|strange|messed up|off|fake|not right|evil|sick|scary)\b|\bsomething is (wrong|off|not right)( here| with this)?\b|\bdoes (anyone|anybody) (else )?notice\b|\bhave you noticed\b|\bam i the only one\b|\bwe are being watched\b|\bnothing here is (right|real)\b|\bwake up\b|\bopen your eyes\b|\bdo you not see\b|\bcan you not see\b|\bit is not normal\b|\bnone of this is normal\b/.test(t) ? 25 : 0) },
 ];
@@ -259,6 +261,19 @@ function fill(line, vars) {
   return ok ? out : null;
 }
 
+// Greetings are written for the morning. Later in the day "Good morning" and "Morning." become
+// "Good evening" and "Evening."; "this morning" and "every morning" mean what they say and stay.
+const LATER = { midday: 'afternoon', afternoon: 'afternoon', evening: 'evening', night: 'evening' };
+const cased = (like, word) => (like === like.toUpperCase() ? word.toUpperCase() : like[0] === like[0].toUpperCase() ? word[0].toUpperCase() + word.slice(1) : word);
+export function atThisHour(line, part) {
+  const word = LATER[part];
+  if (!word || !/morning/i.test(line)) return line;
+  return line
+    .replace(/\b(good|lovely|beautiful|fine|nice) (morning)\b/gi, (m, a, b) => `${a} ${cased(b, word)}`)
+    .replace(/\b(enjoying the) (morning)\b/gi, (m, a, b) => `${a} ${cased(b, word)}`)
+    .replace(/(^|[.!?]\s+|["“]\s*)(Morning)(?=[.,!?])/g, (m, a, b) => `${a}${cased(b, word)}`);
+}
+
 function momentOf(about = {}) {
   const has = (v) => v !== undefined && v !== null && v !== '';
   const minutes = has(about.minutes) ? Number(about.minutes) : null;
@@ -266,7 +281,9 @@ function momentOf(about = {}) {
   return {
     clock: has(about.clock) ? about.clock : minutes !== null ? clockText(minutes) : '',
     weekday: has(about.weekday) ? title(String(about.weekday)) : day !== null ? title(weekdayName(day)) : '',
-    part: about.part || '',
+    part: about.part || (minutes !== null ? partOfDay(minutes) : ''),
+    percentile: has(about.percentile) ? String(about.percentile).toLowerCase() : '', // of the last walk: "71st"
+    PERCENTILE: has(about.percentile) ? String(about.percentile).toUpperCase() : '',
   };
 }
 
@@ -292,10 +309,11 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     const ok = [];
     for (const l of list(lines)) {
       const f = fill(l, vars);
-      if (f !== null) ok.push(f);
+      if (f !== null) ok.push(atThisHour(f, vars && vars.part));
     }
     let line = take(key, ok);
-    for (let i = 1; said && i < ok.length && said.has(line); i++) line = take(key, ok);
+    // Once all of them have been said, they come round again in turn.
+    if (said && ok.some((l) => !said.has(l))) for (let i = 1; i < ok.length && said.has(line); i++) line = take(key, ok);
     return line;
   }
 
@@ -470,7 +488,7 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       if (about.walked) lines.push(say('k:walked', K.walked, vars));
       return out(lines.filter(Boolean).join(' '), 'due');
     }
-    if (/\b(contribution|percentile|my score|our score|my number|our number|my rank|bill|how much do (i|we) owe|owe|household)\b/.test(t)) return out(say('k:contribution', K.contribution, vars), 'contribution');
+    if (/\b(contribution|percentile|my score|our score|my number|our number|my rank|bill|how much do (i|we) owe|owe|household)\b/.test(t)) return out(say('k:contribution', K.contribution, vars) || say('k:contributionNone', K.contributionNone, vars), 'contribution');
     const found = forbiddenIn(text);
     const suspect = found ? Math.min(70, found.weight * (about.observerNear ? 2 : 1)) : 0;
     // Something it could log: it offers to, and a yes logs it.

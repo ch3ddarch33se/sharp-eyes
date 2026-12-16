@@ -51,13 +51,19 @@ export default {
       id: 'way_school',
       keywords: ['school', 'eastgate', 'elementary'],
       also: WAY,
-      lines: ['Eastgate Elementary is at the east end of the street.'],
+      lines: ['Eastgate Elementary is at the east end. From your door: up to the road, then right.'], // NEW
     },
     {
       id: 'way_station',
       keywords: ['station', 'train'],
       also: WAY,
       lines: ['The old station is at the west end. It\'s closed. Nothing down there.'],
+    },
+    {
+      id: 'way_work',
+      keywords: ['work', 'my job', 'shift', 'lost property', 'processing'],
+      also: WAY,
+      lines: ['Work? North past the square, then left, right to the end. The long grey building.'], // NEW
     },
     {
       id: 'marr',
@@ -92,7 +98,7 @@ export default {
       keywords: ['i am lost', 'im lost', 'i m lost', 'we are lost', 'where am i', 'where do i go', 'where should i go', 'where to go'],
       lines: [
         'The Daily Walk? End of the street, past the square.',
-        'Help? Do your walk and get to work on time. That\'s all anyone needs.',
+        'School\'s right, the old station\'s left, the walk\'s straight ahead. That\'s all there is.', // NEW
       ],
     },
     {
@@ -162,7 +168,7 @@ export default {
     },
     {
       id: 'hallway',
-      keywords: ['hallway', 'corridor', 'loop', 'exit', 'door', 'anomal', 'face', 'turn back'],
+      keywords: ['hallway', 'corridor', 'loop', 'exit', 'anomal', 'face', 'turn back'],
       lines: [
         'Eyes down, find what\'s different, turn back if you must. Don\'t make a habit of turning back.',
         'Never trust a face. That\'s the first thing they teach you.',
@@ -173,14 +179,14 @@ export default {
       id: 'walk',
       keywords: ['walk', 'wristband', 'band', 'ding', 'locker', 'hesitat'],
       lines: [
-        'Every morning, same as everyone. About eight minutes if you\'re clean.',
+        'Once a day, same as everyone. About eight minutes if you\'re clean.',
         'Scan the band, bags in the locker, in you go.',
         'The ding means you\'re doing it right. It dings a lot, so I must be.',
       ],
     },
     {
       id: 'tiles',
-      keywords: ['tile', 'floor', 'red', 'pink', 'colour', 'color', 'crosswalk', 'paint'],
+      keywords: ['tile', 'floor', 'crosswalk', 'paint'],
       lines: [
         'Red? They\'re tiles. I don\'t look at the colour, I look for what\'s different.',
         'The crosswalks went red. Everyone stops for red.',
@@ -218,7 +224,7 @@ export default {
     },
     {
       id: 'help',
-      keywords: ['help', 'what do i do', 'what should i do', 'supposed to do', 'where', 'direction', 'which way', 'way to', 'get to', 'east', 'west'],
+      keywords: ['help', 'what do i do', 'what should i do', 'supposed to do', 'direction', 'which way', 'way to', 'get to', 'east', 'west'],
       lines: [
         'The Daily Walk? End of the street, past the square.',
         'School to the east, the old station to the west, the walk straight ahead. That\'s all there is.',

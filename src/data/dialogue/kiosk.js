@@ -13,7 +13,7 @@ export default {
   hint: 'Ask the time, what is due, the bus, or log a concern…', // NEW
   greeting: [
     'WELCOME, CITIZEN. Civic records and services are available. Sharp eyes keep us safe.',
-    'GOOD MORNING. Your Daily Walk begins soon. How may this terminal assist you?',
+    'GOOD MORNING. Your Daily Walk is due today. How may this terminal assist you?', // NEW
     'WELCOME. Every walk begins clean. Please state your request or your concern.',
   ],
   // What the kiosk is for. %clock% %weekday% come from the moment. All NEW.
@@ -34,7 +34,8 @@ export default {
     dueWeekend: ['TODAY, %weekday%: THE DAILY WALK. School and work are closed. The walk is not.', 'DUE TODAY: the Daily Walk. Enjoy your %weekday%.'], // NEW
     walked: ['DAILY WALK: COMPLETE. THANK YOU.'], // NEW
     bus: ['BUS SERVICE: OUT OF TOWN. TICKET: SIXTY CREDITS. The stop is beside the square.', 'OUT OF TOWN: SIXTY CREDITS. Every journey is logged for your safety. Have a pleasant trip.'], // NEW
-    contribution: ['HOUSEHOLD CONTRIBUTION: 71ST PERCENTILE. Improvement is always noted.', 'YOUR HOUSEHOLD: 71ST PERCENTILE. The bill follows the percentile. THANK YOU.'], // NEW
+    contribution: ['YOUR LAST WALK: %PERCENTILE% PERCENTILE. Improvement is always noted.', 'ON RECORD: %PERCENTILE% PERCENTILE. The bill follows the percentile. THANK YOU.'], // NEW
+    contributionNone: ['NO WALK ON RECORD YET. Your percentile is set at the exit. THANK YOU.', 'HOUSEHOLD CONTRIBUTION: PENDING. Please complete your Daily Walk.'], // NEW
   },
   // Asked to move, follow, or wait.
   still: ['THIS TERMINAL IS FIXED IN PLACE FOR YOUR CONVENIENCE.', 'This terminal is always here. THANK YOU.'], // NEW
@@ -79,7 +80,7 @@ export default {
     bag: ['This terminal carries records. Citizens may not leave bags in the square.', 'CONTENTS: RECORDS. All of them.'], // NEW
     baby: ['Every citizen six and older belongs in the Daily Walk. Younger citizens are welcome to watch.', 'INFANTS ARE REGISTERED AT BIRTH. THANK YOU.'], // NEW
     late: ['PUNCTUALITY IS NOTED. School 09:00. The walk 09:00. Work 15:30.', 'This terminal is never late. Please check what is due today.'], // NEW
-    school: ['SCHOOL OPENS AT 07:30. The bell is at 09:00. Attendance is recorded.', 'Eastgate Elementary and the upper school serve every child. THANK YOU.'], // NEW
+    school: ['SCHOOL OPENS AT 07:30. The bell is at 09:00. Attendance is recorded.', 'Eastgate serves every child in the city. THANK YOU.'], // NEW
     work: ['EVENING SHIFTS: 15:30 TO 19:30. FORTY CREDITS. Lateness is deducted.', 'Work is available to every citizen. A shift pays forty credits.'], // NEW
     helpOffer: ['This terminal requires no assistance. Reports are always welcome.', 'THANK YOU. You may help by reporting harmful influences.'], // NEW
     tellJoke: ['HUMOUR LOGGED. THANK YOU.', 'This terminal has recorded your joke.'], // NEW
@@ -114,6 +115,12 @@ export default {
       keywords: ['station', 'train'],
       also: WAY,
       lines: ['DIRECTIONS: the station is at the west end of the street. The station is CLOSED.'],
+    },
+    {
+      id: 'way_work',
+      keywords: ['work', 'my job', 'the job', 'shift', 'lost property', 'processing'],
+      also: WAY,
+      lines: ['DIRECTIONS: your shift is at LOST PROPERTY, Civic Safety Processing. Go north of this square, then west along the road to its end. The staff door opens at 14:30.'],
     },
     {
       id: 'way_home',
@@ -262,7 +269,7 @@ export default {
       lines: [
         'Scores are percentiles within your age group. Your exit screen shows yours after every walk.',
         'Your percentile is set at the exit. The wristband records your turns, your time and your hesitation.',
-        'The cutoff is not published. Please do your best every morning.',
+        'The cutoff is not published. Please do your best every day.',
         'Low percentiles may be offered support. Improvement is always noted.',
       ],
     },
@@ -271,7 +278,7 @@ export default {
       keywords: ['tax', 'bill', 'money', 'contribution', 'household', 'family'],
       lines: [
         'Household contribution follows the household average percentile. Every member counts.',
-        'Your monthly bill shows each member\'s contribution. Higher percentiles mean lower taxes.',
+        'Your bill shows each member\'s contribution. Higher percentiles mean lower taxes.',
         'Questions about your bill are logged. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
         'Remedial pairs are available for low-scoring children. Ask a high-scoring family member to teach them where to look.',
       ],
@@ -280,9 +287,9 @@ export default {
       id: 'walk',
       keywords: ['walk', 'hallway', 'loop', 'rule', 'exit', 'wristband', 'band', 'ding'],
       lines: [
-        'THE DAILY WALK: everyone six and older, every morning, about eight minutes. Scan your wristband, leave your bag in a locker.',
+        'THE DAILY WALK: everyone six and older, once a day, about eight minutes. Scan your wristband, leave your bag in a locker.',
         'Memorize loop zero. Something different: turn back. Same: keep walking. Eight right gets you out.',
-        'A wrong choice resets the counter to zero. The wristband dings for every right choice. Watch the exit sign.',
+        'A wrong choice and the sign says EXIT 1 again. The wristband dings for every right choice. Watch the exit sign.', // NEW: it used to be EXIT 0
         'Standing still is noted as HESITATION. Every walk begins clean.',
       ],
     },

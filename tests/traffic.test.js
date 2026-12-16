@@ -207,6 +207,42 @@ test('the traffic never jams for good', () => {
   moved.forEach((m, i) => assert.ok(m > 300, `car ${i} went only ${m.toFixed(0)} m in ten minutes`));
 });
 
+test('somebody standing at the kerb does not hold up the traffic; somebody walking up to it does', () => {
+  const zebra = ZEBRAS[0]; // the home street's, over the south road
+  const at = { hidden: false, x: (zebra.minX + zebra.maxX) / 2, z: zebra.maxZ + 0.2, v: 0 };
+  const went = (v) => {
+    at.v = v;
+    const { t } = build({ people: [at] });
+    t.reset({ minutes: 600 });
+    let m = 0;
+    let s = t.cars.map((c) => c.s);
+    for (let f = 0; f < 20 * 120; f++) {
+      t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 600 });
+      m += t.cars.reduce((sum, c, i) => sum + Math.max(0, Math.min(1, c.s - s[i])), 0);
+      s = t.cars.map((c) => c.s);
+    }
+    return m;
+  };
+  const standing = went(0);
+  const walking = went(1.2);
+  assert.ok(standing > walking * 1.3, `standing ${standing.toFixed(0)} m, walking ${walking.toFixed(0)} m`);
+});
+
+test('inside(): nothing on an empty road, more the deeper in, and a margin no car waits for', () => {
+  const { t } = build();
+  t.reset({ minutes: 600 });
+  t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 600 });
+  assert.equal(t.inside(0, -50), 0);
+  for (const b of boxes(t)) {
+    const at = (d) => [b.x + Math.cos(b.yaw) * (b.W / 2 + d), b.z - Math.sin(b.yaw) * (b.W / 2 + d)];
+    assert.ok(t.inside(b.x, b.z) > 0.5, 'its middle');
+    if (boxes(t).some((o) => (o.x !== b.x || o.z !== b.z) && boxGap(o, ...at(0.7)) < 1.5)) continue; // another one beside it
+    assert.equal(t.inside(...at(0.7)), 0, 'well beside it');
+    assert.ok(t.inside(...at(-0.3)) > t.inside(...at(0.02)), 'deeper is more');
+  }
+  assert.ok(t.inRoad(0, -27) && !t.inRoad(0, -20) && !t.inRoad(0, -40));
+});
+
 test('standing in the road: the car stops, the horn, the window, then the city is told', () => {
   const { t, log, sounds } = build();
   t.reset({ minutes: 600 });

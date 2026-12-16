@@ -56,7 +56,7 @@ test('card lines fill in the facts and leave out a line whose fact is missing', 
 
 test('the card counts this ending as found and lights the right doors', () => {
   const card = endingCard({ id: 'bus', found: ['walker', 'lookup', 'nonsense'], facts: {} });
-  assert.equal(card.counter, 'ENDING 7 OF 12');
+  assert.equal(card.counter, 'ENDING 7');
   assert.equal(card.tally, '3 OF 12 FOUND');
   assert.equal(card.doors.length, 12);
   assert.deepEqual(card.doors.filter((d) => d.lit).map((d) => d.id), ['walker', 'bus', 'lookup']);

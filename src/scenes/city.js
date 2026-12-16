@@ -129,6 +129,7 @@ export function createCity(ctx) {
     leave: (how) => ctx.ending?.(how), // 'bus', 'under' and 'lost' are the names of their endings
     memory: () => ctx.memory?.() || [],
     objective: (text) => ctx.objective?.(text),
+    doorFree: (i) => doors.canPass(i), // a resident may come out of it, in plain sight
   };
 
   // --- The place ---
@@ -184,6 +185,8 @@ export function createCity(ctx) {
     anchors: A,
     lampHeads: kit.lampHeads,
     clear: (ax, az, bx, bz) => !throughBuilding(ax, az, bx, bz, kit.blocks),
+    solid: (x, z) => traffic.inside(x, z), // how deep inside a car, the bus or a parked van
+    road: (x, z) => traffic.inRoad(x, z),
     way: createWayfinder({ open: mover.allowed }),
     io,
     rng,
@@ -439,7 +442,7 @@ export function createCity(ctx) {
   }
   // 16:00 and no walk yet: the same two, straight away, only to take you there.
   function fetch() {
-    if (leaving || report || life.officials.state === 'coming') return;
+    if (leaving || report || life.officials.state === 'coming' || walked) return;
     escorting = true;
     life.alarm(2);
   }
@@ -745,7 +748,8 @@ export function createCity(ctx) {
       return {
         walkable,
         blocks: kit.blocks,
-        places: PLACES.filter((p) => p.id === 'home' || p.id === 'walk' || known.has(p.id)).map(({ name, x, z }) => ({ name, x, z, known: true })),
+        // Where you are expected today is on the map from the start; the rest once you have been there.
+        places: PLACES.filter((p) => p.due || known.has(p.id)).map((p) => ({ name: p.map || p.name, x: p.x, z: p.z, known: true })),
         player,
       };
     },
@@ -764,6 +768,10 @@ export function createCity(ctx) {
     anchors: A,
     reported,
     fetch,
+    // Whether the two who are coming only want to take you to your walk.
+    get escorting() {
+      return escorting;
+    },
     minutes,
     get talkingTo() {
       return talkingTo;

@@ -39,8 +39,8 @@ export const NOTHING = [
 // The one door a day that opens onto the hallway.
 export const HALLWAY = [
   'A corridor. Pale tiles, a hum, and an EXIT sign that says 0.', // NEW (bible: tiled floors, buzzing lights, a yellow EXIT sign)
-  'The hallway. You were not due until later.', // NEW
-  'Tiles. Light. A yellow sign: 0. The walk is open early today.', // NEW
+  'The hallway. Here, of all places.', // NEW
+  'Tiles. Light. A yellow sign: 0. It looks open. It always looks open.', // NEW
   'It is the hallway. It hums, as if it knows the way.', // NEW
   'The hallway, behind an ordinary front door. It does not look surprised.', // NEW
 ];

@@ -17,7 +17,7 @@ import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
 import { createLife, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
 import { createEndingsSeen } from './game/endingsSeen.js';
-import { clockText, weekday } from './game/week.js';
+import { clockText, weekday, HOURS } from './game/week.js';
 import { CHARACTERS } from './data/dialogue/index.js';
 import { createWalk } from './scenes/walk.js';
 import { createHome } from './scenes/home.js';
@@ -44,6 +44,9 @@ import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 // is watching are one object, `my` (src/game/life.js). This file tells it what happens, and
 // carries out what it answers. It can end in twelve ways (src/data/endings.js): each is a short
 // scene, then a card, and then it is Monday again.
+
+// With ?debug in the address, or while developing: the test hooks and the decision log.
+const DEBUG = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -96,6 +99,7 @@ const fresh = () => ({
   missedWalk: false, // the day before ended without one
   reports: 0,
   hunted: false, // somebody is on their way, and you are indoors
+  fetch: false, // the same, but only the two who take you to your walk
   lastMet: '', // the last person spoken to
   later: [], // what has to wait until the conversation is over: [what, value]
   noticed: new Set(), // ids from TO_NOTICE
@@ -158,7 +162,7 @@ function read(item) {
 
 function toggleMap() {
   if (cityMap.isOpen) return cityMap.close();
-  if (mode !== 'play' || overlayOpen() || trans) return undefined;
+  if (mode !== 'play' || overlayOpen() || trans || isOver()) return undefined;
   if (active !== scenes.city) return captions.caption({ kind: 'hint', text: CITY_HINTS.mapOnlyOutside });
   controls.clearKeys();
   controls.release();
@@ -172,7 +176,7 @@ const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, t
 
 function toggleNotes() {
   if (reader.isOpen) return reader.close();
-  if (mode !== 'play' || overlayOpen() || trans) return undefined;
+  if (mode !== 'play' || overlayOpen() || trans || isOver()) return undefined;
   const found = TO_NOTICE.filter((t) => game.noticed.has(t.id));
   return read({
     kind: 'note',
@@ -291,7 +295,10 @@ const ctx = {
   memory: () => endingsSeen.list(), // the endings seen so far: some small things know about them
   objective,
   // Somebody to talk to, as the day stands: what they can tell about it and about you.
-  moment: (person) => ({ ...my.moment(), trust: my.trustOf(person), met: my.meet(person), concerns: my.concerns }),
+  moment: (person) => ({
+    ...my.moment(), trust: my.trustOf(person), met: my.meet(person), concerns: my.concerns,
+    percentile: game.result && game.result.percentile ? ordinal(game.result.percentile) : '', // of the last walk
+  }),
 };
 
 const scenes = {
@@ -472,7 +479,8 @@ scenes.hallway.on('flicker', () => sound.flicker());
 // In the hallway the footsteps come back half a second late.
 const hallSteps = createStepper(controls, () => sound.footstep({ echo: true }));
 
-// The decision log: a test overlay, toggled with L. One line for every lap that is over.
+// The decision log: a test overlay, toggled with L (only with ?debug). One line for every lap
+// that is over.
 const decisions = [];
 let decisionLogOn = false;
 const pad = (v, n) => String(v).padEnd(n);
@@ -493,6 +501,7 @@ scenes.hallway.on('decision', (result) => {
   showDecisionLog();
 });
 window.addEventListener('keydown', (e) => {
+  if (!DEBUG) return; // it says what was different on every lap: never for a player
   if (e.code !== 'KeyL' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || mode !== 'play' || talkBox.isOpen) return;
   if (bindings.actionsFor('KeyL').length) return; // the player has given the key another job
   decisionLogOn = !decisionLogOn;
@@ -861,8 +870,9 @@ scenes.home.on('escorted', escort);
 scenes.city.on('home', () => {
   // You have told the kiosk about your concerns. It has been to see about them.
   if (my.concerns >= CONCERNS_NEEDED) return void ending('curtains');
-  // Somebody was on their way to you: they will still be there when you come out.
-  if (scenes.city.life.officials.state === 'coming') game.hunted = true;
+  // Somebody was on their way to you: they will still be there when you come out. The two who
+  // only came to take you to the walk knock at home instead.
+  if (scenes.city.life.officials.state === 'coming') game[scenes.city.escorting ? 'fetch' : 'hunted'] = true;
   scenes.city.life.callOff();
   go('home', { mode: 'home', day: my.day, bill: bill(), walked: my.walked });
 });
@@ -952,7 +962,9 @@ scenes.hallway.on('end', (result) => {
     lines,
     onContinue() {
       exitScreen.hide();
-      cutTo('city', { from: 'walk', day: my.day, walked: true, fresh: false }, { back: 1.2 });
+      // Taken straight from home to the walk: this is the first time outside today.
+      cutTo('city', { from: 'walk', day: my.day, walked: true, fresh: !game.outToday }, { back: 1.2 });
+      game.outToday = true;
       play();
     },
   });
@@ -1067,6 +1079,7 @@ function tick(dt) {
       }
       updateLife(dt);
       updateHunt(dt);
+      updateFetch(dt);
       tellStart();
     } else if (mode === 'title' && active.idle) active.idle(dt);
   } catch (err) {
@@ -1095,6 +1108,24 @@ function updateHunt(dt) {
   scenes.city.reported();
 }
 
+// The two who take you to your walk do not give up because you went indoors.
+let fetchIn = 0;
+function updateFetch(dt) {
+  if (!game.fetch || trans || (active !== scenes.city && active !== scenes.home)) {
+    fetchIn = 8;
+    return;
+  }
+  if (my.walked || my.minutes >= HOURS.walkCloses) {
+    game.fetch = false;
+    return;
+  }
+  fetchIn -= dt;
+  if (fetchIn > 0) return;
+  game.fetch = false;
+  if (active === scenes.home) scenes.home.call?.('walk3');
+  else scenes.city.fetch?.();
+}
+
 // The first time outside: what is due, and that there is no hurry. Said once.
 function tellStart() {
   if (game.toldStart || active !== scenes.city || trans) return;
@@ -1114,7 +1145,7 @@ showTitle();
 requestAnimationFrame(frame);
 
 // Test hooks: only in dev, or with ?debug in the address. Not part of the game.
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
+if (DEBUG) {
   const { hallway, city, home } = scenes;
   window.__se = {
     frame: runFrame, // one pass of the real frame loop, for when the page is hidden and the browser sends none

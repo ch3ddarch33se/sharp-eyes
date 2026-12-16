@@ -1,11 +1,15 @@
 # Sharp Eyes
 
-A first-person browser game for a dystopian story project. You are a citizen. You wake up at
-home, and the day is yours: walk the city, talk to anyone, try any door, read what people
-left behind. At the end of the street is the Daily Walk, a looping hallway where you turn
-back if something has changed and keep walking if nothing has. Eight right answers, one more
-at EXIT 8, and there are stairs up into the daylight. Walk it or don't. Go home and sleep
-when you like, and the next day is different.
+A first-person browser game for a dystopian story project. You are a citizen. It is Monday,
+seven in the morning, and Mom is in the kitchen. School and the Daily Walk are due at nine, your
+shift starts at half past three, and nobody makes you do any of it: they phone, then they
+knock, and after that it depends.
+
+Walk the city, talk to anyone, knock on any door, get down on the floor and read what people
+left where nobody looks. At the north end is the Daily Walk, a looping hallway where you turn
+back if something has changed and keep walking if nothing has. Eight right answers in a row
+and there are stairs up into the daylight. You can also give up. There are twelve endings, and
+the title screen keeps a list of the ones you have found.
 
 Mild horror, some blood, sudden scares and flickering lights.
 
@@ -17,9 +21,9 @@ Mild horror, some blood, sudden scares and flickering lights.
 | --- | --- |
 | Mouse | look around |
 | W A S D | walk |
-| Left Shift | run (outdoors) |
+| Left Ctrl | run (outdoors) |
+| Left Shift | crawl: slower, and you see what is down there |
 | Space | jump |
-| C | crouch |
 | E or click | use, talk, read |
 | M | map |
 | Tab | what you have noticed |
@@ -38,24 +42,39 @@ npm install
 npm run dev
 ```
 
-The offline build (`npm run build`, then `npm run preview`) plays the whole game with no
-internet. Tests: `npm test`.
+Tests: `npm test`. `npm run build` and then `npm run preview` serves the finished game.
+
+**With no internet:** `npm run offline` puts the whole game into one file,
+`sharp-eyes-offline.html`. Double-click it, or carry it on a USB stick: it needs no server
+and no connection. Conversations then use the hand-written lines.
+
+**With the AI on your own computer:** put the variables below in a file called `.env.local`
+(git ignores it). `npm run dev` and `npm run preview` then answer `/api/chat` themselves, with
+the same code as the live site; the key stays on the server side.
 
 ## Layout
 
 - `src/data/` — every line of in-world text, dialogue and lore, kept apart from the code.
   Lines written for the game, not taken from the story or the world bible, are marked `NEW`.
-  - `world.js`: things to notice in the city, street signs, hints, what happens if you are reported
+  - `duties.js`: what is due when (school, the walk, work), who calls about it, what it costs
+  - `endings.js`: the twelve endings, their cards and their hints
+  - `routines.js`: what kinds of people there are, and what each is out doing
+  - `world.js`: things to notice in the city, street signs, what happens if you are reported
   - `streetLife.js`: what people say to each other, and the events of the day
   - `doors.js`: what is behind every door
+  - `lowDown.js`: what is drawn and written below the knee
+  - `traffic.js`: the cars, the bus and the ticket machine
   - `cityToys.js`, `eastSide.js`, `westSide.js`: things to use, the school and the wall, the old
     station and Processing
-  - `home.js`: your own home
+  - `home.js`: your own home, the telephone and who comes to the door
   - `anomalies.js`: what can change in the hallway
   - `days.js`: what each day contains and the numbers that tune it (the clock, the scoring)
-  - `dialogue/`: hand-written replies for everyone you can talk to, and how they react to odd lines
+  - `dialogue/`: hand-written replies for everyone you can talk to (`common.js` by kind of
+    person, `parent.js` for Mom), and how they react to odd lines
   - `canon.js`: the story the world comes from (Draft 3 in `docs/build-brief.md`), word for word
-- `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/` — the game. Models,
+- `src/game/schedule.js`, `src/game/looks.js`: where each of the townspeople goes and when, and
+  what they wear and carry that day. These are written rules, not a model: the same with no internet.
+- `src/scenes/`, `src/engine/`, `src/game/`, `src/ui/`, `src/audio/`: the game. Models,
   textures, sounds and music are all made by this code; there are no asset files.
 - `api/` — one small server function, `/api/chat`, used for typed conversations.
 - `docs/` — the build brief and the world bible.
@@ -77,6 +96,10 @@ phone; the next one, an excuse and a walk away. Something dangerous gets you rep
 stare, and two officials in grey coats come looking for you. Rudeness ends the conversation.
 Someone who is hurting gets quiet kindness, never a report. The kiosk is a machine: it never
 walks away, but it logs and reports.
+
+What the game itself has decided is always said in its own words, with no model: somebody
+agrees to come along or walks off, tells you the one thing they know, the kiosk files a
+report, or it is a plain fact (the time, the bus, what is due).
 
 Only ordinary talk goes to the model. It ends its reply with `[leaves]` or `[reports]` when the
 person walks off or reports you; the server reads the tag, takes it off, and answers

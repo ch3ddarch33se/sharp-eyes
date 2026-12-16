@@ -2,7 +2,7 @@
 // so it can be tested and used by anything that moves people about.
 //
 // createRoutes({ nodes: { id: { x, z } }, edges: [[a, b], ...] }) ->
-//   { nodes, edges, near(x, z), path(a, b), neighbours(id), length(a, b) }
+//   { nodes, edges, near(x, z), path(a, b, skip), neighbours(id), length(a, b) }
 // Edges go both ways. Edges naming a point that does not exist are dropped.
 
 export function createRoutes({ nodes = {}, edges = [] } = {}) {
@@ -35,10 +35,11 @@ export function createRoutes({ nodes = {}, edges = [] } = {}) {
     return best;
   }
 
-  // Shortest way from a to b as a list of ids, both ends included; [] if there is none.
+  // Shortest way from a to b as a list of ids, both ends included; [] if there is none. `skip`
+  // (optional) is a point to keep away from: somebody is standing there.
   // Dijkstra with a plain scan for the next point: the net is a few hundred points at most.
-  function path(a, b) {
-    if (!links.has(a) || !links.has(b)) return [];
+  function path(a, b, skip = '') {
+    if (!links.has(a) || !links.has(b) || b === skip) return [];
     if (a === b) return [a];
     const cost = new Map([[a, 0]]);
     const from = new Map();
@@ -56,7 +57,7 @@ export function createRoutes({ nodes = {}, edges = [] } = {}) {
       if (cur === b) break;
       done.add(cur);
       for (const n of links.get(cur)) {
-        if (done.has(n)) continue;
+        if (done.has(n) || n === skip) continue;
         const d = cd + dist(cur, n);
         if (d < (cost.has(n) ? cost.get(n) : Infinity)) {
           cost.set(n, d);

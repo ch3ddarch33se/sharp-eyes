@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from './cityPlan.js';
 import { signTexture, makeCanvas, toTexture, fitFont, FONT, clamp } from './cityKit.js';
-import { makePath, pathAt, markZebras, makeCar, stepCars, outOfBox, carsWanted, busWait, nearRect, BUS_NEAR } from '../../game/traffic.js';
+import { makePath, pathAt, markZebras, makeCar, stepCars, outOfBox, carsWanted, busWait, nearRect, BUS_NEAR, SIDE_GAP } from '../../game/traffic.js';
 import { darkness } from '../../game/week.js';
 import {
   TRAFFIC_LABELS as LABEL, TRAFFIC_SPEAKERS as WHO, PLATES, BLOCKED_LINES, BLOCKED_NOTED, HORN_TEXT, LIFT_LINES,
@@ -592,7 +592,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   const MAX_PEOPLE = 48;
   const near = { n: 0, x: new Float32Array(MAX_PEOPLE), z: new Float32Array(MAX_PEOPLE) };
   const busy = new Array(ZEBRAS.length).fill(false);
-  const take = (x, z) => {
+  const take = (x, z, moving = true) => {
     if (near.n >= MAX_PEOPLE || !Number.isFinite(x) || !Number.isFinite(z)) return;
     let roadside = false;
     let inRoad = false;
@@ -604,9 +604,9 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     near.x[near.n] = x;
     near.z[near.n] = z;
     near.n++;
-    // At the kerb by a zebra: about to step onto it. (Anybody already in the road is in the
-    // rules as a person.)
-    if (!inRoad) for (let k = 0; k < ZEBRAS.length; k++) if (!busy[k] && nearRect(ZEBRAS[k], x, z, 0.3)) busy[k] = true;
+    // At the kerb by a zebra: about to step onto it, if they are walking at all. (Anybody
+    // already in the road is in the rules as a person.)
+    if (!inRoad && moving) for (let k = 0; k < ZEBRAS.length; k++) if (!busy[k] && nearRect(ZEBRAS[k], x, z, 0.3)) busy[k] = true;
   };
 
   // --- How many cars are out ---
@@ -825,7 +825,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     }
     for (const q of quiet ? [] : peopleList()) {
       if (!q || (q.person && q.person.group && q.person.group.visible === false)) continue;
-      take(q.x, q.z);
+      take(q.x, q.z, !(q.v < 0.05)); // somebody standing at the kerb is only standing there
     }
 
     countT -= step;
@@ -876,6 +876,26 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
       s.pos.copy(s.local).applyMatrix4(carM);
     }
   }
+
+  // How far (metres) a point is inside the space of a car, the bus or a parked van; 0: clear of
+  // them all. For the crowd, who wait or walk round. The space of a car on the road is a bit more
+  // than its side room in the rules: somebody waiting beside it never holds it up.
+  const ROAD_ROOM = SIDE_GAP + 0.2;
+  const PARKED_ROOM = 0.1;
+  function inside(x, z) {
+    let deep = 0;
+    for (const v of vehicles) {
+      if (!v.parked && !v.car.on) continue;
+      const cx = v.parked ? v.x : v.car.x;
+      const cz = v.parked ? v.z : v.car.z;
+      if (Math.abs(cx - x) > 7 || Math.abs(cz - z) > 7) continue;
+      const room = v.parked ? PARKED_ROOM : ROAD_ROOM;
+      if (!outOfBox(cx, cz, v.parked ? v.yaw : v.car.yaw, v.sh.L, v.sh.W, x, z, room, pushed)) continue;
+      deep = Math.max(deep, Math.hypot(pushed.x - x, pushed.z - z));
+    }
+    return deep;
+  }
+  const inRoad = (x, z) => ROADS.some((r) => nearRect(r, x, z, 0));
 
   // Keep the player out of every car. Returns the corrected position, or null if none was needed.
   const pushed = { x: 0, z: 0 };
@@ -962,6 +982,8 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     update,
     reset,
     block,
+    inside,
+    inRoad,
     get cars() {
       return cars;
     },

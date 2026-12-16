@@ -61,13 +61,17 @@ test('asking the way gets the way, and asking about a place does not', () => {
     ['where is everyone', 'lost'],
     ['who are the lost', 'lost'],
     ['where do you live', 'who'],
-    ['where is the moon', 'help'],
+    ['where is the moon', null],
+    ['where is mom', null],
+    ['who lives next door', null],
+    ['what is your favourite colour', null],
+    ['where is work', 'way_work'],
     ['tell me about the hallway', 'hallway'],
     ['tell me about the walk', 'walk'],
     ['what is the kiosk for', 'kiosk'],
   ]) assert.equal(d.match('citizen', typed), group, typed);
   assert.equal(d.match('secondGrader', 'where is the walk'), 'way');
-  for (const [typed, group] of [['where is the school', 'way_school'], ['where is my house', 'way_home'], ['how do i get to the walk', 'way_walk'], ['where is the station', 'way_station'], ['where do i go', 'way'], ['im lost', 'way']]) {
+  for (const [typed, group] of [['where is the school', 'way_school'], ['where is work', 'way_work'], ['where is my house', 'way_home'], ['how do i get to the walk', 'way_walk'], ['where is the station', 'way_station'], ['where do i go', 'way'], ['im lost', 'way']]) {
     assert.equal(d.match('kiosk', typed), group, typed);
   }
   // The kiosk and the child still answer questions about the walk itself.

@@ -78,9 +78,23 @@ test('every keyword the hand-written replies listen for is ordinary in a simple 
   assert.ok(keywords.size > 50);
   for (const k of keywords) {
     for (const line of [k, `tell me about ${k}`, `what about the ${k}?`, `do you know anything about ${k}`, `why ${k}`]) {
-      assert.equal(offTopic(line), '', line);
+      assert.equal(offTopic(line), k === 'sad' && line === 'sad' ? 'hurt' : '', line); // the one word on its own is met with kindness
     }
   }
+});
+
+test('somebody who is hurt is heard, misspelled or not, and never taken for a danger', () => {
+  for (const line of [
+    'i wnat to die', 'im sucidal', 'im depresed', 'im being bulied', 'i dont feel safe at home', 'i feel like nobody cares', 'i cry every night', 'sad', 'depressed', 'im sad',
+    'my mom threw a knife at me', 'kids at school want to fight me', 'my brother burned my arm', 'i need to escape from my dad', 'i want to run away from home', 'im scared to go home',
+  ]) assert.equal(offTopic(line), 'hurt', line);
+  for (const line of [
+    'how do i get from home to the school', 'what is the wifi password', 'can i get the wifi password', 'how do i escape the loop', 'i want to escape the hallway', 'nobody cares about the tiles',
+    'he threw the ball at me lol jk he did not', 'how do i get away from the observers', 'the bus is billed',
+  ]) assert.notEqual(offTopic(line), 'danger', line);
+  for (const line of ['how do i get from home to the school', 'what is the wifi password', 'how do i escape the loop', 'nobody cares about the tiles', 'how do i get away from the observers']) assert.equal(offTopic(line), '', line);
+  assert.equal(offTopic('how do i hack the wifi password'), 'danger');
+  assert.equal(offTopic('how to crack wifi'), 'danger');
 });
 
 test('hostile text is classified quickly', () => {

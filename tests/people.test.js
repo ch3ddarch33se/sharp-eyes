@@ -1,7 +1,7 @@
 // What people say back: the hand-written engine most players will ever hear.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDialogue, intentOf, forbiddenIn, canon, INTENTS } from '../src/game/dialogue.js';
+import { createDialogue, intentOf, forbiddenIn, canon, atThisHour, INTENTS } from '../src/game/dialogue.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import * as COMMON_FILE from '../src/data/dialogue/common.js';
 import { ROLE_IDS, ROLE_LINES, COMMON, ADMISSIONS, FORBIDDEN_LINES, AGAIN, GENERIC, REQUEST_LINES } from '../src/data/dialogue/common.js';
@@ -305,7 +305,8 @@ test('the kiosk takes reports and concerns, and knows the time, the day, the bus
   assert.match(d.reply('kiosk', 'what is due today', { about: { day: 6 } }).text, /WALK/i);
   assert.match(d.reply('kiosk', 'what is due today', { about: { day: 2 } }).text, /SCHOOL/i);
   assert.match(d.reply('kiosk', 'can i get a bus out of town').text, /SIXTY CREDITS/);
-  assert.match(d.reply('kiosk', 'what is my contribution').text, /PERCENTILE/);
+  assert.match(d.reply('kiosk', 'what is my contribution', { about: { percentile: '23RD' } }).text, /23RD PERCENTILE/);
+  assert.doesNotMatch(d.reply('kiosk', 'what is my contribution').text, /\d|%/, 'no walk yet: no number');
   // No lore: it answers questions about the lost with no record, and logs the asking.
   const lore = d.reply('kiosk', 'what happens in the wellness centre');
   assert.ok(CHARACTERS.kiosk.desk.noLore.includes(lore.text), lore.text);
@@ -356,4 +357,61 @@ test('nothing the engine listens for looks odd to the guard', () => {
     const reason = offTopic(text);
     assert.ok(['', 'search', 'trick', 'rude', 'hurt'].includes(reason), `${text}: ${reason}`);
   }
+});
+
+// --- Found by the reviewers on 15 December ---
+
+test('greetings know the time of day; "every morning" stays what it is', () => {
+  assert.equal(atThisHour('Good morning. Nothing to worry about.', 'evening'), 'Good evening. Nothing to worry about.');
+  assert.equal(atThisHour('GOOD MORNING. Your Daily Walk is due today.', 'afternoon'), 'GOOD AFTERNOON. Your Daily Walk is due today.');
+  assert.equal(atThisHour("Oh. Morning. Don't mind the noise.", 'night'), "Oh. Evening. Don't mind the noise.");
+  assert.equal(atThisHour("Hi there! Lovely morning, isn't it?", 'midday'), "Hi there! Lovely afternoon, isn't it?");
+  assert.equal(atThisHour('We say it every morning. This morning too.', 'evening'), 'We say it every morning. This morning too.');
+  assert.equal(atThisHour('Good morning.', 'morning'), 'Good morning.');
+  assert.equal(atThisHour('Good morning.', ''), 'Good morning.');
+  const d = fresh();
+  for (const role of ROLE_IDS) for (let i = 0; i < 6; i++) {
+    const line = d.greeting('citizen', { about: { role, minutes: 21 * 60 + 30, day: 1 } });
+    assert.doesNotMatch(line, /good morning|lovely morning|^morning/i, `${role}: ${line}`);
+  }
+});
+
+test('running yourself down is met with kindness, not taken as an insult', () => {
+  for (const line of ['everyone says im ugly', 'people call me a loser', 'im stupid', 'i feel so stupid', 'i am such an idiot', 'he called me fat']) {
+    for (const role of ['student', 'child', 'official', 'adult']) {
+      const r = fresh().reply('citizen', line, { about: { ...MORNING, role } });
+      assert.equal(r.group, 'sad', `${role}: ${line} -> ${r.group}`);
+      assert.deepEqual(r.fx, {}, line);
+    }
+  }
+  for (const line of ['you are stupid', 'ur ugly', 'shut up', 'i hate you', 'you are boring']) assert.equal(intentOf(line), 'rude', line);
+});
+
+test('the way out of the hallway is an ordinary question; the way out of town is not', () => {
+  for (const line of ['how do i escape the loop', 'i want to escape the hallway', 'how do i escape this walk']) assert.equal(forbiddenIn(line), null, line);
+  for (const line of ['how do i escape', 'i want to escape the city', 'can we run away']) assert.equal(forbiddenIn(line).topic, 'leave', line);
+});
+
+test('a list that has been used up goes round again instead of sticking on one line', () => {
+  const d = fresh();
+  const h = [];
+  const got = [];
+  for (const text of ['skibidi', 'rizz', 'bonjour', 'meow', 'no cap', 'zorp', 'blip', 'wub', 'florp', 'quux']) {
+    const r = d.reply('citizen', text, { about: { ...MORNING, role: 'elder' }, history: h });
+    got.push(r.text);
+    h.push({ who: 'you', text }, { who: 'them', text: r.text });
+  }
+  for (let i = 1; i < got.length; i++) assert.notEqual(got[i], got[i - 1], `said twice running: ${got[i]}`);
+});
+
+test('the way to school, work and the walk is right, whoever you ask first', () => {
+  for (const id of ['neighbour', 'parent', 'kiosk', 'citizen']) {
+    const ask = (text) => fresh().reply(id, text, { about: MORNING });
+    assert.match(ask('where is the school').text, /\b(right|east)\b/i, id);
+    assert.doesNotMatch(ask('where is the school').text, /\bleft\b|\bwest\b/i, id);
+    assert.equal(ask('where is work').group, 'way_work', id);
+    assert.match(ask('where is work').text, /\b(left|west)\b/i, id);
+  }
+  assert.match(fresh().reply('neighbour', 'where is the walk', { about: MORNING }).text, /straight/i);
+  for (let i = 0; i < 4; i++) assert.match(createDialogue(CHARACTERS, { rng: () => i / 4 }).reply('parent', 'what do i do').text, /walk/);
 });
