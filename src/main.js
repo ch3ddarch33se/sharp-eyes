@@ -17,6 +17,8 @@ import { createDialogue } from './game/dialogue.js';
 import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
 import { createLife, POCKET_MONEY, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
+import { CALM_MAX } from './game/comfort.js';
+import { CALM_TEXT } from './data/vendors.js';
 import { createEndingsSeen } from './game/endingsSeen.js';
 import { createMemory, KEEPERS } from './game/memory.js';
 import { BOX_NUMBERS } from './game/phones.js';
@@ -183,7 +185,26 @@ const things = createThings(uiRoot, {
   status: () => ({ me: my.role, school: my.school, work: my.work, walk: my.walked ? 'done' : '', walkMissed: game.missedWalk }),
   noticed: () => TO_NOTICE.filter((t) => game.noticed.has(t.id)).map((t) => ({ id: t.id, name: t.name, text: t.text })),
   nameOf: personName,
+  // Calmer, or less so (src/game/comfort.js).
+  calm(r) {
+    haze();
+    if (r.content) ending('content');
+  },
+  worn() {
+    haze();
+    applySetting('volume', settings.get('volume'));
+  },
+  // The last small thing noticed goes out of the player's head. It can be noticed again.
+  forget: () => game.noticed.delete([...game.noticed].pop()),
 });
+// Soft glasses, and a lot of calm: the world warmer and further off. One flat sheet, no filter.
+const hazeSheet = document.createElement('div');
+hazeSheet.className = 'comfort-haze';
+uiRoot.prepend(hazeSheet);
+function haze() {
+  const { calm, wearing } = things.comfort;
+  hazeSheet.style.opacity = String(Math.min(0.75, (wearing('eyes') ? 0.4 : 0) + (calm / 100) * 0.35));
+}
 // Ringing the school to say you are ill works, once (src/game/phones.js).
 things.onFlag((name, value) => {
   if (name === 'calledInSick' && value === my.day) my.excuse('school');
@@ -236,8 +257,15 @@ const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, t
 
 const toggleNotes = () => things.openNotebook();
 
+let blurred = -1e9; // when soft glasses last hid something
 function notice(id) {
   if (game.noticed.has(id) || !TO_NOTICE.some((t) => t.id === id)) return;
+  if (things.comfort.wearing('eyes')) {
+    // Not through these.
+    if (performance.now() - blurred > 9000) captions.caption({ kind: 'narration', text: CALM_TEXT.nothingSeen });
+    blurred = performance.now();
+    return;
+  }
   game.noticed.add(id);
   sound.notice?.();
   // The two halves of the number on the missing man's notice: one at the old station, one in
@@ -449,7 +477,7 @@ function duty(what) {
 // The city takes an interest. One question too many and somebody comes.
 function suspect(amount) {
   const before = my.watched;
-  if (my.suspect(amount)) {
+  if (my.suspect(things.comfort.noticed(amount))) {
     if (active === scenes.city) scenes.city.reported();
     else game.hunted = true;
     return true;
@@ -481,7 +509,7 @@ function enterWalk({ dark = false } = {}) {
 
 function applySetting(key, value) {
   if (key === 'muted') sound.setMuted(!!value);
-  else if (key === 'volume') sound.setVolume(value);
+  else if (key === 'volume') sound.setVolume(things.comfort.wearing('ears') ? value * 0.3 : value);
   else if (key === 'music') sound.setMusicLevel(value);
   else if (key === 'sensitivity') controls.sensitivity = Number(value) || 1;
   else if (key === 'invertY') controls.invertY = !!value;
@@ -779,16 +807,19 @@ controls.on('blur', () => {
   if (mode === 'play' && !talkBox.isOpen && !calm()) openMenu();
 });
 
-controls.on('use', () => {
+controls.on('use', ({ source, code } = {}) => {
   if (mode !== 'play') return;
   if (reader.isOpen) return void reader.close();
   if (cityMap.isOpen) return void cityMap.close();
-  if (things.isOpen) return void things.use();
+  if (things.isOpen) return void things.use(code);
   if (trans) return void (trans.skip && trans.skip());
   if (talkBox.isOpen) return;
   if (captions.blocking) return void captions.advance();
-  if (active.interact) active.interact();
+  if (active.interact && active.interact()) return;
+  // Nothing there to use: what is in your pockets? (Never from a click, which is so easily a miss.)
+  if (source === 'key') things.openInventory();
 });
+controls.on('bag', () => things.openInventory());
 controls.on('map', toggleMap);
 controls.on('notes', toggleNotes);
 controls.on('jump', () => sound.jump?.());
@@ -982,8 +1013,11 @@ function tomorrow(summary) {
   }
   // Over supper everybody tells everybody (src/game/memory.js).
   minds.overnight(my.day);
-  things.newDay(my.day);
-  return wake({ summary });
+  const morning = things.newDay(my.day);
+  if (things.comfort.calm >= CALM_MAX) return ending('content', { dark: true });
+  wake({ summary });
+  if (morning) setTimeout(() => mode === 'play' && captions.caption({ kind: 'narration', text: morning }), 9000);
+  return undefined;
 }
 
 // Half past one at night, wherever you are.

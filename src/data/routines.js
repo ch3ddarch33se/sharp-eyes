@@ -41,6 +41,7 @@ export const ERRANDS = {
   deliver: { doing: 'You are delivering a box. You do not know what is in it.', say: ['Delivery. Don\'t ask me what. It\'s light.', 'It goes to the building by the park. They never open the door the whole way.'] },
   sit: { doing: 'You have sat down for five minutes.', say: ['Nowhere. I\'m sitting. It\'s still allowed.', 'Five minutes. Then up again.'] },
   bus: { doing: 'You are waiting for the bus.', say: ['Waiting for the bus.', 'The bus. It always comes back. That\'s what I like about it.'] },
+  vendor: { doing: 'You are behind a Civic Comfort cart, selling approved things that make people feel better: calm tablets, soft glasses, The Good News. You use them all yourself. You are very kind, you mean it, and you have not worried about anything for years. You would like them to buy something.', say: ['Looking after people. It\'s hardly work at all.', 'I\'m here all day. I\'ve been here all day for years, I think.'] }, // NEW
   sweep: { doing: 'You are sweeping the street.', say: ['Sweeping. It\'s clean already. That\'s how you can tell I was here.', 'This side, then that side. Then somebody walks on it.'] },
   paint: { doing: 'You are painting. You were given the tins without labels.', say: ['Painting. Don\'t lean on anything.', 'Touching up. They send the tins. I just do the edges.'] },
   build: { doing: 'You are working on the site at the edge of the city.', say: ['Putting a wall up. It goes up faster than you\'d think.', 'We were told to finish the gap last week. And the week before.'] },

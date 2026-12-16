@@ -22,6 +22,7 @@ import { buildDepartment } from './department.js';
 import { buildGreens } from './greens.js';
 import { buildCut } from './cut.js';
 import { buildSouthBank } from './southBank.js';
+import { buildVendors } from './vendors.js';
 
 // Everything that has grown round the middle of the city (../props/): the streets, the houses
 // between, the wall, and the districts, each from a file of its own. This file only puts them
@@ -51,6 +52,7 @@ export const DISTRICTS = [
   ['greens', buildGreens],
   ['cut', buildCut],
   ['southBank', buildSouthBank],
+  ['vendors', buildVendors],
 ];
 
 export function createTown(kit, { io, rng = Math.random, only = null } = {}) {

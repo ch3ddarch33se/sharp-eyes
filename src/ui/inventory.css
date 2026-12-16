@@ -1,0 +1,180 @@
+/* The inventory. The same layer as the reader (15). Sizes in em, so it follows --ui-scale. */
+.in-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8em;
+  padding: 1em;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.in-box {
+  width: min(33em, 94vw);
+  max-height: calc(100% - 3em);
+  overflow-y: auto;
+  padding: 1.1em 1.2em 1.2em;
+  background: rgba(22, 25, 28, 0.96);
+  border: 1px solid #474d52;
+  border-top: 3px solid #f5c518;
+  color: #eef0ee;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.in-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.8em;
+}
+
+.in-title {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.in-purse {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: #f5c518;
+}
+
+.in-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.35em;
+}
+
+.in-slot {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid #3b4146;
+  border-radius: 0.2em;
+  background: #2b3034;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.in-slot:disabled {
+  background: #1f2326;
+  border-color: #2b3034;
+  cursor: default;
+}
+
+.in-slot.in-mark {
+  border-color: #f5c518;
+  box-shadow: inset 0 0 0 2px #f5c518;
+}
+
+.in-slot.in-on {
+  background: #4a4426;
+}
+
+.in-art {
+  position: absolute;
+  inset: 12%;
+}
+
+.in-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.in-count,
+.in-worn {
+  position: absolute;
+  right: 0.25em;
+  bottom: 0.1em;
+  font-size: 0.8em;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000;
+}
+
+.in-worn {
+  right: auto;
+  left: 0.3em;
+  color: #f5c518;
+}
+
+.in-detail {
+  position: relative;
+  min-height: 7.4em;
+  margin-top: 0.9em;
+  padding-top: 0.8em;
+  border-top: 1px solid #3b4146;
+}
+
+.in-name {
+  margin: 0 8em 0.2em 0;
+  font-size: 1.05em;
+}
+
+.in-note,
+.in-said,
+.in-none {
+  margin: 0 8em 0 0;
+  line-height: 1.4;
+  color: #c4cac8;
+}
+
+.in-none {
+  margin-top: 0.3em;
+  font-size: 0.88em;
+  color: #8d9594;
+}
+
+.in-said {
+  margin: 0.5em 0 0;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-style: italic;
+  color: #f3e9c4;
+}
+
+.in-use {
+  position: absolute;
+  top: 0.9em;
+  right: 0;
+  min-width: 7em;
+  padding: 0.5em 0.9em;
+  border: 0;
+  border-radius: 0.2em;
+  background: #f5c518;
+  color: #141414;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.in-use:hover {
+  background: #ffd63f;
+}
+
+.in-keys {
+  padding: 0.3em 0.7em;
+  border-radius: 0.2em;
+  background: rgba(0, 0, 0, 0.6);
+  color: #d7dbd9;
+  font-size: 0.88em;
+}
+
+/* What soft glasses and a lot of calm do to the picture. One flat layer: no filters, so that it
+   costs an ordinary laptop nothing. Under everything else that is drawn over the world. */
+.comfort-haze {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s;
+  background: radial-gradient(ellipse at center, rgba(255, 238, 190, 0.5) 30%, rgba(255, 246, 222, 0.95) 100%);
+}

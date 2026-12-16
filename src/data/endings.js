@@ -1,4 +1,4 @@
-// The nineteen endings. Each is a short scene (src/scenes/endings.js) and then a card
+// The twenty endings. Each is a short scene (src/scenes/endings.js) and then a card
 // (src/ui/endingScreen.js). Every line here was written for this version of the game and is
 // marked NEW so the author can check it against the world bible.
 //
@@ -24,6 +24,7 @@ export const ENDING_ORDER = [
   'centre',
   'driver',
   'evicted',
+  'content',
   'curtains',
   'bus',
   'lost',
@@ -238,6 +239,23 @@ export const ENDINGS = {
       lines: ['You were short three times.', 'The city has plenty of benches.', 'Your door is grey now. It always was.'], // NEW
     },
     hint: "A child can run out of chances at home. An adult can run out of rent.", // NEW
+  },
+
+  content: {
+    title: 'CONTENT', // NEW
+    kind: 'bad',
+    lines: [
+      'You are fine.', // NEW
+      'You have been fine for days.', // NEW
+      'Somebody asked what you used to worry about. You sold them a tablet.', // NEW
+    ],
+    captions: [
+      say(1, 'It is a lovely morning. They have all been lovely.'), // NEW
+      talk(5.5, 'Somebody', 'Better?'), // NEW
+      talk(8, 'You', 'Much better, thank you.'), // NEW
+      say(12.5, 'There is a cart. There is nobody behind it. It seems a shame.'), // NEW
+    ],
+    hint: 'Feel better. Then feel better again.', // NEW
   },
 
   curtains: {

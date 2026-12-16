@@ -25,6 +25,7 @@ export const ACTIONS = Object.freeze([
   action('bell', 'Bicycle bell', 'Other', 'KeyQ'),
   action('map', 'City map', 'Other', 'KeyM'),
   action('notes', 'Notebook', 'Other', 'Tab'),
+  action('bag', 'Inventory (also the use key, with nothing in reach)', 'Other', 'KeyI'),
 ]);
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));

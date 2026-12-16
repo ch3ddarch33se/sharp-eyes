@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PEOPLE } from './people.js';
-import { createPart, movingBox, hallway, lerp, span, clamp01 } from './endingKit.js';
+import { createPart, movingBox, hallway, houseRow, lerp, span, clamp01 } from './endingKit.js';
 
 // What becomes of somebody the hallway keeps (see endingSets.js for what a set is, and
 // src/scenes/walk.js for how it gets them). Each is the same corridor afterwards, seen from
@@ -224,4 +224,60 @@ function overhead(k) {
   };
 }
 
-export const SETS_HALL = { underfoot, handed, fell, instep, overhead };
+// --- CONTENT: a lovely morning, a cart with nobody behind it, and then somebody behind it -------------
+function content(k) {
+  const root = new THREE.Group();
+  const part = createPart('morning');
+  part.box('#e3dccb', 60, 0.1, 44, 0, -0.05, 0);
+  for (let i = -5; i <= 5; i++) part.box('#d8d0bd', 60, 0.004, 0.05, 0, 0.003, i * 3.4);
+  houseRow(part, { x0: -30, x1: 30, z: -12, rng: k.rng });
+  houseRow(part, { x0: -30, x1: 30, z: 18, rng: k.rng });
+  // The cart (src/scenes/town/vendors.js), as you see it from both sides.
+  part.box('#f6f0df', 2.1, 0.62, 0.78, 0, 0.6, 0);
+  part.box('#f0c419', 2.24, 0.06, 0.92, 0, 0.94, 0);
+  part.box('#f0c419', 1.5, 0.36, 0.02, 0, 0.64, 0.4);
+  part.box('#8f9599', 0.06, 1.6, 0.06, 0.8, 1.75, -0.2);
+  part.box('#f0c419', 2.5, 0.05, 1.9, 0, 2.55, -0.1);
+  part.box('#f6f0df', 2.5, 0.2, 0.03, 0, 2.44, 0.86);
+  for (let i = 0; i < 6; i++) part.box(i % 2 ? '#f0d98a' : '#f3ead2', 0.13, 0.15, 0.13, -0.85 + i * 0.16, 1.04, 0.1);
+  root.add(part.finish());
+  const people = [];
+  for (let i = 0; i < 6; i++) {
+    people.push(stroller(k, { ...PEOPLE.adult(i * 3 + 1), hat: '#f0c419' }, { x: (i % 2 ? 1 : -1) * (3.1 + (i % 3) * 1.3), z: -9 - i * 2.6, speed: 0.95, dir: 1 }));
+  }
+  const buyer = k.person(PEOPLE.adult(10));
+  buyer.group.position.set(0.15, 0, 9);
+  return {
+    group: root,
+    duration: 21,
+    env: { bg: '#f3ecd6', hemi: ['#fffdf2', '#e6d9b8', 2.3], sun: ['#fff0c8', 1.0, [4, 8, 5]] },
+    look: { yaw: 0.6, pitch: 0.3 },
+    steps: { soft: true },
+    cam(t, o) {
+      // Up to it, round it, and there you are.
+      const near = span(t, 2, 10.5);
+      const round = span(t, 13, 16.5);
+      const a = round * Math.PI;
+      const d = lerp(lerp(6.5, 2.1, near), 1.05, round);
+      o.x = Math.sin(a) * Math.max(d, 1.9 * Math.sin(a));
+      o.z = Math.cos(a) * d;
+      o.eye = 1.6;
+      o.yaw = a; // always towards the cart
+      o.pitch = -0.12 * (1 - round) - 0.04;
+    },
+    update(t, dt, fx) {
+      for (const w of people) {
+        w.step(dt);
+        if (w.z > 14) w.z -= 24;
+        w.p.setHeadYaw(0.3 * Math.sign(-w.x)); // everybody has a nod for you
+      }
+      const come = span(t, 15.5, 19);
+      buyer.group.position.z = lerp(9, 1.3, come);
+      buyer.setWalk(t * 4.4, come > 0 && come < 1 ? 1 : 0);
+      buyer.group.rotation.y = 0;
+      if (t > 19.2 && fx.once('bell')) fx.sound.ding?.();
+    },
+  };
+}
+
+export const SETS_HALL = { underfoot, handed, fell, instep, overhead, content };

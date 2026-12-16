@@ -3,6 +3,10 @@ import { createNotebook } from './notebook.js';
 import { createPhone } from './phone.js';
 import { buildNotebook, trackClues } from '../game/notebook.js';
 import { createBag } from '../game/bag.js';
+import { createInventory } from './inventory.js';
+import { createComfort } from '../game/comfort.js';
+import { USES, INVENTORY_TEXT, BAG_TEXT as PURSE } from '../data/items.js';
+import { CALM_TEXT } from '../data/vendors.js';
 import { createJobs } from '../game/jobs.js';
 import { createLeads } from '../game/leads.js';
 import { BOX_NUMBERS } from '../game/phones.js';
@@ -32,6 +36,9 @@ export function createThings(root, game) {
   const { hud, sound, bindings, my, memory, rng = Math.random } = game;
   const chooser = createChooser(root);
   const notebook = createNotebook(root);
+  const inventory = createInventory(root);
+  const comfort = createComfort({ steps: CALM_TEXT.steps });
+  const uses = new Map(); // item id -> how often it has been used
   const clues = trackClues();
   const bag = createBag();
   const jobs = createJobs({ rng });
@@ -137,6 +144,75 @@ export function createThings(root, game) {
       onClose: () => game.back(),
     });
   }
+
+  // --- The inventory ---
+  const purse = () => (my.credits === 1 ? PURSE.oneCredit : PURSE.credits.replace('{n}', my.credits));
+
+  // Calmer, or less so. What there is to say about it waits until the inventory is shut.
+  let felt = '';
+  function soothe(n) {
+    const r = comfort.soothe(n);
+    if (r.text) felt = r.text;
+    game.calm?.(r);
+    return r;
+  }
+
+  // Do the one thing that can be done with it. -> what happened
+  function useItem(id) {
+    const u = USES[id];
+    if (!u || !bag.has(id)) return '';
+    const times = uses.get(id) || 0;
+    if (u.wear) {
+      const on = comfort.toggle(u.wear, id);
+      sound.click?.();
+      game.worn?.();
+      if (!on) return u.done;
+    } else sound.rustle?.();
+    uses.set(id, times + 1);
+    if (u.gone) bag.take(id);
+    if (u.ease) my.suspect(-u.ease);
+    let text = u.says[times % u.says.length];
+    if (u.forget && game.forget?.()) text += ` ${CALM_TEXT.forgot}`;
+    // A thing that is kept makes its difference once a day, or it would be free.
+    const once = u.gone || usedOn.get(id) !== my.day;
+    usedOn.set(id, my.day);
+    if (u.calm && once) soothe(u.calm);
+    return text;
+  }
+  const usedOn = new Map(); // item id -> the day it was last used
+
+  function openInventory() {
+    if (inventory.isOpen) return void inventory.close();
+    if (!game.canOpen()) return;
+    game.hold();
+    sound.rustle?.();
+    inventory.open({
+      text: INVENTORY_TEXT,
+      credits: purse,
+      keys: INVENTORY_TEXT.keys.replace('{keys}', `${bindings.label('use')} / Esc`),
+      items: () =>
+        bag.list().map((it) => {
+          const u = USES[it.id];
+          const on = comfort.isWorn(it.id);
+          return { ...it, on, action: u ? (on ? u.off : u.label) : '' };
+        }),
+      onUse: useItem,
+      onClose() {
+        game.back();
+        say(felt);
+        felt = '';
+      },
+    });
+  }
+  // Gone from the bag, gone from the head: somebody took it, or it was given away.
+  bag.onChange(() => {
+    for (const [id, u] of Object.entries(USES)) {
+      if (u.wear && comfort.isWorn(id) && !bag.has(id)) {
+        comfort.toggle(u.wear, id);
+        game.worn?.();
+      }
+    }
+  });
 
   // --- The telephone ---
   const phone = createPhone(root, {
@@ -273,7 +349,7 @@ export function createThings(root, game) {
     return agreed.size;
   }
 
-  const open = () => (chooser.isOpen ? chooser : notebook.isOpen ? notebook : phone.isOpen ? phone : null);
+  const open = () => (chooser.isOpen ? chooser : notebook.isOpen ? notebook : inventory.isOpen ? inventory : phone.isOpen ? phone : null);
 
   const things = {
     bag,
@@ -300,6 +376,10 @@ export function createThings(root, game) {
     // Enough of them, and it is the next morning or later.
     planReady: (day) => planDay > 0 && day > planDay,
     openNotebook,
+    openInventory,
+    inventory,
+    comfort,
+    useItem,
     get isOpen() {
       return !!open();
     },
@@ -311,9 +391,14 @@ export function createThings(root, game) {
       return true;
     },
     // The use key while one of them is open. -> whether it was theirs
-    use() {
+    use(code = '') {
       if (chooser.isOpen) chooser.pick();
       else if (notebook.isOpen) notebook.close();
+      else if (inventory.isOpen) {
+        // Enter and a click are for the thing that is marked; the key that opened it shuts it.
+        if (code === 'Enter') inventory.use();
+        else if (code !== 'Mouse0') inventory.close();
+      }
       else return phone.isOpen;
       return true;
     },
@@ -339,13 +424,23 @@ export function createThings(root, game) {
       leadState: (id) => leads.state(id),
       agreed: () => agreed.size,
     },
+    // -> what the morning feels like, if there is anything to say about it
     newDay(day) {
       jobs.newDay(day);
+      const voice = bag.has('bedVoice');
+      const r = comfort.night(voice);
+      game.calm?.({ ...r, content: false }); // the caller sees to that: it is dark
+      return voice ? CALM_TEXT.voice : r.text;
     },
     reset() {
       things.close();
       clues.reset();
       bag.reset();
+      comfort.reset();
+      uses.clear();
+      usedOn.clear();
+      felt = '';
+      game.worn?.();
       jobs.reset();
       leads.reset();
       numbers.clear();
