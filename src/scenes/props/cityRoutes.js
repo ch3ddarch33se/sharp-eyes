@@ -39,8 +39,8 @@ export function cityRoutes() {
 
   // --- The square: three lines north to south, crossings where nothing stands in the way.
   const SQ = C.SQUARE;
-  const ring = SQ.x1 - 1.1; // inside the lampposts (10.4) and past the bench ends (9.45)
-  const sqZ = { top: SQ.z0 + 0.2, a: -33.5, kiosk: C.KIOSK.z, b: -44, bottom: SQ.z1 + 1.5 };
+  const ring = SQ.x1 - 1.1; // inside the lampposts (10.4, at the kerb and at the far end) and past the bench ends (9.45)
+  const sqZ = { top: SQ.z0 - 1.1, a: -33.5, kiosk: C.KIOSK.z, b: -44, bottom: SQ.z1 + 1.5 };
   for (const [c, x] of Object.entries({ w: -ring, m: 0, e: ring })) {
     line(...Object.entries(sqZ).map(([k, z]) => add(`sq.${c}.${k}`, x, z)));
   }
@@ -73,7 +73,7 @@ export function cityRoutes() {
   const innerX = C.AVE_FRONTS.inner + 1.2; // inner avenue pavement, clear of its lamps
   const outerX = C.AVE_FRONTS.outer - 1.25; // outer pavement, clear of its lamps and bench
   const midAve = (A.x0 + A.x1) / 2;
-  const sRoadS = C.SOUTH_FRONT - 2.1; // south pavement of the south road, clear of its lamps
+  const sRoadS = C.SOUTH_FRONT - 1.4; // south pavement of the south road, between the houses and the lamps
   const sBeside = C.CROSS1.z0 + 0.6; // the same pavement beside home street, clear of its last lamps
   const sRoadN = C.CROSS1.z1 - 0.6; // north pavement of the south road
   const nRoadS = C.CROSS2.z0 + 1.25; // south pavement of the north road

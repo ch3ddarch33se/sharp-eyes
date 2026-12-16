@@ -83,7 +83,7 @@ export function cityCrossings() {
   const H = C.ZEBRA_HALF - 0.275; // 2.225, as city.js
   const list = [];
   // The middle zebras: the cart in the square (south road) or on the plaza (north road).
-  list.push(crossingOf('sMid', 'z', S0 - 0.4, S1 + 0.4, -H, H, { side: { x: 3.25, z: S1 - 1.2 }, entry: { x: 5.5, z: -43.5 }, exit: { x: 2.2, z: -60 } }));
+  list.push(crossingOf('sMid', 'z', S0 - 0.4, S1 + 0.4, -H, H, { side: { x: 3.25, z: S1 - 2.0 }, entry: { x: 5.5, z: -43.5 }, exit: { x: 2.2, z: -60 } }));
   list.push(crossingOf('nMid', 'z', N0 - 0.4, N1 + 0.4, -H, H, { side: { x: 4.2, z: N1 - 3.2 }, entry: { x: 10.5, z: N1 - 3.5 }, exit: { x: 28.7, z: N1 - 1.6 } }));
   // Over the south road beside the avenues. (Beside them on the north road there is no room
   // for the cart off the walkers' lines.)

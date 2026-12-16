@@ -211,8 +211,10 @@ test('the officials lose a player who runs away', () => {
   const p = { x: 0, z: -12, yaw: 0, eyeY: 1.6, moving: true, speed: 4.6 };
   life.update(DT, p);
   life.alarm(2);
-  // Run, always toward the neighbouring point furthest (by the paths) from the officials.
+  // Run, always toward the neighbouring point furthest (by the paths) from the officials, and
+  // never straight back: somebody who paces up and down between two points is not running away.
   let to = routes.near(p.x, p.z);
+  let from = null;
   for (let f = 0; f < 240 / DT && life.officials.state === 'coming'; f++) {
     const T = routes.nodes[to];
     const d = Math.hypot(T.x - p.x, T.z - p.z);
@@ -221,13 +223,14 @@ test('the officials lose a player who runs away', () => {
       let best = to;
       let bl = -1;
       for (const n of routes.neighbours(to)) {
-        if (routes.neighbours(n).length < 2) continue; // not into a dead end
+        if (n === from || routes.neighbours(n).length < 2) continue; // not into a dead end
         const l = routes.length(routes.path(o, n));
         if (l > bl) {
           bl = l;
           best = n;
         }
       }
+      from = to;
       to = best;
     } else {
       const s = Math.min(d, 4.6 * DT);

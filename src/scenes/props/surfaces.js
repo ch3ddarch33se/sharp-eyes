@@ -280,7 +280,7 @@ const BY_NAME = {
   roof: 'roof', glass: 'glass', ground: 'paving', paving: 'paving', oldTile: 'plain',
   kerb: 'stone', stone: 'stone', plaque: 'metal', bronze: 'metal',
   concrete: 'concrete', darkConcrete: 'concrete', grey: 'concrete', bollard: 'concrete',
-  asphalt: 'asphalt', paint: 'paint', stripes: 'paint',
+  asphalt: 'asphalt', paint: 'paint', midline: 'paint', stripes: 'paint',
   metal: 'metal', door: 'metal', locker: 'metal', camera: 'metal', reader: 'metal', slideDoor: 'metal', lamp: 'metal',
   bench: 'wood', wood: 'wood', bark: 'wood', grass: 'grass', dirt: 'dirt',
 };

@@ -351,10 +351,10 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
     P.lamp(-C.LAMP_X, z, -LEFT);
     P.lamp(C.LAMP_X, z, LEFT);
   }
-  for (const z of [-31, -51.1]) {
-    P.lamp(-10.4, z, -LEFT);
-    P.lamp(10.4, z, LEFT);
-  }
+  P.lamp(-10.4, -51.1, -LEFT);
+  P.lamp(10.4, -51.1, LEFT);
+  // The two on the near side of the square stand at the kerb of the south road.
+  for (const x of [-10.4, 10.4]) P.lamp(x, C.CROSS1.z1 - C.LAMP_KERB, Math.PI, { kerb: true });
 
   P.finish();
 
@@ -470,8 +470,8 @@ export function buildBlocks(kit, { things = {} } = {}) {
     for (const zc of innerZ) ave.facade(frame(s * inner, zc, yIn), { w: 7, h: H, d: 8.5, floors: 3, doorX: 0 });
     for (const zc of [-43, -50, -57, -64]) ave.facade(frame(s * outer, zc, -yIn), { w: 7, h: H, floors: 3, doorX: 0 });
     // Between the houses (they meet at -39.5, -46.5, -53.5 and -60.5), never in front of a door.
-    for (const z of s > 0 ? [-39.5, -53.5, -60.5] : [-39.5, -46.5]) ave.lamp(s * (inner + 0.7), z, -yIn);
-    for (const z of [-46.5, -60.5, -67]) ave.lamp(s * (outer - 0.7), z, yIn);
+    for (const z of s > 0 ? [-39.5, -53.5, -60.5] : [-39.5, -46.5]) ave.lamp(s * (A0 - C.LAMP_KERB), z, -yIn, { kerb: true });
+    for (const z of [-46.5, -60.5, -67]) ave.lamp(s * (A1 + C.LAMP_KERB), z, yIn, { kerb: true });
     ave.bench(s * (outer - 0.5), -53.5, -yIn);
 
     // Along the roads.
@@ -485,8 +485,8 @@ export function buildBlocks(kit, { things = {} } = {}) {
       north.facade(frame(15.25, C.NORTH_ROAD_S, Math.PI), { w: 7.5, h: H, floors: 3, doorX: 0 });
       north.facade(frame(50.25, C.NORTH_ROAD_S, Math.PI), { w: 7.5, h: H, floors: 3, doorX: 0 });
     }
-    for (const x of [15, 25, 38]) south.lamp(s * x, S0 + 0.9, 0);
-    for (const x of s > 0 ? [17, 25.5, 42, 51] : [17, 25.5, 42]) north.lamp(s * x, N1 - 0.9, Math.PI);
+    for (const x of [15, 25, 42.5]) south.lamp(s * x, S0 + C.LAMP_KERB, 0, { kerb: true });
+    for (const x of s > 0 ? [17, 25.5, 42, 49.5] : [17, 25.5, 42]) north.lamp(s * x, N1 - C.LAMP_KERB, Math.PI, { kerb: true });
 
     // --- Where the player may walk ---
     const w = (a, b, z0, z1) => ave.walk(s * a, s * b, z0, z1);

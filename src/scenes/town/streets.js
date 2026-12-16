@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeCanvas, toTexture, FONT, fitFont } from '../props/cityKit.js';
+import { CITY } from '../props/cityPlan.js';
 import { ROADS, ROAD_NAMES, HALF, PAVE, EDGE_OF, BUS_STOPS, WALL_LINE, WALL_HEIGHT, junctions } from './townPlan.js';
 
 // The streets of the bigger city, all made from the list of roads in townPlan.js: asphalt, kerbs with
@@ -14,7 +15,7 @@ import { ROADS, ROAD_NAMES, HALF, PAVE, EDGE_OF, BUS_STOPS, WALL_LINE, WALL_HEIG
 
 export const CORNER = 1.5; // radius of a kerb at a corner
 export const PATH = 3.95; // where people walk: this far from the middle of the road
-const LAMP = 3.35; // where the lampposts stand
+const LAMP = HALF + CITY.LAMP_KERB; // where the lampposts stand: right behind the kerb
 const LAMP_EVERY = 15;
 
 const J = junctions();
@@ -213,12 +214,10 @@ export function buildStreets(kit, T, { stops = BUS_STOPS } = {}) {
     const X = s.axis === 'x';
     const flat = (key, s0, s1, t0, t1, y) => (X ? P.flat(key, s0, s1, s.c + t0, s.c + t1, y) : P.flat(key, s.c + t0, s.c + t1, s0, s1, y));
     flat('asphalt', a, b, -HALF, HALF, 0.006);
-    // The middle line, even dashes; and the line where cars wait for the crossing.
-    const n = Math.max(1, Math.floor((b - a - 3) / 5));
-    const off = (b - a - (n * 5 - 2.8)) / 2;
-    for (let i = 0; i < n; i++) flat('paint', a + off + i * 5, a + off + i * 5 + 2.2, -0.06, 0.06, 0.009);
-    if (s.to) flat('paint', b - 0.75, b - 0.45, X ? 0.15 : -HALF + 0.25, X ? HALF - 0.25 : -0.15, 0.009);
-    if (s.from) flat('paint', a + 0.45, a + 0.75, X ? -HALF + 0.25 : 0.15, X ? -0.15 : HALF - 0.25, 0.009);
+    // The middle lines, and where cars wait for the crossing.
+    P.midline(s.axis, a + 0.45, b - 0.45, s.c);
+    if (s.to) P.stopLine(s.axis, b - 0.45, s.c, HALF, 1);
+    if (s.from) P.stopLine(s.axis, a + 0.45, s.c, HALF, -1);
     for (const side of [-1, 1]) {
       if (X) P.paving(a, b, s.c + side * HALF, s.c + side * EDGE_OF);
       else P.paving(s.c + side * HALF, s.c + side * EDGE_OF, a, b);
@@ -234,7 +233,7 @@ export function buildStreets(kit, T, { stops = BUS_STOPS } = {}) {
         const x = X ? v : s.c + side * LAMP;
         const z = X ? s.c + side * LAMP : v;
         if (stops.some((q) => Math.hypot(q.x - x, q.z - z) < 3.2)) continue;
-        P.lamp(x, z, X ? (side < 0 ? Math.PI : 0) : side < 0 ? -Math.PI / 2 : Math.PI / 2);
+        P.lamp(x, z, X ? (side < 0 ? Math.PI : 0) : side < 0 ? -Math.PI / 2 : Math.PI / 2, { kerb: true });
       }
       // Drains by the kerb.
       for (let v = a + 7 + (side > 0 ? 5 : 0); v < b - 3; v += 22) {

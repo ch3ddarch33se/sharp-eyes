@@ -39,7 +39,8 @@ export const CITY = {
   DOOR_H: 2.3,
   SCANNER: { x: -3.4, z: -81 },
   LOCKERS: { x0: -9, x1: -5 },
-  LAMP_X: 3.0,
+  LAMP_X: 3.0, // on the two streets without a road
+  LAMP_KERB: 0.3, // beside a road: this far from its edge, right behind the kerb
   LAMP_SIGN_Y: 2.3,
   MARGIN: 0.45, // how far the player is kept from walls
 

@@ -27,6 +27,7 @@ export const COLOURS = {
   kerb: '#c2c0b9',
   asphalt: '#3b3d40',
   paint: '#e6e6e0',
+  midline: '#d9a52e', // between two ways of traffic; white only ever says where to stop
   bronze: '#6e5032',
   plaque: '#8a6a42',
   stone: '#bdb8ae',
@@ -423,7 +424,25 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
     }
 
     // --- Roads ---
-    // A road along X or Z: asphalt, a dashed middle line, kerbs. `gaps` are [from, to] along
+    // What tells the two ways of a road apart: two unbroken yellow lines down the middle `c`,
+    // from s0 to s1. (A broken white one would mean that both lanes go the same way.)
+    function midline(axis, s0, s1, c) {
+      if (s1 - s0 < 0.5) return;
+      for (const t of [-0.18, 0.06]) {
+        if (axis === 'x') flat('midline', s0, s1, c + t, c + t + 0.12, 0.009);
+        else flat('midline', c + t, c + t + 0.12, s0, s1, 0.009);
+      }
+    }
+    // Where cars wait: a white line across their own half, the right-hand one. `dir` is the way
+    // they come along the axis (+1 or -1), `s` the end of the line nearest to the crossing.
+    function stopLine(axis, s, c, half, dir) {
+      const s1 = s - dir * 0.3;
+      const right = axis === 'x' ? dir : -dir;
+      const t = [c + right * 0.28, c + right * (half - 0.25)];
+      if (axis === 'x') flat('paint', s, s1, t[0], t[1], 0.009);
+      else flat('paint', t[0], t[1], s, s1, 0.009);
+    }
+    // A road along X or Z: asphalt, the middle lines, kerbs. `gaps` are [from, to] along
     // its length where there is no line and no kerb (crossings, junctions).
     function road(axis, a0, a1, b0, b1, gaps = []) {
       const lo = Math.min(a0, a1);
@@ -433,10 +452,23 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       const strip = (key, s0, s1, t0, t1, y) => (axis === 'x' ? flat(key, s0, s1, t0, t1, y) : flat(key, t0, t1, s0, s1, y));
       strip('asphalt', lo, hi, bl, bh, 0.006);
       const mid = (bl + bh) / 2;
-      const open = (v) => gaps.some(([g0, g1]) => v > Math.min(g0, g1) - 0.01 && v < Math.max(g0, g1) + 0.01);
-      for (let s = lo + 1.4; s + 2.2 <= hi; s += 5) {
-        if (!open(s) && !open(s + 1.1) && !open(s + 2.2)) strip('paint', s, s + 2.2, mid - 0.06, mid + 0.06, 0.009);
+      // Up to every crossing and junction, and a line to wait at on both sides of it.
+      const breaks = [];
+      for (const [g0, g1] of gaps.map(([p, q]) => [Math.min(p, q), Math.max(p, q)]).sort((p, q) => p[0] - q[0])) {
+        const last = breaks[breaks.length - 1];
+        if (last && g0 - last[1] < 1) last[1] = Math.max(last[1], g1);
+        else breaks.push([g0, g1]);
       }
+      let at = lo + 0.5;
+      for (const [g0, g1] of breaks) {
+        if (g0 - lo > 1) {
+          midline(axis, at, g0 - 0.45, mid);
+          stopLine(axis, g0 - 0.45, mid, (bh - bl) / 2, 1);
+        }
+        if (hi - g1 > 1) stopLine(axis, g1 + 0.45, mid, (bh - bl) / 2, -1);
+        at = g1 + 0.45;
+      }
+      midline(axis, at, hi - 0.5, mid);
       // Kerbs run between the gaps.
       const cuts = [...gaps.map(([g0, g1]) => [Math.min(g0, g1), Math.max(g0, g1)]), [hi, hi]].sort((p, q) => p[0] - q[0]);
       let from = lo;
@@ -475,21 +507,23 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
 
     // --- Lampposts ---
     // `yaw` is the way the arm reaches. The sign hangs under it and reads from both sides;
-    // the camera is drawn by createCameras, so that it can turn.
-    function lamp(x, z, yaw) {
+    // the camera is drawn by createCameras, so that it can turn. At a `kerb` the sign hangs on
+    // the other side, over the pavement: a bus would take it along.
+    function lamp(x, z, yaw, { kerb = false } = {}) {
       const m = frame(x, z, yaw); // local -Z is the way the arm reaches
+      const out = kerb ? 1 : -1;
       push('metal', new THREE.CylinderGeometry(0.06, 0.08, 4.4, 8).translate(x, 2.2, z));
       box('metal', 0.08, 0.06, 0.9, 0, 4.35, -0.45, m);
       box('lamp', 0.22, 0.1, 0.42, 0, 4.3, -0.8, m);
       const y = 2.3;
-      box('metal', 0.03, 0.36, 0.58, 0, y, -0.36, m);
-      box('metal', 0.04, 0.04, 0.1, 0, y + 0.12, -0.06, m);
-      box('metal', 0.04, 0.04, 0.1, 0, y - 0.12, -0.06, m);
-      push('lampSign', new THREE.PlaneGeometry(0.54, 0.32).rotateY(Math.PI / 2).translate(0.017, y, -0.36).applyMatrix4(m));
-      push('lampSign', new THREE.PlaneGeometry(0.54, 0.32).rotateY(-Math.PI / 2).translate(-0.017, y, -0.36).applyMatrix4(m));
+      box('metal', 0.03, 0.36, 0.58, 0, y, out * 0.36, m);
+      box('metal', 0.04, 0.04, 0.1, 0, y + 0.12, out * 0.06, m);
+      box('metal', 0.04, 0.04, 0.1, 0, y - 0.12, out * 0.06, m);
+      push('lampSign', new THREE.PlaneGeometry(0.54, 0.32).rotateY(Math.PI / 2).translate(0.017, y, out * 0.36).applyMatrix4(m));
+      push('lampSign', new THREE.PlaneGeometry(0.54, 0.32).rotateY(-Math.PI / 2).translate(-0.017, y, out * 0.36).applyMatrix4(m));
       const head = worldOf(m, 0, 3.7, -0.2);
       lampHeads.push({ x: head.x, y: head.y, z: head.z, yaw });
-      lampSigns.push(worldOf(m, 0, y, -0.36));
+      lampSigns.push(worldOf(m, 0, y, out * 0.36));
       lamps.push(worldOf(m, 0, 4.24, -0.8));
       solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1);
     }
@@ -545,6 +579,8 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       doorAt,
       facade,
       road,
+      midline,
+      stopLine,
       zebra,
       lamp,
       bench,

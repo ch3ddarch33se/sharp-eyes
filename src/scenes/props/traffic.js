@@ -89,8 +89,8 @@ export const PARKED = [
 ];
 const PARKED_ORDER = [0, 3, 1, 4, 2]; // which are still there when only a few are
 
-// The ticket machine, at the bus stop between the pole and the bench, its face to the pavement.
-export const TICKET_PLACE = { x: TOY_PLACES.busPole.x - 1.5, z: C.CROSS1.z0 + 0.85, rotY: 0, w: 0.6, d: 0.34 };
+// The ticket machine, at the bus stop between the pole and the bench, its back to the kerb.
+export const TICKET_PLACE = { x: TOY_PLACES.busPole.x - 1.5, z: C.CROSS1.z0 + 0.45, rotY: 0, w: 0.6, d: 0.34 };
 
 // A picker that never gives the same line twice running.
 function picker(list, rng) {

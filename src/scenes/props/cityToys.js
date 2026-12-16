@@ -30,9 +30,9 @@ export const TOY_PLACES = {
   // The north-west corner of the square, on the end wall of the Wellness Centre.
   notices: { x: -7.5, z: SQ.z1 + 0.08, rotY: 0, w: 1.7, d: 0.16 },
   // The south pavement of the south road, west of home street: the sign in the line of the
-  // lampposts (0.9 m in from the kerb, so the walkers' path at z -23.6 passes it), the bench
+  // lampposts (at the kerb, so the walkers' path at z -22.9 passes it), the bench
   // against the houses.
-  busPole: { x: -17.2, z: CITY.CROSS1.z0 + 0.9, rotY: Math.PI, w: 0.14, d: 0.14 },
+  busPole: { x: -17.2, z: CITY.CROSS1.z0 + 0.35, rotY: Math.PI, w: 0.14, d: 0.14 },
   busBench: { x: -18.9, z: CITY.SOUTH_FRONT - 0.5, rotY: Math.PI },
   // The plaza, against the entrance wall, east of the crack.
   scale: { x: 8.6, z: CITY.PLAZA.z1 + 0.35, rotY: 0, w: 0.7, d: 0.7 },
