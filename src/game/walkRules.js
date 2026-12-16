@@ -6,11 +6,52 @@
 const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// The hesitation meter on the wristband. Standing still fills it; walking empties it.
-// When it fills the band notes a hesitation and the meter starts again.
-export function createHesitation({ fillSeconds = 5, drainSeconds = 7, restSeconds = 1.5 } = {}) {
-  const fill = 1 / Math.max(0.1, num(fillSeconds, 5));
-  const drain = 1 / Math.max(0.1, num(drainSeconds, 7));
+// Is somebody getting anywhere? Walking in small circles, or up and down on the spot, is
+// standing still with more steps. `at` is how far along the hallway they are; this compares it
+// with where they were `span` seconds ago. Also: nobody needs longer than `lapSeconds` a lap.
+export function createPacer({ span = 1.6, least = 1.2, lapSeconds = 28 } = {}) {
+  const STEP = 0.1; // seconds between notes of where they were
+  const size = Math.max(2, Math.round(num(span, 1.6) / STEP));
+  const was = new Float64Array(size);
+  let n = 0; // how many have been noted since the lap or the walk began
+  let i = 0;
+  let acc = 0;
+  let lap = 0;
+  return {
+    // Call every frame. -> true while they are getting somewhere.
+    update(dt, at) {
+      const step = clamp(num(dt), 0, 0.25);
+      lap += step;
+      acc += step;
+      const oldest = n >= size ? was[i] : NaN; // the note made `span` seconds ago
+      while (acc >= STEP) {
+        acc -= STEP;
+        was[i] = at;
+        i = (i + 1) % size;
+        n += 1;
+      }
+      if (lap > lapSeconds) return false;
+      return Number.isNaN(oldest) || Math.abs(at - oldest) >= least;
+    },
+    // A new lap: they were moved `by` metres along, and the lap's time starts again.
+    lap(by = 0) {
+      for (let k = 0; k < size; k++) was[k] += by;
+      lap = 0;
+    },
+    reset() {
+      n = 0;
+      i = 0;
+      acc = 0;
+      lap = 0;
+    },
+  };
+}
+
+// The hesitation meter on the wristband. Standing still (or getting nowhere) fills it; walking
+// empties it. When it fills the band notes a hesitation and the meter starts again.
+export function createHesitation({ fillSeconds = 2.5, drainSeconds = 5, restSeconds = 1.2 } = {}) {
+  const fill = 1 / Math.max(0.1, num(fillSeconds, 2.5));
+  const drain = 1 / Math.max(0.1, num(drainSeconds, 5));
   let level = 0;
   let count = 0;
   let rest = 0; // a short pause after a hesitation is noted, so two cannot land at once
@@ -86,7 +127,7 @@ export function walkPercentile({ resets = 0, hesitations = 0, lateMinutes = 0 } 
     num(scoring.best, 99) -
     num(scoring.perReset, 8) * count(resets) -
     num(scoring.perHesitation, 4) * count(hesitations) -
-    num(scoring.perLateMinute, 2) * count(lateMinutes);
+    Math.min(num(scoring.mostLate, Infinity), num(scoring.perLateMinute, 2) * count(lateMinutes));
   return clamp(Math.round(raw), num(scoring.worst, 1), num(scoring.best, 99));
 }
 

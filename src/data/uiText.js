@@ -10,8 +10,8 @@ export const RULES = [
 
 // The helper line at the top left, in the hallway.
 export const OBJECTIVES = {
-  loopZero: 'Loop zero. Memorize it, then walk on round the far corner.',
-  decide: 'Something different from loop zero: turn back. Same: keep walking.',
+  loopZero: 'EXIT 0. Look at everything. There is only one way to go.',
+  decide: 'Something different from EXIT 0: turn back. Same: keep walking.',
   lastLap: 'EXIT 8. The same rules, one last time.', // NEW: the lap at EXIT 8 is judged like the rest
   exit: 'Stairs. Go up.', // NEW: after the right answer at EXIT 8
 };
@@ -23,12 +23,21 @@ export const SIGNS = {
   studentsDoor: 'STUDENTS', // NEW
   adultsDoor: 'ADULTS', // NEW
   scanned: 'SCANNED', // NEW (wristband, at the entrance)
+  entryDoor: 'ENTRANCE ONLY', // NEW (the door behind you at EXIT 0, which has no handle)
 };
 
 // The box for typing to a character. Each character's own placeholder is in their file.
 export const TALK = {
   placeholder: 'Type what you say…',
   leave: 'Leave',
+};
+
+// Giving up the walk, from the menu. All NEW.
+export const GIVE_UP = {
+  label: 'GIVE UP THE WALK',
+  ask: 'Give up the walk? It will be taken as your answer.',
+  stay: 'KEEP WALKING',
+  go: 'GIVE UP',
 };
 
 export const MENU = {

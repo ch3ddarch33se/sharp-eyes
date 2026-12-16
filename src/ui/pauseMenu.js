@@ -41,7 +41,7 @@ function call(fn, what) {
 
 export function createPauseMenu(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, bindings, title, rules, onResume, onTitle, getNoticed } = opts;
+  const { settings, bindings, title, rules, onResume, onTitle, getNoticed, giveUp } = opts;
   let node = null;
   let content = null;
   let view = 'main';
@@ -74,27 +74,36 @@ export function createPauseMenu(root, options = {}) {
     }
     const set = button('ts-btn', 'SETTINGS', () => go('settings', set));
     const noticed = button('ts-btn', 'WHAT YOU NOTICED', () => go('noticed', noticed));
-    const out = button('ts-btn', 'TITLE SCREEN', () => askLeave(actions, out));
-    actions.append(set, noticed, out);
+    const out = button('ts-btn', 'TITLE SCREEN', () =>
+      ask(actions, out, { text: 'Go back to the title screen? This game will end.', stay: 'STAY', go: 'LEAVE', run: () => leave(onTitle, 'onTitle') }),
+    );
+    actions.append(set, noticed);
+    // Only where there is something to give up (the Daily Walk).
+    if (giveUp && call(giveUp.available, 'giveUp.available')) {
+      const quit = button('ts-btn pm-give-up', giveUp.label, () =>
+        ask(actions, quit, { text: giveUp.ask, stay: giveUp.stay, go: giveUp.go, run: () => leave(giveUp.run, 'giveUp.run') }),
+      );
+      actions.append(quit);
+    }
+    actions.append(out);
     box.append(actions);
     return { box, focus: resume };
   }
 
-  // One small question before throwing the walk away; the buttons come back on "Stay".
-  function askLeave(actions, opener) {
+  // One small question before something that cannot be taken back; the buttons return on "stay".
+  function ask(actions, opener, { text, stay, go: yes, run }) {
     const before = [...actions.children];
-    const ask = el('div', 'pm-ask');
-    ask.append(el('p', 'pm-ask-text', 'Go back to the title screen? This game will end.'));
-    const stay = button('ts-btn', 'STAY', () => {
+    const box = el('div', 'pm-ask');
+    box.append(el('p', 'pm-ask-text', text));
+    const no = button('ts-btn', stay, () => {
       actions.replaceChildren(...before);
       opener.focus({ preventScroll: true });
     });
-    const yes = button('ts-btn ts-primary', 'LEAVE', () => leave(onTitle, 'onTitle'));
     const row = el('div', 'pm-ask-row');
-    row.append(stay, yes);
-    ask.append(row);
-    actions.replaceChildren(ask);
-    stay.focus({ preventScroll: true });
+    row.append(no, button('ts-btn ts-primary', yes, run));
+    box.append(row);
+    actions.replaceChildren(box);
+    no.focus({ preventScroll: true });
   }
 
   function buildSub(heading, body, scroll) {
@@ -212,6 +221,10 @@ export function createPauseMenu(root, options = {}) {
       node.addEventListener('keyup', onKeyUp);
       node.addEventListener('mousedown', (e) => e.stopPropagation());
       node.addEventListener('click', onClickGuard, true);
+      // A click on nothing, with only the menu showing, is a click on the game: back to it.
+      node.addEventListener('click', (e) => {
+        if (e.target === node && view === 'main' && !node.querySelector('.pm-ask')) leave(onResume, 'onResume');
+      });
       (root || document.body).append(node);
       document.addEventListener('focusin', onFocusIn);
       openedAt = performance.now();

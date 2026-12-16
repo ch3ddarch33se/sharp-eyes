@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createHesitation,
+  createPacer,
   clockAfter,
   falseExitChance,
   walkPercentile,
@@ -57,26 +58,56 @@ test('hesitation: not counted while the walk is not running (loop zero), and a s
   assert.equal(h.spike('x'), false);
 });
 
+test('getting nowhere: circles and pacing up and down count as standing still', () => {
+  const walkFor = (pacer, seconds, at) => {
+    let going = 0;
+    let n = 0;
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      if (pacer.update(1 / 60, at(t))) going += 1;
+      n += 1;
+    }
+    return going / n;
+  };
+  const day = dayData(1).walk.pace;
+  assert.equal(walkFor(createPacer(day), 12, (t) => t * 2.7), 1, 'walking on');
+  assert.equal(walkFor(createPacer(day), 12, (t) => t * 1.0), 1, 'walking slowly');
+  // A circle a metre across; jiggling on the spot; a couple of steps each way.
+  assert.ok(walkFor(createPacer(day), 12, (t) => 0.5 * Math.sin(t * 5)) < 0.2);
+  assert.ok(walkFor(createPacer(day), 12, (t) => 0.3 * Math.sin(t * 9)) < 0.2);
+  assert.ok(walkFor(createPacer(day), 20, (t) => 1.1 * Math.sin(t * 2.4)) < 0.65);
+  // One honest turn back costs almost nothing.
+  const once = createPacer(day);
+  const lost = 1 - walkFor(once, 6, (t) => (t < 3 ? t * 2.7 : 16.2 - t * 2.7));
+  assert.ok(lost * 6 < 0.7, `${(lost * 6).toFixed(2)} s`);
+  // Up and down the whole corridor for ever: the lap's own time runs out.
+  const pace = createPacer(day);
+  walkFor(pace, day.lapSeconds + 0.5, (t) => 12 * Math.sin(t / 4));
+  assert.equal(pace.update(1 / 60, 3), false);
+  pace.lap(37);
+  assert.equal(pace.update(1 / 60, 40), true, 'a new lap starts afresh');
+});
+
 test('the clock: a minute a loop, and late after the bell', () => {
-  assert.deepEqual(clockAfter(0, CLOCK), { text: '07:40', lateMinutes: 0, late: false });
-  assert.equal(clockAfter(9, CLOCK).text, '07:49', 'a perfect walk is nine loops');
-  assert.equal(clockAfter(20, CLOCK).late, false, 'on the bell is not late');
-  assert.deepEqual(clockAfter(23, CLOCK), { text: '08:03', lateMinutes: 3, late: true });
-  assert.equal(clockAfter(-4, CLOCK).text, '07:40');
-  assert.equal(clockAfter(NaN, CLOCK).text, '07:40');
-  // There is room for mistakes before being late.
-  const spare = (CLOCK.bellMinutes - CLOCK.startMinutes) / CLOCK.minutesPerLoop - 9;
-  assert.ok(spare >= 6 && spare <= 15, `spare loops: ${spare}`);
+  const from = { ...CLOCK, startMinutes: 8 * 60 + 40 };
+  assert.deepEqual(clockAfter(0, from), { text: '08:40', lateMinutes: 0, late: false });
+  assert.equal(clockAfter(9, from).text, '08:49', 'a perfect walk is nine loops');
+  assert.equal(clockAfter(20, from).late, false, 'on the bell is not late');
+  assert.deepEqual(clockAfter(23, from), { text: '09:03', lateMinutes: 3, late: true });
+  assert.equal(clockAfter(-4, from).text, '08:40');
+  assert.equal(clockAfter(NaN, from).text, '08:40');
+  // Straight from bed there is plenty of room for mistakes before being late.
+  assert.ok((CLOCK.bellMinutes - CLOCK.startMinutes) / CLOCK.minutesPerLoop > 60);
 });
 
 test('the false exit is offered only to someone who is struggling, and never as a certainty', () => {
   const rule = dayData(1).walk.falseExit;
   assert.equal(falseExitChance({ resets: 0, hesitations: 0 }, rule), 0);
   assert.equal(falseExitChance({ resets: 1, hesitations: 2 }, rule), 0);
-  const a = falseExitChance({ resets: 2, hesitations: 0 }, rule);
-  const b = falseExitChance({ resets: 4, hesitations: 2 }, rule);
+  const a = falseExitChance({ resets: 3, hesitations: 0 }, rule);
+  const b = falseExitChance({ resets: 5, hesitations: 2 }, rule);
   assert.ok(a > 0 && b > a && b <= rule.most);
-  assert.ok(falseExitChance({ resets: 0, hesitations: 3 }, rule) > 0, 'hesitating enough brings it too');
+  assert.ok(falseExitChance({ resets: 0, hesitations: 5 }, rule) > 0, 'hesitating enough brings it too');
+  assert.ok(rule.most <= 0.25, 'rare');
   assert.equal(falseExitChance({ resets: 50, hesitations: 50 }, rule), rule.most);
   assert.equal(falseExitChance({ resets: 5 }, {}), 0, 'no rule, no offer');
 });
@@ -86,6 +117,7 @@ test('score: a perfect walk is the 99th percentile; mistakes, hesitations and la
   assert.equal(walkPercentile({ resets: 1 }, SCORING), 91);
   assert.equal(walkPercentile({ resets: 1, hesitations: 2, lateMinutes: 3 }, SCORING), 99 - 8 - 8 - 6);
   assert.equal(walkPercentile({ resets: 40 }, SCORING), 1);
+  assert.equal(walkPercentile({ lateMinutes: 500 }, SCORING), 99 - SCORING.mostLate, 'late is late, and no worse');
   assert.equal(walkPercentile({ resets: -3, hesitations: NaN }, SCORING), 99);
   assert.equal(walkPercentile(undefined, SCORING), 99);
 });
@@ -130,6 +162,7 @@ test('day data: every anomaly named exists, Day 1 has the showcase beats, key li
   assert.ok(one.walk.first.length >= 1, 'one obvious anomaly early');
   // Later days are made as they are needed; the way out is still EXIT 8.
   assert.equal(dayData(99).walk.target, 8);
+  assert.deepEqual([1, 2, 6, 8].map((d) => dayData(d).card), ['MONDAY', 'TUESDAY', 'SATURDAY', 'MONDAY']);
   assert.equal(dayData(0), DAYS[0]);
 });
 

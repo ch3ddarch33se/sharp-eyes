@@ -23,9 +23,8 @@ import { FORWARD, BACK } from './game/loopLogic.js';
 import { ordinal } from './game/scoring.js';
 import { walkPercentile, contributionPercent, exitScreenLines, familyNote, signed, fill } from './game/walkRules.js';
 import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, CARDS, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
-import { ANOMALY_BY_ID } from './data/anomalies.js';
-import { RULES, MENU, TALK } from './data/uiText.js';
-import { THINGS, CITY_HINTS, MAP_TITLE, HALL_HINTS, TAKEN, REPORTED, AT_THE_DOOR, MISSED_WALK_NOTE, WAKE_UP } from './data/world.js';
+import { RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
+import { THINGS, CITY_HINTS, MAP_TITLE, TAKEN, REPORTED, AT_THE_DOOR, MISSED_WALK_NOTE, WAKE_UP } from './data/world.js';
 import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 
 // Boot and flow. There is no order to the game: you wake up at home, and from there every
@@ -71,8 +70,6 @@ const controls = createControls(canvas, view.camera, { bindings });
 //   'play'   in the world          'card'  an exit screen or an ending has the screen
 //   'fault'  stopped for good after a run of failed frames
 let mode = 'title';
-let playedAt = -1e9; // when play last began or carried on
-const GRACE_MS = 1500; // going full screen upsets the window's focus for about this long
 let trans = null; // a fade between scenes, or an interlude
 let hintTimer = 0;
 
@@ -91,13 +88,38 @@ const fresh = () => ({
 });
 let game = fresh();
 
+// --- A moment's calm ------------------------------------------------------------------------------------
+// Going into or out of full screen, starting, and closing a conversation with Esc all shake the
+// mouse and the window's focus for about a second. Whatever is lost in that time is the browser's
+// doing, not the player's: the game takes it back instead of opening the menu.
+
+const CALM_MS = 1500;
+let calmUntil = -1e9;
+let calmTimer = 0;
+let lostFocus = false;
+const calm = () => performance.now() < calmUntil;
+function keepCalm() {
+  calmUntil = performance.now() + CALM_MS;
+  clearTimeout(calmTimer);
+  calmTimer = setTimeout(() => {
+    if (mode !== 'play') return;
+    if (document.hidden || (lostFocus && !document.hasFocus())) openMenu(); // they really did go somewhere else
+    else if (!overlayOpen() && !controls.locked) controls.capture();
+  }, CALM_MS + 50);
+}
+window.addEventListener('focus', () => {
+  lostFocus = false;
+});
+
 // --- Things on top of the world: a close-up, the map, a conversation ---------------------------------
 
 const overlayOpen = () => reader.isOpen || cityMap.isOpen || talkBox.isOpen;
 
 // The mouse goes back to the game when the last of them has closed.
 function backToWorld() {
-  if (mode === 'play' && !overlayOpen()) controls.capture();
+  if (mode !== 'play' || overlayOpen()) return;
+  keepCalm();
+  controls.capture();
 }
 
 const closeKeys = () => `${bindings.label('use')} / Esc`;
@@ -293,12 +315,10 @@ scenes.hallway.on('decision', (result) => {
     hud.ding();
     if (sound.right) sound.right();
     else sound.ding();
-  } else if (result.correct === false && result.reset) {
-    sound.buzzer?.();
-    const missed = result.loop.anomaly && ANOMALY_BY_ID[result.loop.anomaly];
-    const text = missed ? fill(HALL_HINTS.walkedPast, { what: missed.missed || 'something' }) : HALL_HINTS.nothingThere;
+  } else if (result.reset) {
+    // Wrong. The sign says EXIT 1, and that is all anybody is told.
     captions.clear();
-    captions.caption({ kind: 'hint', text }, { urgent: true });
+    sound.thud?.();
   }
   sound.setTension?.(Math.min(1, result.counter / 8));
   if (result.ended === 'exit') sound.setMusic?.('stairs', { seconds: 2.5 }); // the way out is open
@@ -359,6 +379,15 @@ const menu = createPauseMenu(uiRoot, {
   rules: RULES,
   onResume: play,
   onTitle: showTitle,
+  // In the hallway there is one more way out of it.
+  giveUp: {
+    ...GIVE_UP,
+    available: () => active === scenes.hallway && mode === 'menu' && !!scenes.hallway.logic,
+    run() {
+      play();
+      scenes.hallway.forfeit();
+    },
+  },
   getNoticed: () => ({
     found: THINGS.filter((t) => game.noticed.has(t.id)).map((t) => ({ title: t.name, text: t.text })),
     total: THINGS.length,
@@ -393,6 +422,7 @@ function enterFullscreen() {
 }
 document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) {
+    fullTries = 0;
     try {
       // Esc, and the letters that close or open something in the browser while Ctrl is held.
       const p = navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(KEPT_KEYS);
@@ -400,20 +430,44 @@ document.addEventListener('fullscreenchange', () => {
     } catch {
       // Only some browsers can: elsewhere Esc leaves full screen as well as closing things.
     }
+    if (mode !== 'play') return;
+    keepCalm();
     // Firefox refuses the mouse while the screen is changing, and grants it once it has.
-    if (mode === 'play' && !overlayOpen()) controls.capture();
+    if (!overlayOpen()) controls.capture();
+    return;
+  }
+  if (mode !== 'play') return;
+  // Something was closed with Esc a moment ago, and the same press ended full screen: carry on.
+  if (calm()) {
+    keepCalm();
+    if (!overlayOpen()) controls.capture();
     return;
   }
   // A browser that keeps Esc to itself in full screen tells the page only that it has ended:
   // whatever was open closes, as it would have for the key, or else the menu comes up.
-  if (mode === 'play' && !closeTop() && !controls.locked) openMenu();
+  if (!closeTop() && !controls.locked) openMenu();
 });
+
+// Playing in a window when the player asked for full screen (Esc, or another program, ended
+// it): the next key or click brings it back. A browser that will not is not asked for ever.
+let fullTries = 0;
+let fullAt = -1e9;
+function backToFull(e) {
+  if (mode !== 'play' || overlayOpen() || calm() || document.fullscreenElement || e.code === 'Escape' || e.repeat) return;
+  if (fullTries >= 3 || performance.now() - fullAt < 2000) return;
+  fullAt = performance.now();
+  fullTries += 1;
+  enterFullscreen();
+}
+window.addEventListener('keydown', backToFull);
+window.addEventListener('mousedown', backToFull);
 
 // Start, or carry on.
 function play() {
   if (mode === 'fault') return;
   mode = 'play';
-  playedAt = performance.now();
+  lostFocus = false;
+  keepCalm();
   menu.hide();
   hud.hidePanel('day');
   hud.setInGame(true);
@@ -463,14 +517,14 @@ controls.on('escape', ({ source } = {}) => {
     return;
   }
   if (mode !== 'play' || closeTop()) return;
-  // Going full screen can knock the mouse loose a moment after the start: take it back.
-  if (source === 'unlock' && performance.now() - playedAt < GRACE_MS) controls.capture();
+  if (source === 'unlock' && calm()) controls.capture();
   else openMenu();
 });
 
 // Looking at another window stops the game, behind the menu.
 controls.on('blur', () => {
-  if (mode === 'play' && !talkBox.isOpen && performance.now() - playedAt > GRACE_MS) openMenu();
+  lostFocus = true; // looked at again when the moment is over
+  if (mode === 'play' && !talkBox.isOpen && !calm()) openMenu();
 });
 
 controls.on('use', () => {
@@ -690,9 +744,10 @@ function showCard({ title: heading, lines, again }) {
 // The walk is over, one way or the other.
 scenes.hallway.on('end', (result) => {
   const day = dayData(game.day);
-  if (result.ended === 'walker') {
-    // Took the false exit (the walk has just said the first line of the card itself).
-    showCard({ title: CARDS.walker.title, lines: CARDS.walker.lines.slice(1), again: WAKE_UP });
+  if (result.ended !== 'exit') {
+    // Took the hallway's own way out, gave up, or stood about once too often.
+    const card = CARDS[result.ended] || CARDS.walker;
+    showCard({ title: card.title, lines: card.lines, again: WAKE_UP });
     return;
   }
   const percentile = walkPercentile(result, SCORING);

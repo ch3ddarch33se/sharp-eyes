@@ -1,3 +1,4 @@
+import { weekdayName } from '../src/game/week.js';
 import './helpers/fakeCanvas.js'; // first: some builders draw on a canvas
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -203,7 +204,7 @@ test('any day from 1 up is sound, and every id it names exists', () => {
   for (let n = 1; n <= 12; n++) {
     const d = dayData(n);
     assert.equal(d.day, n);
-    assert.equal(d.card, `DAY ${n}`);
+    assert.equal(d.card, weekdayName(n));
     assert.deepEqual(Object.keys(d).sort(), shape, `day ${n}`);
     assert.deepEqual(Object.keys(d.walk).sort(), walkShape, `day ${n}`);
     assert.equal(d.walk.target, 8);

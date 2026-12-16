@@ -233,13 +233,13 @@ test('a whole walk, answered rightly, ends at the top of the stairs: by walking 
       const me = driver(seed);
       const { walk, f } = me;
       const eye0 = f.controls.eye;
-      // Loop zero, then eight right answers and the lap at EXIT 8.
+      // EXIT 0, then eight right answers, the last of them at EXIT 8.
       assert.ok(walkLap(me, FORWARD));
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 8; i++) {
         const loop = walk.logic.state.current;
         assert.ok(loop, `lap ${i + 1}`);
-        if (i === 8) {
-          assert.equal(walk.logic.state.counter, 8, 'the sign says EXIT 8 on the last lap');
+        assert.equal(walk.logic.state.counter, i + 1, `the sign says EXIT ${i + 1}`);
+        if (i === 7) {
           if (loop.correct !== lastMove) break;
         }
         assert.ok(walkLap(me, loop.correct, { speed: 2.7 }), `lap ${i + 1} decided`);
@@ -293,16 +293,16 @@ test('a whole walk, answered rightly, ends at the top of the stairs: by walking 
   }
 });
 
-test('a wrong answer at EXIT 8 is EXIT 0 again, and there are no stairs', () => {
+test('a wrong answer at EXIT 8 is EXIT 1 again, and there are no stairs', () => {
   const me = driver(3);
   const { walk } = me;
   walkLap(me, FORWARD);
-  for (let i = 0; i < 8; i++) walkLap(me, walk.logic.state.current.correct);
+  for (let i = 0; i < 7; i++) walkLap(me, walk.logic.state.current.correct);
   assert.equal(walk.logic.state.counter, 8);
   const loop = walk.logic.state.current;
   walkLap(me, loop.correct === BACK ? FORWARD : BACK);
   const d = me.decisions.at(-1);
-  assert.equal(d.counter, 0);
+  assert.equal(d.counter, 1);
   assert.equal(d.ding, false);
   assert.equal(walk.exitOpen, false);
   assert.equal(walk.stairs.group.visible, false);
@@ -335,7 +335,7 @@ test('no clean lap ever lacks the man, and on every clean lap he is exactly as i
   let laps = 0;
   // A day whose way out is far off, so that every walk is long.
   const one = dayData(1);
-  const long = { ...one, walk: { ...one.walk, target: 9999 } };
+  const long = { ...one, walk: { ...one.walk, target: 9999, hesitation: { ...one.walk.hesitation, most: Infinity } } };
   for (let seed = 1; seed <= 16; seed++) {
     const r = seeded(seed * 77);
     const me = driver(seed, { day: long });
@@ -465,4 +465,105 @@ test('leaving the stairs half climbed and starting again keeps the eye where the
   f.controls.eye = 1.6; // the city's own height
   walk.start({ day: dayData(1) });
   assert.equal(f.controls.eye, 1.6);
+});
+
+// --- EXIT 0, hesitating, guessing and giving up -----------------------------------------------------
+
+test('EXIT 0 has no way back: a wall, as long as the baseline lasts, and then it is gone', () => {
+  const me = driver(5);
+  const { walk, f } = me;
+  assert.equal(walk.entryWall.group.visible, true);
+  const start = { x: f.controls.x, z: f.controls.z };
+  // Straight at the door behind, from everywhere in the passage, for a good while.
+  for (const s of [-1.5, -0.6, -2.5]) {
+    me.to(s, -20);
+    assert.ok(f.controls.x >= -chain.MID - 1e-9, 'the line behind cannot be crossed');
+  }
+  me.to(8, 0); // to the corridor and back again
+  me.to(-1.5, -20);
+  me.wait(30);
+  assert.equal(me.decisions.length, 0, 'nothing has been decided');
+  assert.equal(walk.stats().hesitations, 0, 'and EXIT 0 is for looking: no hurry');
+  assert.ok(start.x > -chain.MID + 0.5, 'the walk begins a step in from the door');
+  assert.ok(walkLap(me, FORWARD));
+  assert.equal(walk.entryWall.group.visible, false, 'gone with the first line');
+  assert.equal(walk.logic.state.counter, 1);
+  // From here on there is a way back.
+  assert.ok(walkLap(me, BACK));
+});
+
+test('the man at EXIT 0 never walks through the wall', () => {
+  const me = driver(11);
+  const { walk } = me;
+  let nearest = Infinity;
+  me.onFrame = () => {
+    if (walk.walker.active) nearest = Math.min(nearest, walk.walker.x - walk.entryWall.x);
+  };
+  me.wait(60);
+  assert.ok(nearest > 0.3 && nearest < 1.2, `he comes to ${nearest.toFixed(2)} m from it, and stops`);
+});
+
+test('standing still, or going round in circles, is noted quickly, and eight times is the end of the walk', () => {
+  for (const circling of [false, true]) {
+    const me = driver(7);
+    const { walk } = me;
+    walkLap(me, FORWARD);
+    me.to(-1.5, 0);
+    me.to(4, -0.7);
+    let first = -1;
+    let t = 0;
+    for (; t < 90 && !me.ended; t += 0.05) {
+      if (circling) {
+        const a = t * 4;
+        const at = walk.space.toWorld(4 + 0.45 * Math.sin(a), -0.7 + 0.45 * Math.cos(a));
+        me.tick(at.x, at.w, 2.7);
+      } else me.tick();
+      if (first < 0 && walk.stats().hesitations > 0) first = t;
+    }
+    assert.ok(first > 1.5 && first < 5, `${circling ? 'circling' : 'standing'}: noted after ${first.toFixed(1)} s`);
+    assert.ok(me.ended, 'and it ends');
+    assert.equal(me.ended.ended, 'slow');
+    assert.ok(t > 20 && t < 60, `after ${t.toFixed(0)} s`);
+  }
+});
+
+test('an ordinary walk, with a look round now and then, is never noted', () => {
+  const me = driver(21);
+  const { walk } = me;
+  walkLap(me, FORWARD);
+  for (let i = 0; i < 12 && walk.logic && !walk.exitOpen; i++) walkLap(me, walk.logic.state.current.correct, { pause: 1.2, speed: 2 });
+  assert.equal(walk.stats().hesitations, 0);
+});
+
+test('turning back at the corner without looking never gets anywhere', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const me = driver(seed);
+    const { walk } = me;
+    walkLap(me, FORWARD);
+    let best = 0;
+    for (let i = 0; i < 60 && !me.ended; i++) {
+      me.to(-1.5, -3.6); // under a metre past the line, and back over it
+      me.to(-1.5, -6);
+      if (walk.logic) best = Math.max(best, walk.logic.state.counter);
+    }
+    assert.ok(best <= 4, `seed ${seed}: EXIT ${best}`);
+    assert.ok(!me.ended || me.ended.ended !== 'exit');
+  }
+});
+
+test('giving up ends the walk, once, and not behind the title screen', () => {
+  const me = driver(3);
+  walkLap(me, FORWARD);
+  me.to(4, 0);
+  assert.equal(me.walk.forfeit(), true);
+  assert.equal(me.walk.forfeit(), false);
+  assert.equal(me.ended, null, 'the lights go first');
+  me.wait(4);
+  assert.equal(me.ended.ended, 'forfeit');
+  assert.equal(me.walk.forfeit(), false, 'nothing left to give up');
+  const f = fakeCtx();
+  const title = createWalk(f.ctx, { rng: seeded(9) });
+  title.start({ day: dayData(1), backdrop: true });
+  assert.equal(title.forfeit(), false);
+  assert.equal(title.entryWall.group.visible, false);
 });

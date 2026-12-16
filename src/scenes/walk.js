@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildCorridor, CORRIDOR } from './props/corridor.js';
 import { buildStairs } from './props/stairs.js';
+import { buildEntryWall, ENTRY_WALL } from './props/entryWall.js';
 import { createAnomalyFx, anomalyPlace } from './props/anomalyFx.js';
 import { makePerson, PEOPLE } from './props/people.js';
 import { ANOMALY_BY_ID, RANDOM_POOL } from '../data/anomalies.js';
@@ -8,7 +9,7 @@ import { SCREEN_TEXT } from '../data/canon.js';
 import { dayData, CLOCK, BAND_LINES, CARDS } from '../data/days.js';
 import { createLoopLogic, FORWARD, BACK } from '../game/loopLogic.js';
 import { createLoopSpace, hiddenFromLines } from '../game/loopSpace.js';
-import { createHesitation, clockAfter, falseExitChance } from '../game/walkRules.js';
+import { createHesitation, createPacer, clockAfter, falseExitChance, fill } from '../game/walkRules.js';
 import { OBJECTIVES } from '../data/uiText.js';
 
 // The morning walk: a hallway that never ends.
@@ -21,15 +22,16 @@ import { OBJECTIVES } from '../data/uiText.js';
 // the corner behind you: both lead into the next lap, and there is no cut, blink or turn.
 // (The sums are in src/game/loopSpace.js and src/game/chain.js.)
 //
-// What each loop contains is decided by src/game/loopLogic.js: loop zero is the baseline,
-// then every loop is either the same again or has one thing from src/data/anomalies.js.
-// Different: turn back. Same: keep walking. Eight right in a row and the sign says EXIT 8;
-// that lap is judged like the rest, and the right answer there brings the stairs: round
-// the next corner the corridor ends in a wall with a wide opening, and a flight of steps
+// What each loop contains is decided by src/game/loopLogic.js: EXIT 0 is the baseline, with
+// the way back walled off (src/scenes/props/entryWall.js), then every loop is either the same
+// again or has one thing from src/data/anomalies.js. Different: turn back. Same: keep walking.
+// Wrong, and it is EXIT 1 again; nobody says why. The right answer at EXIT 8 brings the stairs:
+// round the next corner the corridor ends in a wall with a wide opening, and a flight of steps
 // goes up into daylight (src/scenes/props/stairs.js).
 //
 // On top of that, the things that make it tense (their numbers are in src/data/days.js):
-//   hesitation  standing still fills a meter on the band; full, it is noted
+//   hesitation  standing still, or going round in circles, fills a meter on the band; full, it
+//               is noted, and after enough of those the walk is over
 //   the clock   every loop is a minute outside; too many and you are late
 //   the walker  the man in the grey coat comes past on every lap, eyes down, exactly as in
 //               loop zero. Looking him in the face is noted, and changes nothing else.
@@ -37,6 +39,7 @@ import { OBJECTIVES } from '../data/uiText.js';
 //               differently: too tall, a different man, staring, running, standing, or
 //               walking backwards.
 //   the offer   after enough mistakes the hallway shows a way out that is not one
+//   giving up   possible at any time, from the menu (forfeit)
 
 const BACKGROUND = '#d9dbdb'; // never seen: the hallway is closed on every side
 const { ARM, WALL_MARGIN } = CORRIDOR; // shared with the tests: see src/scenes/props/corridor.js
@@ -54,6 +57,7 @@ const STARE_MISS = 0.2; // metres: how close to the middle of the face the retic
 const FACE_UP = 0.16; // metres from a person's neck to the middle of their face
 const WALKER_WAIT = 0.9; // metres short of the stair wall where a walker stops, on the lap with the stairs
 const WALKER_ASIDE = 0.98; // and how far from the middle of the corridor it stands there
+const WALKER_AT_WALL = 0.75; // how close to the wall at EXIT 0 he comes
 const MOVING_SPEED = 0.5; // slower than this counts as standing still
 const HEAD_DOWN = 0.42; // radians: eyes on the floor
 // The man as an anomaly (src/data/anomalies.js, type 'walker'). Each is set off for the lap
@@ -116,6 +120,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   const stairs = buildStairs({ maps: corridor.maps });
   loopFrame.add(stairs.group);
   const plan = stairs.plan;
+  const entryWall = buildEntryWall({ maps: corridor.maps });
+  scene.add(entryWall.group);
   // Clipping planes only work when the renderer allows them. (Not in Node, where there is
   // no renderer: nothing is drawn there.)
   if (view.renderer) view.renderer.localClippingEnabled = true;
@@ -209,6 +215,11 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   let logic = null;
   let walk = null; // whole-walk tallies
   let hesitation = createHesitation();
+  let pacer = createPacer();
+  let clock = CLOCK; // when this walk began
+  let lapSeen = 0; // how far into the main corridor the player has been able to see on this lap
+  let given = -1; // seconds since giving up, or since one hesitation too many, or -1
+  let givenHow = ''; // which of the two
   let firstQueue = []; // anomalies for the loops straight after loop zero
   let pending = null; // an anomaly that happens when the player comes near: { id, s, trigger }
   let exitOpen = false; // the stairs are there
@@ -249,7 +260,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
 
   function showClock() {
     if (backdrop) return;
-    const c = clockAfter(logic.state.loopsWalked, CLOCK);
+    const c = clockAfter(logic.state.loopsWalked, clock);
     hud.setClock(c.text, c.late);
     if (c.late && !walk.late) bandSay(BAND_LINES.late);
     walk.late = c.late;
@@ -393,6 +404,8 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
         if (at.s >= stopAt) speed = 0;
       }
     }
+    // At EXIT 0 the passage it would leave by is shut: it stops there, facing the wall.
+    if (entryWall.group.visible && walker.go < 0 && walker.x - ENTRY_WALL.x < WALKER_AT_WALL) speed = 0;
     // Someone standing in its way: it stops in front of them and waits. It never walks
     // through the player and never pushes them.
     if (speed > 0) {
@@ -490,8 +503,22 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
 
   function noteHesitation() {
     walk.hesitations += 1;
-    bandSay(BAND_LINES.hesitation);
+    const most = cfg.hesitation.most || Infinity;
+    bandSay(Number.isFinite(most) ? fill(BAND_LINES.hesitations, { count: walk.hesitations, most }) : BAND_LINES.hesitation);
     emit('noted', walk.hesitations);
+    if (walk.hesitations >= most) giveUp('slow');
+  }
+
+  // The walk stops here: the player gave it up, or stood about once too often. The lights go,
+  // one after another, and then it is over.
+  function giveUp(how) {
+    if (backdrop || !logic || given >= 0 || taken >= 0 || leaving >= 0) return false;
+    given = 0;
+    givenHow = how;
+    controls.canMove = false;
+    controls.stop();
+    hud.setObjective('');
+    return true;
   }
 
   // --- Loops --------------------------------------------------------------------------------------
@@ -546,13 +573,20 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     walk.lapWalker = coming;
   }
 
-  function start({ day, backdrop: asBackdrop = false } = {}) {
+  // `minutes`: what time it is outside as the door seals (minutes after midnight).
+  function start({ day, minutes = CLOCK.startMinutes, backdrop: asBackdrop = false } = {}) {
     cfg = (day || dayData(1)).walk;
+    clock = { ...CLOCK, startMinutes: minutes };
     backdrop = !!asBackdrop;
     const allowed = new Set(cfg.pool || []);
     pool = cfg.pool ? usablePool.filter((a) => allowed.has(a.id)) : usablePool;
     logic = createLoopLogic({ pool, rng, target: cfg.target || 8, anomalyChance: cfg.anomalyChance ?? 0.6, allow });
     hesitation = createHesitation(cfg.hesitation);
+    pacer = createPacer(cfg.pace);
+    lapSeen = 0;
+    given = -1;
+    givenHow = '';
+    entryWall.group.visible = !backdrop;
     // An entry that is a list means one of those, picked at random.
     firstQueue = (cfg.first || [])
       .map((entry) => {
@@ -585,10 +619,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     corridor.setFalseExit(0);
     corridor.setExitCount(0);
     corridor.setTileColor(cfg.tile || CORRIDOR.TILE_BASELINE);
-    // A walk begins in the entry passage, on its line, facing the corner. (Behind the title
-    // screen the view is from that corner, straight down the main corridor.)
+    // A walk begins in the entry passage, a step in from the door, facing the corner. (Behind
+    // the title screen the view is from that corner, straight down the main corridor.)
     const e = space.entry();
-    controls.setPose(backdrop ? { x: 0, z: W / 2, yaw: 0, pitch: 0 } : { x: e.x, z: -e.w, yaw: e.yaw, pitch: 0 });
+    controls.setPose(backdrop ? { x: 0, z: W / 2, yaw: 0, pitch: 0 } : { x: e.x + ENTRY_WALL.ahead, z: -e.w, yaw: e.yaw, pitch: 0 });
     if (!backdrop) {
       hud.setDim(0);
       hud.setMeter(0);
@@ -606,8 +640,13 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   function commit(ev) {
     controls.shift(ev.shift.x, -ev.shift.w);
     placeSun(); // or a walker in view would be without its shadow for a frame
+    pacer.lap(ev.laps * chain.P);
     walker.u += ev.laps * chain.P; // it stays where it was, relative to the player
     if (walker.active) placeWalker();
+    // Did they turn back without ever having been able to see what was wrong? Then it was a
+    // guess, and the next lap will be a clean one.
+    const guessed = ev.counted && ev.move === BACK && !couldSee();
+    lapSeen = 0;
     if (exitOpen || !logic || logic.state.ended) {
       placeFrame(); // nothing left to decide: the stairs are ahead, whichever end you come in by
       walkerForLap();
@@ -627,12 +666,13 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     if (!st.queued) {
       if (firstQueue.length) {
         logic.queueAnomaly(firstQueue.shift());
-      } else if (canOffer && st.zeroDone && !walk.lastOffer && !backdrop) {
+      } else if (canOffer && st.zeroDone && !walk.lastOffer && !backdrop && walk.offered < (cfg.falseExit.times ?? Infinity)) {
         const p = falseExitChance({ resets: st.resets, hesitations: walk.hesitations }, cfg.falseExit);
         if (p > 0 && rng() < p) logic.queueAnomaly('falseExit');
       }
     }
-    const result = logic.decide(ev.move, { needAnomaly: !freshWalker });
+    const result = logic.decide(ev.move, { needAnomaly: !freshWalker, needClean: guessed });
+    entryWall.group.visible = false; // EXIT 0 is behind them, and out of sight
     walk.lastOffer = !!(result.next && result.next.anomaly === 'falseExit');
     if (walk.lastOffer) walk.offered += 1;
     corridor.setExitCount(result.counter);
@@ -646,9 +686,35 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     emit('decision', { ...result, lap: logic.state.loopsWalked - 1 });
   }
 
+  // How far into the main corridor somebody in the passage can see past the corner: all the
+  // way once they are round it. (Loop-local: they come in from x = -MID, with s below 0.)
+  function viewInto(p) {
+    const across = -W / 2 - p.x;
+    if (p.s >= 0 || across <= 0.05) return Infinity;
+    return (W * -p.s) / across;
+  }
+  // Could they have seen this lap's one difference by now?
+  function couldSee() {
+    const loop = logic && logic.state.current;
+    const a = loop && loop.anomaly ? ANOMALY_BY_ID[loop.anomaly] : null;
+    if (!a) return true;
+    if (a.type === 'walker') return walker.seen;
+    if (pending) return false; // it has not even happened
+    const place = anomalyPlace(a);
+    return !place || lapSeen > place.s - place.half;
+  }
+
   function update(dt) {
     if (!logic) return;
     placeSun();
+
+    if (given >= 0) {
+      given += dt;
+      hud.setDim(clamp(given / 1.5, 0, 1) * 0.65);
+      hud.setFade('#000', smooth(clamp((given - 0.9) / 1.5, 0, 1)));
+      if (given >= 2.6) finish(givenHow);
+      return;
+    }
 
     if (leaving >= 0) {
       // Into the daylight at the top of the stairs.
@@ -674,6 +740,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     updateBand(dt);
 
     const p = local();
+    lapSeen = Math.max(lapSeen, viewInto(p));
     if (pending && Math.abs(p.x) <= W / 2 && Math.abs(pending.s - p.s) <= pending.trigger) {
       anomalyFx.set(pending.id, { dir: space.dir, frame: loopFrame });
       pending = null;
@@ -684,8 +751,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const loop = logic.state.current;
     const counting = !backdrop && !exitOpen && !!loop && loop.kind !== 'baseline';
     const v = controls.velocity;
-    if (hesitation.update(dt, { moving: Math.hypot(v.x, v.z) > MOVING_SPEED, active: counting })) noteHesitation();
+    const getting = pacer.update(dt, chain.along(controls.x, playerW()));
+    if (hesitation.update(dt, { moving: getting && Math.hypot(v.x, v.z) > MOVING_SPEED, active: counting })) noteHesitation();
     if (!backdrop) hud.setMeter(hesitation.level);
+    if (given >= 0) return;
 
     // Into the opening in the wall: taken.
     if (anomalyFx.current === 'falseExit' && p.s > FX.s0 && p.s < FX.s1 && p.x * FX.side > W / 2 + 0.12) {
@@ -729,6 +798,7 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     const snap = logic.snapshot();
     leaving = -1;
     taken = -1;
+    given = -1;
     logic = null;
     dropWalker();
     liftEye(0); // the eye back where it was
@@ -743,6 +813,10 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
   // hallway offers its false staircase, that opening is added.
   function standable() {
     const rects = chain.floor(-1, 1, WALL_MARGIN); // [main -1, bar -1, main 0, bar 0, main 1, bar 1]
+    if (entryWall.group.visible) {
+      rects[0] = { x0: 1, x1: 0, w0: 1, w1: 0 }; // nothing beyond the wall at EXIT 0
+      rects[1] = { ...rects[1], x0: ENTRY_WALL.x + WALL_MARGIN };
+    }
     const lim = W / 2 - WALL_MARGIN;
     const box = (s0, s1, x0, x1) => {
       const a = space.toWorld(s0, x0);
@@ -860,6 +934,9 @@ export function createWalk(ctx, { rng = Math.random } = {}) {
     get armed() {
       return pending && pending.id;
     },
+    // Give the walk up. -> false when there is nothing to give up.
+    forfeit: () => giveUp('forfeit'),
+    entryWall,
     get chain() {
       return chain;
     },

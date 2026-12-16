@@ -1,7 +1,7 @@
 import { SCREEN_TEXT } from './canon.js';
+import { HOURS, weekdayName } from '../game/week.js';
 
-// The days. Each day is the same routine, harder and stranger: the morning walk, the exit
-// screen, the rest of the day outside, home, sleep. Everything here is numbers, colours and
+// The days. Each day's walk, harder and stranger than the last, and the exit screen. Everything here is numbers, colours and
 // the words that go on screens, so it can be checked against the world bible in one place.
 //
 // Lines marked NEW were written for the game (they are not in Draft 3, the brief or the
@@ -13,10 +13,10 @@ export const CITIZEN = {
 };
 
 // The clock on the band. Each loop of the hallway takes about a minute outside, however
-// long it felt. Walk too many loops and you are late.
+// long it felt. (The walk begins at whatever time it is when the door seals.)
 export const CLOCK = {
-  startMinutes: 7 * 60 + 40, // 07:40, when the door seals
-  bellMinutes: 8 * 60, // 08:00
+  startMinutes: HOURS.wake + 10, // only where no time is given
+  bellMinutes: HOURS.walkBell, // 09:00: a walk that ends after this is late
   minutesPerLoop: 1,
 };
 
@@ -27,6 +27,7 @@ export const SCORING = {
   perReset: 8,
   perHesitation: 4,
   perLateMinute: 2,
+  mostLate: 20, // however late it was
   worst: 1,
   contributionAt: { percentile: 71, percent: 18 },
 };
@@ -42,6 +43,7 @@ export const EXIT_LINES = {
 // The band, during the walk.
 export const BAND_LINES = {
   hesitation: SCREEN_TEXT.hesitation, // HESITATION NOTED
+  hesitations: `${SCREEN_TEXT.hesitation} — {count} OF {most}`, // the same, and how many are allowed (NEW)
   late: 'LATE', // NEW
   title: 'CIVIC BAND', // NEW: the name printed on the wristband
   ding: 'DING', // the sound the band makes on a right answer, written out (the brief's "ding")
@@ -147,7 +149,7 @@ export function tileForDay(day) {
 export const DAYS = [
   {
     day: 1,
-    card: 'DAY 1', // shown as the day begins
+    card: weekdayName(1), // MONDAY: shown as the day begins
     walk: {
       // Right answers in a row to reach the way out. The EXIT sign shows this count, one
       // per right answer, so this is also the number on the last sign.
@@ -160,14 +162,17 @@ export const DAYS = [
       // cameras) come later.
       pool: [...BIG_PLAIN, ...WALKER_ONES],
       anomalyChance: 0.6,
-      // Standing still fills the meter in this many seconds; walking empties it in this many.
-      hesitation: { fillSeconds: 5, drainSeconds: 7, stareSpike: 0.6 },
+      // Standing still, or getting nowhere, fills the meter in this many seconds; walking
+      // empties it in this many. `most` notes in one walk and it is over.
+      hesitation: { fillSeconds: 2.5, drainSeconds: 5, restSeconds: 1.2, stareSpike: 0.6, most: 8 },
+      // Getting somewhere: at least `least` metres in `span` seconds, and a lap in `lapSeconds`.
+      pace: { span: 1.6, least: 1.2, lapSeconds: 28 },
       // The walker: passes on every loop, eyes down. He never stops by himself: only the
       // manStops anomaly stops him.
       walker: { speed: 1.25, stareSeconds: 0.9 },
-      // The hallway's offer. Only after this many wrong answers or hesitations, then more
-      // likely with each one.
-      falseExit: { afterResets: 2, afterHesitations: 3, base: 0.2, perReset: 0.12, perHesitation: 0.06, most: 0.6 },
+      // The hallway's offer. Only after this many wrong answers or hesitations, then a little
+      // more likely with each one, and never more than `times` in one walk.
+      falseExit: { afterResets: 3, afterHesitations: 5, base: 0.08, perReset: 0.03, perHesitation: 0.02, most: 0.2, times: 2 },
     },
     // What the exit screen says about the trial that is running.
     trial: { line: SCREEN_TEXT.exitTrial, canReject: false },
@@ -181,7 +186,7 @@ function laterDay(n) {
   return {
     ...one,
     day: n,
-    card: `DAY ${n}`, // the same card, with the day's number
+    card: weekdayName(n),
     walk: {
       ...one.walk,
       tile: tileForDay(n),
@@ -192,13 +197,32 @@ function laterDay(n) {
   };
 }
 
-// The card for taking the hallway's own way out.
+// The cards for a walk that did not end at the top of the stairs.
 export const CARDS = {
+  // Took the hallway's own way out.
   walker: {
     title: 'WALKER', // the world bible's word for them
     lines: [
       "You've walked enough. Rest.", // the brief
       'You keep your eyes down. You pass through every loop.', // NEW, from the world bible's description of walkers
+    ],
+  },
+  // Gave it up.
+  forfeit: {
+    title: 'FORFEIT', // NEW
+    lines: [
+      'Nobody shouts. They find you a chair.', // NEW
+      'In front of the chair there is a screen, and on the screen there is a corridor.', // NEW
+      'Eight hundred laps. If you blink, it begins again.', // NEW
+    ],
+  },
+  // Stood still once too often.
+  slow: {
+    title: 'LEFT STANDING', // NEW
+    lines: [
+      'You stood still for too long.', // NEW
+      'At the end of the shift they switch off the lights.', // NEW
+      'In the morning they paint the wall, politely, round you.', // NEW
     ],
   },
 };

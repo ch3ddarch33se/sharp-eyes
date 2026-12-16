@@ -35,6 +35,10 @@
   margin-top: 0.6em;
 }
 
+.pause-menu .pm-give-up {
+  color: #e9b3ac;
+}
+
 .pm-ask-text {
   margin: 0 0 0.7em;
   font-size: 0.95em;
