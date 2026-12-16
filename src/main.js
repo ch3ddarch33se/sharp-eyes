@@ -384,11 +384,13 @@ document.addEventListener('fullscreenchange', () => {
     } catch {
       // Only some browsers can: elsewhere Esc leaves full screen as well as closing things.
     }
+    // Firefox refuses the mouse while the screen is changing, and grants it once it has.
+    if (mode === 'play' && !overlayOpen()) controls.capture();
     return;
   }
   // A browser that keeps Esc to itself in full screen tells the page only that it has ended:
-  // whatever was open closes, as it would have for the key.
-  if (mode === 'play') closeTop();
+  // whatever was open closes, as it would have for the key, or else the menu comes up.
+  if (mode === 'play' && !closeTop() && !controls.locked) openMenu();
 });
 
 // Start, or carry on.
@@ -405,7 +407,9 @@ function play() {
   if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
   canvas.focus({ preventScroll: true });
   if (!overlayOpen()) controls.capture(); // the mouse first: going full screen uses up the click
-  enterFullscreen();
+  controls.whenEscUp(() => {
+    if (mode === 'play') enterFullscreen();
+  });
 }
 
 // Nothing in the world moves and no key reaches it.

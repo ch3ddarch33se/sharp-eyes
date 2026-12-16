@@ -54,7 +54,7 @@ export const CORRIDOR = {
   SIGN_S: 3.6,
   SIGN_HALF: 0.65, // half the width of the EXIT sign's board
   WALL_MARGIN: 0.36, // how close to a wall the middle of a person can come
-  ARM: 1, // metres into the main corridor before a lap can be decided (src/game/loopSpace.js)
+  ARM: 0.3, // metres past the line where the level changes before turning back counts (src/game/loopSpace.js)
   // The way out, after the right answer at EXIT 8 (as in The Exit 8): just round the corner
   // the main corridor is closed by a wall, `s` metres along the lap, with an opening `half`
   // each side of the middle and `open` metres high, and beyond it a flight of `steps` steps

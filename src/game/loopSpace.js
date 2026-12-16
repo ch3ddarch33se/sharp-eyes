@@ -7,11 +7,11 @@
 //   - Crossing a line moves the player by exactly one cell, so that the main corridor they
 //     are heading into is cell 0's. Every wall is in the same place afterwards and the main
 //     corridors are hidden round the corners, so nothing can be seen to happen.
-//   - A lap is "armed" once the player is `arm` metres inside the main corridor. The first
-//     line crossed after that is the lap's one decision: the line at the far end is
-//     "walked on", the line they came in by is "turned back". The line disarms the lap as
-//     it counts, so nothing can be counted twice, and pacing about in a connector without
-//     entering the main corridor never counts at all.
+//   - A lap is "armed" once the player is `arm` metres past the line they came in by: the
+//     first place from which anything different could be in view. The next line crossed is
+//     the lap's one decision: the line at the far end is "walked on", the line they came in
+//     by is "turned back". So turning round the moment something looks wrong always counts.
+//     The line disarms the lap as it counts, so a wobble on it can never count twice.
 //
 // `dir` is which way the lap runs: +1 when the player came in at the south end (w = 0) and
 // the lap runs north, -1 when they came in at the north end. Loop-local coordinates measure
@@ -24,12 +24,14 @@ export const BACK = 'back';
 
 const SLACK = 0.02; // metres past a line before it counts, so landing on the other line never re-fires
 
-export function createLoopSpace({ L, W = 3, D = 6, arm = 1 } = {}) {
+export function createLoopSpace({ L, W = 3, D = 6, arm = 0.3 } = {}) {
   const chain = createChain({ L, W, D });
   let dir = 1;
   let armed = false;
 
   const origin = () => (dir > 0 ? 0 : L);
+  // Still on the line they came in by, or less than `arm` metres past it.
+  const atEntry = (x, w) => (dir > 0 ? w < 0 && x < -chain.MID + arm : w > L && x > chain.MID - arm);
 
   return {
     L,
@@ -68,7 +70,7 @@ export function createLoopSpace({ L, W = 3, D = 6, arm = 1 } = {}) {
     //   laps     how far to slide anything measured along the path, in cells (-1 or +1)
     // The direction of the next lap is already set when it returns.
     step(x, w) {
-      if (!armed && Math.abs(x) <= W / 2 && w >= arm && w <= L - arm) armed = true;
+      if (!armed && !atEntry(x, w)) armed = true;
       let through = 0;
       if (w > L && x > chain.MID + SLACK) through = 1;
       else if (w < 0 && x < -chain.MID - SLACK) through = -1;

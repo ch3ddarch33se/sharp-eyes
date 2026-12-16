@@ -39,6 +39,8 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   let wants = false; // the game wants the mouse
   let givingBack = false; // the lock is being let go by us, not by the player
   let lastEscape = -1e9;
+  let escDownAt = -1e9; // when Esc went down; -1e9 when it is up
+  const afterEsc = []; // what waits for it to come up
   let skipLookUntil = 0; // drop the bogus jump some browsers report right after capture
   let retryTimer = 0;
   let lastAsk = -1e9;
@@ -120,6 +122,11 @@ export function createControls(canvas, camera, { bindings, now = () => performan
       c.lent = false;
       ask(true);
       showCursor();
+    },
+    // Runs `fn` now, or when Esc comes up if it is being pressed.
+    whenEscUp(fn) {
+      if (escHeld()) afterEsc.push(fn);
+      else fn();
     },
     release() {
       wants = false;
@@ -234,6 +241,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   // Ask the browser for the mouse. `again`: if it says no, ask once more when its wait is over.
   function ask(again = false) {
     if (!wants || c.locked || document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    if (escHeld()) return; // asked again as soon as it is up
     lastAsk = now();
     const refused = () => {
       if (!again || !wants || c.locked) return;
@@ -277,6 +285,22 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     lastEscape = t;
     emit('escape', { source });
   }
+
+  // Firefox takes the mouse away, and leaves full screen, when Esc comes UP: anything asked for
+  // while the key is still down would be lost again a moment later. (A key-up can go missing,
+  // so after a second it counts as up.)
+  const escHeld = () => now() - escDownAt < 1000;
+  function escUp() {
+    escDownAt = -1e9;
+    if (wants && !c.lent) ask(true);
+    afterEsc.splice(0).forEach((fn) => fn());
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !e.repeat) escDownAt = now();
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Escape') escUp();
+  }, true);
 
   // --- Keys and buttons ---
 

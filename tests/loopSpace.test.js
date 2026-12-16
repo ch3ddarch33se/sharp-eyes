@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createLoopSpace, hiddenFromLines, FORWARD, BACK } from '../src/game/loopSpace.js';
 
 const L = 25.2;
-const make = () => createLoopSpace({ L, W: 3, D: 6, arm: 1 });
+const ARM = 0.3;
+const make = () => createLoopSpace({ L, W: 3, D: 6, arm: ARM });
 
 // Walk a player along a list of points in small steps, applying every shift a frame late
 // (as the scene does), and collect what the lines report.
@@ -114,32 +115,53 @@ test('exactly one decision per lap over a long mixed walk', () => {
   assert.ok(Math.abs(me.p.x) < 5 && me.p.w > -3 && me.p.w < L + 3);
 });
 
-test('pacing over a line without entering the main corridor never counts', () => {
-  const space = make();
-  const me = walker(space, space.entry());
-  // Step back over the entry line and forward again, many times. Each crossing moves the
-  // player by a cell (so the lines keep working) but decides nothing.
-  for (let i = 0; i < 20; i++) {
+// The player sees the difference from the corner (or even before it) and turns round at once.
+// That is the lap's decision, however little of the corridor they walked.
+test('turning back counts from the first step past the line, long before the main corridor', () => {
+  for (const deep of [ARM + 0.06, 1, 2.5, 4.4]) {
+    const space = make();
+    const me = walker(space, space.entry());
+    lap(space, me, FORWARD); // a real lap first: the player has just seen the number change
+    const n = me.events.length;
     const d = space.dir;
+    const into = space.toWorld(-1.5, -4.5 + deep);
+    me.stepTo(into.x, into.w);
+    assert.equal(space.armed, true, `armed ${deep} m past the line`);
     const out = space.toWorld(-1.5, -6);
     me.stepTo(out.x, out.w);
-    assert.equal(space.dir, -d, 'the lap now runs from the other end');
+    assert.equal(me.events.length, n + 1);
+    assert.equal(me.events.at(-1).counted, true, `${deep} m in and back is an answer`);
+    assert.equal(me.events.at(-1).move, BACK);
+    assert.equal(space.dir, -d, 'and the next lap runs the other way');
   }
-  assert.equal(me.events.length, 20);
-  assert.ok(me.events.every((e) => e.counted === false && e.move === null));
-  // Into the corner square and back out is still not a lap.
+});
+
+test('from the corner, where the whole corridor can be seen, it is just the same', () => {
+  const space = make();
+  const me = walker(space, space.entry());
   const corner = space.toWorld(-1.5, 0);
   me.stepTo(corner.x, corner.w);
   const out = space.toWorld(-1.5, -6);
   me.stepTo(out.x, out.w);
-  assert.equal(me.events.at(-1).counted, false);
-  // Half a metre into the main corridor: not yet. A metre in: armed.
-  let p = space.toWorld(0.5, 0);
-  assert.equal(space.step(p.x, p.w), null);
-  assert.equal(space.armed, false);
-  p = space.toWorld(1.01, 0);
-  space.step(p.x, p.w);
-  assert.equal(space.armed, true);
+  assert.equal(me.events.length, 1);
+  assert.equal(me.events[0].move, BACK);
+});
+
+test('a wobble on the line itself is never an answer', () => {
+  const space = make();
+  const me = walker(space, space.entry());
+  // Over the entry line and a little way past it, again and again.
+  for (let i = 0; i < 20; i++) {
+    const d = space.dir;
+    const out = space.toWorld(-1.5, -4.5 - 0.1);
+    me.stepTo(out.x, out.w);
+    assert.equal(space.dir, -d, 'the lap now runs from the other end');
+    const a = space.toWorld(-1.5, -4.5 + ARM - 0.06);
+    me.stepTo(a.x, a.w);
+    assert.equal(space.armed, false);
+  }
+  assert.equal(me.events.length, 20);
+  assert.ok(me.events.every((e) => e.counted === false && e.move === null));
 });
 
 test('a line cannot fire twice: standing on it, or landing on the other one', () => {
