@@ -140,7 +140,7 @@ test('somebody ahead slows the bicycle; somebody beside or behind does not', () 
   const p = personAhead(people, 0, 0, 0);
   assert.equal(p.person, people[0]);
   assert.ok(limitFor(p.ahead) < 3);
-  assert.equal(limitFor(0.5), 0);
+  assert.ok(limitFor(0.5) < 1, 'only just rolling: the wheel turns aside round them');
   assert.equal(limitFor(null), Infinity);
   assert.equal(personAhead([{ x: 1.5, z: 0 }], 0, 0, 0), null);
   const r = createRide(0, 8);

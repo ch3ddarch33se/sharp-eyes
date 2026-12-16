@@ -44,6 +44,7 @@ export const MENU = {
   title: 'TITLE SCREEN',
   paused: 'PAUSED',
   lowGraphics: 'Low graphics mode switched on to keep things smooth.',
+  noChip: 'This browser draws without the graphics chip, which is slow. Turn on "graphics acceleration" in its settings and restart it.',
   fault: 'Something went wrong and the game had to stop.',
   reload: 'START AGAIN',
 };

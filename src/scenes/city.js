@@ -21,6 +21,7 @@ import { createSky } from './props/sky.js';
 import { createSunShadow, createBlobs } from './props/sunShadow.js';
 import { createTown } from './town/town.js';
 import { createSight } from './town/sight.js';
+import { weldParts, holdStill } from './town/weld.js';
 import { createAmbience } from './town/ambience.js';
 import { crossings as townCrossings } from './town/streets.js';
 import { PHONES, BIKE_RACKS, lotAt } from './town/townPlan.js';
@@ -63,6 +64,8 @@ const RED = '#b0563f'; // the crosswalks, once the trial is approved
 const PERSON_ROOM = 0.6; // metres between the player's middle and anybody else's
 const SEAT_EYE = 1.12;
 const GRADE = { exposure: 1, contrast: 1.06, warmth: 0.25 }; // the city's colours, a little warmer
+// Parts that are moved or put away as a whole, by the district they belong to.
+const MOVING_PARTS = ['nightDoorLeaf', 'nightDoorList', 'nightDoorVent', 'nightDoorStrip', 'hospitalChair', 'hospitalDoor', 'toyBits', 'lowDown', 'traffic'];
 // How far the haze lets anybody see, and where it begins: [near, far], by graphics quality.
 const HAZE = { high: [55, 185], low: [32, 112] };
 
@@ -244,6 +247,7 @@ export function createCity(ctx) {
     ringBox: (id) => phoneBoxes.ringAt(id),
     ringing: () => phoneBoxes.ringing,
     sound,
+    keys: ctx.keyLabel || null,
     noticed: (id) => ctx.notice(id),
     rng,
     // The day, the money and the trouble (src/main.js carries these out).
@@ -774,7 +778,9 @@ export function createCity(ctx) {
   });
 
   // --- Each visit ------------------------------------------------------------------------------------
+  let started = false;
   function start({ from = 'home', day: d = 1, walked: w = false, fresh = true } = {}) {
+    started = true;
     day = d;
     walked = !!w;
     leaving = false;
@@ -1116,8 +1122,12 @@ export function createCity(ctx) {
   const sunShadow = createSunShadow(view.renderer || { shadowMap: {} }, sun);
   const blobs = createBlobs({ max: 160 });
   scene.add(sky.mesh, blobs.mesh);
+  const joined = weldParts(parts, { leave: MOVING_PARTS });
+  for (const g of joined.groups) scene.add(g);
+  holdStill([...parts.filter((p) => !MOVING_PARTS.includes(p.name)).map((p) => p.group), ...joined.groups]);
+  scene.matrixAutoUpdate = false;
   sunShadow.enlist(scene);
-  const sight = createSight([...parts.map((p) => p.group), ...town.groups]);
+  const sight = createSight([...parts.map((p) => p.group), ...joined.groups, ...town.groups]);
   function updateBlobs() {
     let n = 0;
     for (const p of life.people) {
@@ -1132,6 +1142,15 @@ export function createCity(ctx) {
     scene,
     far: 200, // the haze has hidden everything by then
     start,
+    // Ready to be seen before anybody goes there: everything drawn once, out of sight.
+    async prepare(view) {
+      if (started) return;
+      updateLight();
+      sunShadow.update(0, CITY.HOME_Z);
+      sight.look(0, 0, 1e6);
+      await view.warm(scene);
+    },
+    joined,
     update,
     leave,
     constrain,

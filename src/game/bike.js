@@ -20,12 +20,25 @@ const BACK_WAIT = 0.35; // seconds at a standstill before the back key rolls you
 const FOLLOW = 3.2; // how quickly the heading closes on the view (per second)
 const STEER_IN = 9; // how quickly a steering key comes in (per second): taps are gentle
 
+// What else it can do. Hold the jump key and the front wheel comes up; tap it and the whole
+// bicycle hops; hold the crawl key and the back wheel slides round.
+export const TRICKS = {
+  tap: 0.17, // seconds: let go sooner than this, it was a tap
+  pitch: 0.52, // radians: how high the front wheel is held
+  least: 1.6, // metres a second: slower than this there is no balancing on one wheel
+  steer: 0.55, // of the usual turning, on one wheel
+  hop: 2.7, // metres a second, upwards (37 cm)
+  gravity: 9.8,
+  skid: 5, // metres a second lost, per second, with the back wheel locked
+  skidTurn: 1.9, // how much sharper it turns
+};
+
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
 export function createRide(heading = 0, speed = 0) {
-  return { speed, heading: wrap(heading), lean: 0, steer: 0, steerIn: 0, wait: 0, pedalling: false, turned: 0, yawRate: 0 };
+  return { speed, heading: wrap(heading), lean: 0, steer: 0, steerIn: 0, wait: 0, pedalling: false, turned: 0, yawRate: 0, pitch: 0, pitchV: 0, up: 0, air: 0, airV: 0, skid: 0, slide: 0 };
 }
 
 // How fast the steering keys turn the bicycle, radians a second. Quickest at a walk (a circle
@@ -78,14 +91,21 @@ export function stepRide(r, input, dt, o = BIKE) {
   if (!(dt > 0)) return 0;
   const before = r.heading;
   stepSpeed(r, input, dt, o);
+  const flying = r.air > 0 || r.airV > 0;
+  const skids = !!input.skid && !flying && r.speed > 0.8;
+  if (skids) r.speed = Math.max(0, r.speed - TRICKS.skid * dt);
+  r.skid += ((skids ? 1 : 0) - r.skid) * ease(10, dt);
   const v = r.speed;
   r.steerIn += ((input.steer || 0) - r.steerIn) * ease(STEER_IN, dt);
-  const keyTurn = r.steerIn * turnRate(v) * dt;
+  const bend = flying ? 0.25 : (1 + (TRICKS.skidTurn - 1) * r.skid) * (1 - (1 - TRICKS.steer) * Math.min(1, r.pitch / TRICKS.pitch));
+  const keyTurn = r.steerIn * turnRate(v) * bend * dt;
   r.heading = wrap(r.heading + keyTurn);
-  if (input.view !== undefined && input.view !== null && v > 0.3) {
+  // Pushing on the pedals turns it too, even against a wall: that is how you get away from one.
+  const go = input.pedal > 0 ? Math.max(v, 2.5) : v;
+  if (input.view !== undefined && input.view !== null && go > 0.3) {
     const gap = wrap(input.view + keyTurn - r.heading);
-    const most = followRate(v) * dt;
-    r.heading = wrap(r.heading + clamp(gap * ease(FOLLOW * Math.min(1, v / 2.5), dt), -most, most));
+    const most = followRate(go) * Math.max(0.4, bend) * dt;
+    r.heading = wrap(r.heading + clamp(gap * ease(FOLLOW * Math.min(1, go / 2.5), dt), -most, most));
   }
   const turned = wrap(r.heading - before);
   r.yawRate = turned / dt;
@@ -94,8 +114,56 @@ export function stepRide(r, input, dt, o = BIKE) {
   r.steer += (bars - r.steer) * ease(10, dt);
   const lean = clamp(r.yawRate * Math.max(0, v) * 0.012, -LEAN_MAX, LEAN_MAX);
   r.lean += (lean - r.lean) * ease(5, dt);
+  // Sliding, the back of the bicycle swings out of the corner.
+  r.slide += (clamp(r.yawRate * 0.22, -0.5, 0.5) * r.skid - r.slide) * ease(8, dt);
   r.turned = keyTurn;
   return keyTurn;
+}
+
+// The front wheel and the hop, after stepRide. `wheelie`: the key is held; `hop`: it was tapped.
+// Returns what came down this step: { wheel, hop } in metres a second, 0 for nothing.
+export function stepTricks(r, { wheelie = false, hop = false } = {}, dt) {
+  const down = { wheel: 0, hop: 0 };
+  if (!(dt > 0)) return down;
+  // Up like a spring to where it balances, with a little wobble; down by its own weight.
+  const brave = clamp((Math.abs(r.speed) - TRICKS.least * 0.5) / (TRICKS.least * 0.5), 0, 1);
+  if (wheelie && r.speed > 0 && brave > 0) {
+    const want = TRICKS.pitch * brave * (1 + 0.07 * Math.sin(r.up * 3.1) + 0.04 * Math.sin(r.up * 7.3));
+    r.pitchV += ((want - r.pitch) * 70 - r.pitchV * 12) * dt;
+    r.up += dt;
+  } else if (r.pitch > 0) r.pitchV -= 9 * dt;
+  r.pitch += r.pitchV * dt;
+  if (r.pitch <= 0) {
+    if (r.pitchV < -0.6 && r.up > 0) down.wheel = -r.pitchV;
+    r.pitch = 0;
+    r.pitchV = Math.max(0, r.pitchV);
+    if (!wheelie) r.up = 0;
+  }
+  if (hop && r.air <= 0) {
+    r.airV = TRICKS.hop;
+    r.air = 1e-4;
+  } else if (r.air > 0) {
+    r.airV -= TRICKS.gravity * dt;
+    r.air += r.airV * dt;
+    if (r.air <= 0) {
+      down.hop = -r.airV;
+      r.air = 0;
+      r.airV = 0;
+    }
+  }
+  return down;
+}
+
+// The front wheel against a wall. `p` is the rider, `front` where the front of the bicycle has
+// got to (after the walls have had their say), `reach` how far ahead of the rider it belongs.
+// Like a real one, the bicycle turns along the wall; and where there is no room it stands back.
+// -> { heading, x, z }: where the rider ought to be.
+export function followFront(px, pz, front, reach, heading) {
+  const dx = front.x - px;
+  const dz = front.z - pz;
+  const d = Math.hypot(dx, dz);
+  const h = d > 1e-3 ? Math.atan2(-dx, -dz) : heading;
+  return { heading: h, x: front.x + Math.sin(h) * reach, z: front.z + Math.cos(h) * reach, gap: d };
 }
 
 // Where the bicycle points, as a unit vector on the ground.
@@ -114,7 +182,7 @@ export function speedAfterWall(r, movedX, movedZ, dt) {
 // Of a list of people [{ x, z, hidden }], the nearest one ahead of a rider at (x, z) going
 // along `heading`, within `reach` metres and half a metre or so either side: { person, ahead }.
 // `out` is filled in and returned when given (nothing new is made every frame).
-export function personAhead(people, x, z, heading, reach = 1.6, side = 0.55, out = null) {
+export function personAhead(people, x, z, heading, reach = 2.6, side = 0.5, out = null) {
   const dx = -Math.sin(heading);
   const dz = -Math.cos(heading);
   let best = null;
@@ -137,11 +205,13 @@ export function personAhead(people, x, z, heading, reach = 1.6, side = 0.55, out
   return found;
 }
 
-// How fast a rider may go with somebody this far ahead: a little slower inside 1.2 m, and never
-// into them (the rider and the person each take up about 0.35 m).
+// How fast a rider may go with somebody this far ahead of them. The front wheel is a metre and a
+// half ahead of the rider, so that is where a person is reached: slower from 2.6 m, and only
+// just rolling (the wheel turns aside round them) from there on.
+export const TOUCH = 1.95;
 export function limitFor(ahead) {
   if (ahead === null || ahead === undefined) return Infinity;
-  if (ahead < 0.75) return 0;
-  if (ahead < 1.2) return 1.2 + (ahead - 0.75) * 4;
+  if (ahead < TOUCH) return 0.8;
+  if (ahead < 2.6) return 0.8 + (ahead - TOUCH) * 5;
   return Infinity;
 }

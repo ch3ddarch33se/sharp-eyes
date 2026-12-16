@@ -172,11 +172,11 @@ test('somebody ahead slows the bicycle; a real bump is noticed once and stops it
   w.use('bikes:rack:market');
   w.controls.rideSpeed = 6;
   w.bikes.update(1 / 60, w.io.player); // 1.5 m ahead: hold back
-  assert.ok(w.controls.rideLimit < 6 || w.controls.rideLimit === Infinity);
+  assert.ok(w.controls.rideLimit < 6);
   person.z = 49.0; // 0.5 m ahead
   w.controls.rideSpeed = 5;
   w.bikes.update(1 / 60, w.io.player);
-  assert.equal(w.controls.rideSpeed, 0);
+  assert.ok(w.controls.rideSpeed < 1);
   w.controls.rideSpeed = 5;
   w.bikes.update(1 / 60, w.io.player);
   assert.equal(w.said.filter(([t]) => t === 'bumped').length, 1);
@@ -186,7 +186,7 @@ test('somebody ahead slows the bicycle; a real bump is noticed once and stops it
   assert.ok(w.controls.rideLimit < 2.5 && w.controls.rideLimit > 0);
 });
 
-test('the bell rings on the jump key, the freewheel ticks when rolling', () => {
+test('the bell rings on its key, the freewheel ticks when rolling', () => {
   const w = world();
   w.use('bikes:rack:market');
   w.bells.forEach((fn) => fn());

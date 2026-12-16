@@ -367,6 +367,7 @@ const ctx = {
   ending,
   memory: () => endingsSeen.list(), // the endings seen so far: some small things know about them
   objective,
+  keyLabel, // what the key for an action is called on this keyboard
   // Somebody to talk to, as the day stands: what they can tell about it and about you.
   moment: (person) => ({
     ...my.moment(), trust: my.trustOf(person), met: my.meet(person), concerns: my.concerns,
@@ -478,12 +479,7 @@ function applySetting(key, value) {
   } else if (key === 'fullscreen') {
     if (!value && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   } else if (key === 'graphics') {
-    if (value === 'low' || value === 'high') view.setQuality(value);
-    else {
-      // Auto starts from high again and drops by itself only if the frame rate asks for it.
-      view.setQuality('high', { byAuto: true });
-      view.auto = true;
-    }
+    view.setQuality(value === 'low' || value === 'high' ? value : 'auto');
   }
 }
 for (const [key, value] of Object.entries(settings.all())) applySetting(key, value);
@@ -1253,6 +1249,7 @@ function tellStart() {
   if (game.toldStart || active !== scenes.city || trans) return;
   game.toldStart = true;
   objective(FIRST_STEPS);
+  if (view.chip === 'none') hud.toast(MENU.noChip, 8000); // seen better here than behind the title
 }
 
 // A few words at the top of the screen, for a while.
@@ -1265,6 +1262,12 @@ function objective(text, seconds = 12) {
 
 showTitle();
 requestAnimationFrame(frame);
+
+// While the title is being read, the city is made ready: otherwise the first step out of the
+// front door waits for all of it at once.
+setTimeout(() => {
+  if (active !== scenes.city) scenes.city.prepare(view);
+}, 400);
 
 // Test hooks: only in dev, or with ?debug in the address. Not part of the game.
 if (DEBUG) {

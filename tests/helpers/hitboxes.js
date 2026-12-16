@@ -624,7 +624,7 @@ function stillInstances(city) {
 export function cityScenery(city, { leaveOut = ['traffic'] } = {}) {
   const parts = city.parts.filter((p) => !leaveOut.includes(p.name));
   return {
-    roots: [...parts.map((p) => p.group), city.doors.group, ...stillInstances(city)],
+    roots: [...parts.map((p) => p.group), ...(city.joined?.groups || []), city.doors.group, ...stillInstances(city)],
     walkable: city.parts.flatMap((p) => p.walkable),
     colliders: parts.flatMap((p) => p.colliders),
   };

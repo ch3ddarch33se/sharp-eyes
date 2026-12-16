@@ -20,7 +20,7 @@
 // smooth. The scene owns its walls: update(dt, constrain) asks it where a step may end.
 
 import { stepVelocity, wishDirection, lookDelta, stepJump, edgeTurn, EDGE_TURN, JUMP_SPEED, MAX_PITCH } from './movement.js';
-import { BIKE, createRide, stepRide, headingDir, speedAfterWall } from '../game/bike.js';
+import { BIKE, TRICKS, createRide, stepRide, stepTricks, followFront, headingDir, speedAfterWall } from '../game/bike.js';
 
 const WALK_SPEED = 3.0; // metres per second
 const EYE_HEIGHT = 1.6;
@@ -30,8 +30,8 @@ const TAP_TWICE_MS = 300; // forward twice within this long is a sprint too
 const RETRY_MS = 1350; // just longer than the browser's wait after Esc
 const SAME_ESCAPE_MS = 280; // one press of Esc can arrive twice: as a key, and as a lost lock
 
-const EVENTS = ['use', 'escape', 'map', 'notes', 'jump', 'land', 'lock', 'blur', 'bell', 'bump'];
-const RIDE = { ...BIKE, eye: 1.62, radius: 0.35 };
+const EVENTS = ['use', 'escape', 'map', 'notes', 'jump', 'land', 'lock', 'blur', 'bell', 'bump', 'hop', 'skid', 'wheelDown'];
+const RIDE = { ...BIKE, eye: 1.62, radius: 0.35, reach: 0 }; // reach: how far ahead the front wheel is (0: not looked at)
 const PRESS = ['use', 'map', 'notes']; // actions that happen once, when the key goes down
 
 export function createControls(canvas, camera, { bindings, now = () => performance.now() } = {}) {
@@ -55,6 +55,9 @@ export function createControls(canvas, camera, { bindings, now = () => performan
   let dash = false; // sprinting because forward was tapped twice: until it is let go
   let ride = null; // the bicycle being ridden (src/game/bike.js), or null on foot
   let rideOpts = RIDE;
+  let held = -1; // seconds the jump key has been down on the bicycle, -1 when it is up
+  let swing = 0; // radians the view still has to turn, after getting on facing a wall
+  let lift = 0; // metres and radians the view rises on one wheel
   let roll = 0; // radians the view leans into a corner (eased back to 0 off the bicycle)
   let bob = 0; // metres: the small up and down of pedalling
   let bobPhase = 0;
@@ -79,6 +82,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     sensitivity: 1, // multiplies mouse movement (settings)
     invertY: false,
     steady: false, // 'reduced motion': no leaning into corners, no pedalling bob
+    nose: null, // (x, z) => whether the front of the bicycle may be there, set by the scene
     rideLimit: Infinity, // a speed the bicycle will not pass this frame (somebody ahead), set by the scene
     moving: false, // true while the player is actually walking this frame
     running: false,
@@ -104,11 +108,13 @@ export function createControls(canvas, camera, { bindings, now = () => performan
       apply();
     },
     // Get on a bicycle: from now on forward pedals, back brakes, left and right steer.
-    mount({ top = RIDE.top, accel = RIDE.accel, brake = RIDE.brake, coast = RIDE.coast, eye = RIDE.eye, radius = RIDE.radius } = {}) {
-      rideOpts = { ...RIDE, top, accel, brake, coast, eye, radius };
+    mount({ top = RIDE.top, accel = RIDE.accel, brake = RIDE.brake, coast = RIDE.coast, eye = RIDE.eye, radius = RIDE.radius, reach = RIDE.reach, heading = c.yaw } = {}) {
+      rideOpts = { ...RIDE, top, accel, brake, coast, eye, radius, reach };
       // Whatever pace the player had on foot carries on, if it was forward.
       const d = headingDir(c.yaw);
-      ride = createRide(c.yaw, Math.max(0, vel.x * d.x + vel.z * d.z));
+      swing = Math.atan2(Math.sin(heading - c.yaw), Math.cos(heading - c.yaw));
+      ride = createRide(heading, Math.abs(swing) > 0.2 ? 0 : Math.max(0, vel.x * d.x + vel.z * d.z));
+      held = -1;
       vel.x = 0;
       vel.z = 0;
       jumpY = 0;
@@ -142,6 +148,19 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     get pedalling() {
       return !!ride && ride.pedalling;
     },
+    // One wheel, the air under both, and the back one sliding (radians, metres, radians).
+    get ridePitch() {
+      return ride ? ride.pitch : 0;
+    },
+    get rideAir() {
+      return ride ? ride.air : 0;
+    },
+    get rideSlide() {
+      return ride ? ride.slide : 0;
+    },
+    get skidding() {
+      return !!ride && ride.skid > 0.5;
+    },
     get rideOptions() {
       return rideOpts;
     },
@@ -152,7 +171,9 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     stop() {
       vel.x = 0;
       vel.z = 0;
-      if (ride) ride.speed = 0;
+      if (ride) Object.assign(ride, { speed: 0, pitch: 0, pitchV: 0, up: 0, air: 0, airV: 0, skid: 0, slide: 0 });
+      held = -1;
+      lift = 0;
       jumpY = 0;
       jumpV = 0;
       c.moving = false;
@@ -233,6 +254,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
         roll = Math.abs(roll) < 1e-4 ? 0 : roll * (1 - Math.min(1, dt * 6));
         bob = 0;
       }
+      lift = 0;
 
       const low = c.canMove && isDown('crouch');
       crouch += ((low ? 1 : 0) - crouch) * Math.min(1, dt * 12);
@@ -302,8 +324,32 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     } else ride.speed = 0;
     if (pedal <= 0) dash = false;
     const sprint = pedal > 0 && (isDown('run') || dash);
-    const keyTurn = stepRide(ride, { pedal, sprint, steer, view: c.yaw, limit: c.rideLimit }, dt, rideOpts);
+    // Space: a tap is a hop, held it is a wheelie. Crawl: the back wheel slides.
+    let hop = false;
+    if (held >= 0) {
+      if (isDown('jump')) held += dt;
+      else {
+        hop = held <= TRICKS.tap;
+        held = -1;
+      }
+    }
+    const skid = c.canMove && isDown('crouch');
+    const slid = ride.skid > 0.5;
+    const reach = c.nose ? rideOpts.reach : 0;
+    const was0 = { x: c.x - Math.sin(ride.heading) * reach, z: c.z - Math.cos(ride.heading) * reach };
+    const heading0 = ride.heading;
+    const keyTurn = stepRide(ride, { pedal: skid ? Math.min(0, pedal) : pedal, sprint: sprint && !skid, steer, view: swing ? null : c.yaw, limit: c.rideLimit, skid }, dt, rideOpts);
+    const down = stepTricks(ride, { wheelie: c.canMove && held > TRICKS.tap, hop: hop && c.canMove }, dt);
+    if (hop && ride.air > 0) emit('hop');
+    if (down.hop) emit('land', down.hop);
+    if (down.wheel) emit('wheelDown', down.wheel);
+    if (!slid && ride.skid > 0.5) emit('skid');
     if (keyTurn) turn(keyTurn, 0); // the view turns with the handlebars
+    if (swing) {
+      const part = Math.abs(swing) < 0.01 ? swing : swing * Math.min(1, dt * 9);
+      swing -= part;
+      turn(part, 0);
+    }
     const dx = -Math.sin(ride.heading);
     const dz = -Math.cos(ride.heading);
     const wantX = c.x + dx * ride.speed * dt;
@@ -311,6 +357,26 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     let nx = wantX;
     let nz = wantZ;
     if (constrain && ride.speed !== 0) ({ x: nx, z: nz } = constrain(wantX, wantZ, c.x, c.z, rideOpts.radius));
+    // The front wheel has a place of its own: it slides along a wall and takes the bicycle with
+    // it, and where it cannot go the rider does not go either.
+    if (reach && constrain && c.nose(was0.x, was0.z)) {
+      const tx = nx - Math.sin(ride.heading) * reach;
+      const tz = nz - Math.cos(ride.heading) * reach;
+      const front = constrain(tx, tz, was0.x, was0.z, rideOpts.radius);
+      if (Math.hypot(front.x - tx, front.z - tz) > 1e-5) {
+        const f = followFront(nx, nz, front, reach, ride.heading);
+        const back = constrain(f.x, f.z, nx, nz, rideOpts.radius);
+        if (Math.hypot(back.x - f.x, back.z - f.z) < 0.03) {
+          nx = back.x;
+          nz = back.z;
+          ride.heading = f.heading;
+        } else {
+          nx = c.x;
+          nz = c.z;
+          ride.heading = heading0;
+        }
+      }
+    }
     const mx = nx - c.x;
     const mz = nz - c.z;
     const moved = Math.hypot(mx, mz);
@@ -335,6 +401,7 @@ export function createControls(canvas, camera, { bindings, now = () => performan
     roll += ((c.steady ? 0 : ride.lean) - roll) * k;
     if (ride.pedalling && !c.steady) bobPhase += dt * (3 + ride.speed * 0.9);
     bob += ((ride.pedalling && !c.steady ? Math.sin(bobPhase * 2) * 0.008 : 0) - bob) * k;
+    lift = c.steady ? 0 : ride.pitch;
     c.lookTime += dt;
     c.idleTime = c.moving ? 0 : c.idleTime + dt;
     apply();
@@ -342,11 +409,11 @@ export function createControls(canvas, camera, { bindings, now = () => performan
 
   // Sitting or lying is already lower than a crawl: then crawling changes nothing.
   const eyeHeight = () =>
-    ride ? rideOpts.eye + bob : c.eye - crouch * Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE) + jumpY;
+    ride ? rideOpts.eye + bob + ride.air + lift * 0.2 : c.eye - crouch * Math.max(0, Math.min(c.eye, EYE_HEIGHT) - CRAWL_EYE) + jumpY;
 
   function apply() {
     camera.position.set(c.x, eyeHeight(), c.z);
-    camera.rotation.set(c.pitch, c.yaw, roll);
+    camera.rotation.set(Math.min(MAX_PITCH, c.pitch + lift * 0.16), c.yaw, roll);
   }
 
   function turn(dYaw, dPitch) {
@@ -454,8 +521,10 @@ export function createControls(canvas, camera, { bindings, now = () => performan
         tappedAt = t;
       }
       if (PRESS.includes(id)) emit(id, { source });
-      else if (id === 'jump' && ride) {
-        if (c.enabled && !c.frozen) emit('bell');
+      else if (id === 'bell') {
+        if (ride && c.enabled && !c.frozen) emit('bell');
+      } else if (id === 'jump' && ride) {
+        if (c.enabled && !c.frozen && held < 0) held = 0;
       } else if (id === 'jump' && c.enabled && c.canMove && c.canJump && !c.frozen && jumpY <= 0) {
         jumpV = JUMP_SPEED;
         jumpY = 1e-4;

@@ -68,6 +68,10 @@ test('in the whole city, every collider is the size of what is drawn and nothing
   // be brushed past.
   const loose = r.loose.filter((f) => Math.max(...Object.values(f.over)) > 0.2);
   assert.deepEqual(loose.length, 0, `loose colliders: ${loosely(loose)}`);
+  // Nobody stops at nothing: the edge of the ground you may walk on is always something you can
+  // see. (In front of the great gate, behind the barrier, nobody ever stands.)
+  const walls = r.walls.filter((w) => !(w.x > 108.5 && w.z > -29 && w.z < -17));
+  assert.deepEqual(walls.length, 0, `invisible walls: ${where(walls)}`);
   const ghosts = r.ghosts.filter((g) => !known(g) && !/leaf/.test(g.near || '') && Math.min(g.w, g.d) > 0.2);
   assert.deepEqual(ghosts.length, 0, `ghosts: ${where(ghosts)}`);
 });

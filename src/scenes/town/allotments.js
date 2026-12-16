@@ -754,7 +754,7 @@ export function buildAllotments(kit, { io, tools: T0 } = {}) {
 
   // The greenhouse: in at one end, out at the other.
   const G = { x0: 53, x1: 61, z0: 41.6, z1: 45.0, door: [42.8, 43.8] };
-  kit.mat('allotments:glass', '#d6e8e2', { transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
+  kit.mat('allotments:glass', '#d6e8e2', { transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const glass = (geo) => P.push('allotments:glass', geo);
   const frameC = '#e8e6df';
   for (const z of [G.z0 + 0.06, G.z1 - 0.06]) {

@@ -9,6 +9,7 @@ import { buildSchoolSide } from './schoolSide.js';
 import { buildTerminus, buildGate } from './eastGate.js';
 import { buildStationYard, buildSidings } from './stationYard.js';
 import { buildStaffCarPark } from './staffCarPark.js';
+import { buildOpenGround } from './openGround.js';
 import { createCarParks } from './carParks.js';
 import { createCityBus } from './cityBus.js';
 import { buildHospital } from './hospital.js';
@@ -85,6 +86,7 @@ export function createTown(kit, { io, rng = Math.random, only = null } = {}) {
     }
   }
   if (!only) {
+    parts.push(...buildOpenGround(kit, T).parts);
     // The cars of the people at work, and the bus that calls at every pole.
     const carParks = createCarParks(kit, { bays, blocked: io.blocked });
     parts.push(carParks.part);

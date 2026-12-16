@@ -58,6 +58,16 @@ export const JOURNEY_SHORT = 'JOURNEY RECORDED: {from} TO {to}. UNDER A MINUTE. 
 // The old green bicycle: no plate, no lock, no record.
 export const OLD_BIKE_FIRST = 'No lock. No number. Somebody oiled the chain not long ago.'; // NEW
 
+// The first time on a bicycle: what it can do. {jump} {crouch} {bell} are the keys.
+export const BIKE_HOW = 'Hold {jump} for a wheelie, tap it to hop. Hold {crouch} to skid. {bell} rings the bell.'; // NEW
+
+// The wristband, when the front wheel has been in the air for a while (now and then, not always).
+export const ONE_WHEEL = [
+  'A BICYCLE HAS TWO WHEELS. BOTH ARE PROVIDED FOR YOUR USE.', // NEW
+  'YOUR FRONT WHEEL HAS LEFT THE ROAD. THIS HAS BEEN NOTED.', // NEW
+  'PLEASE RETURN THE FRONT WHEEL TO THE GROUND. THANK YOU FOR YOUR BALANCE.', // NEW
+];
+
 // What somebody says when you ride into them. Nobody is hurt.
 export const BUMPED = [
   'Oi! There is a bell on that thing.', // NEW

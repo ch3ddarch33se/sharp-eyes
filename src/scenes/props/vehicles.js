@@ -901,7 +901,7 @@ if (uv.x > 1.5) {
 }
 
 function glassMaterial() {
-  const m = new THREE.MeshPhongMaterial({ color: '#ffffff', transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, shininess: 90, specular: new THREE.Color('#9aa2a6') });
+  const m = new THREE.MeshPhongMaterial({ color: '#ffffff', transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, shininess: 90, specular: new THREE.Color('#9aa2a6') });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -1089,14 +1089,14 @@ export function createVehicles(kit, list, { sign = '' } = {}) {
   group.add(glass);
   meshes.glass = glass;
   // The shadows and, at night, the light on the road ahead.
-  const shadow = new THREE.InstancedMesh(shadowGeometry(), new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), Math.max(1, items.length));
+  const shadow = new THREE.InstancedMesh(shadowGeometry(), new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), Math.max(1, items.length));
   shadow.count = items.length;
   shadow.name = 'vehicles:shadow';
   shadow.frustumCulled = false;
   shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(shadow);
   meshes.shadow = shadow;
-  const pools = new THREE.InstancedMesh(poolGeometry(), new THREE.MeshBasicMaterial({ color: '#fff1c4', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), Math.max(1, items.length));
+  const pools = new THREE.InstancedMesh(poolGeometry(), new THREE.MeshBasicMaterial({ color: '#fff1c4', vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), Math.max(1, items.length));
   pools.count = items.length;
   pools.name = 'vehicles:pools';
   pools.frustumCulled = false;

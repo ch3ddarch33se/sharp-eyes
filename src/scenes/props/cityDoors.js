@@ -541,7 +541,7 @@ export function createCityDoors(kit, { doors = kit.doors, io = {}, rng = Math.ra
     light: basic({ map: keep(underTexture(false)), transparent: true, depthWrite: false }),
     shadow: basic({ map: keep(underTexture(true)), transparent: true, depthWrite: false }),
     flap: basic({ map: keep(flapTexture()) }),
-    hand: lambert({ map: keep(handTexture()), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+    hand: lambert({ map: keep(handTexture()), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, forceSinglePass: true }),
     chain: lambert({ color: '#9a9ea3' }),
     nest: lambert({ map: keep(nestAtlas(TEXT.NESTED_NUMBERS)) }),
     nestWall: lambert({ vertexColors: true }),

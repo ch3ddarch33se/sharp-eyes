@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeCanvas, toTexture, fitFont, wrapLines, FONT } from './cityKit.js';
-import { personAhead, limitFor, headingDir } from '../../game/bike.js';
+import { personAhead, limitFor, headingDir, TOUCH, TRICKS } from '../../game/bike.js';
 import {
   BIKE_LABELS, BIKE_PRICE, RACK_SIGN, RACK_SIGN_TITLE, RACK_SIGN_LINES, BIKE_REFUSED, BIKE_PAID, WRISTBAND,
-  JOURNEY_LINES, JOURNEY_ROUND, JOURNEY_SHORT, OLD_BIKE_FIRST,
+  JOURNEY_LINES, JOURNEY_ROUND, JOURNEY_SHORT, OLD_BIKE_FIRST, BIKE_HOW, ONE_WHEEL,
 } from '../../data/bikes.js';
 
 // The city bicycles: racks of identical grey-white bicycles, each with a number, two credits a
@@ -25,6 +25,7 @@ const LENGTH = 0.9; // half the length of a bicycle, wheels included
 // The bicycle you ride sits this far ahead of where it really would, so that the handlebars and
 // your hands are at the bottom of the view when you look straight ahead.
 const RIDE_AHEAD = 0.74;
+const REACH = RIDE_AHEAD + AXLE + R - 0.3; // from the rider to the middle of a shoulder's room at the front wheel
 const SHOULDER = { x: 0.21, y: -0.26, z: 0.05 }; // from the eyes: where the sleeves go
 const PALE_LINE = '#9cc4cb';
 const PLATE_COLS = 8;
@@ -450,7 +451,14 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
   frontSpin.position.set(0, R, -AXLE - HEAD_Z);
   const rearSpin = new THREE.Group();
   rearSpin.position.set(0, R, AXLE);
-  rider.add(steerPivot, rearSpin);
+  // Everything but the sleeves hangs in a frame that tips up round the back axle: a wheelie.
+  const tilt = new THREE.Group();
+  tilt.position.set(0, R, AXLE);
+  const frame = new THREE.Group();
+  frame.position.set(0, -R, -AXLE);
+  tilt.add(frame);
+  rider.add(tilt);
+  frame.add(steerPivot, rearSpin);
   steerPivot.add(frontSpin);
   const paintMeshes = [];
   for (const key of KEYS) {
@@ -463,7 +471,7 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
       if (key === 'paint' || key === 'line') paintMeshes.push({ mesh, key });
       parent.add(mesh);
     };
-    add(fine.body[key], rider, 0);
+    add(fine.body[key], frame, 0);
     add(fine.front[key], steerPivot, -HEAD_Z);
     add(fine.frontWheel[key], frontSpin, 0);
     add(fine.rearWheel[key], rearSpin, 0);
@@ -471,7 +479,7 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
   // The plate of the bicycle being ridden (behind you: only seen in pictures, but it is there).
   const ridePlateGeo = new THREE.PlaneGeometry(PLATE.w, PLATE.h).translate(0, PLATE.y, PLATE.z);
   const ridePlate = new THREE.Mesh(ridePlateGeo, plateMat);
-  rider.add(ridePlate);
+  frame.add(ridePlate);
   // Hands in grey gloves on the grips. The sleeves go from the wrists back to the shoulders,
   // which stay with the eyes when the handlebars turn: they are stretched to fit every frame.
   const GRIP = { x: 0.285, y: 1.075, z: HEAD_Z + 0.215 };
@@ -497,14 +505,20 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
   const shoulder = new THREE.Vector3();
   const along = new THREE.Vector3();
   // Stretch each sleeve from its wrist (which turns with the bars) to its shoulder.
-  function fitSleeves(steer, ahead, drop, eyeY) {
+  function fitSleeves(steer, ahead, pitch, eyeY) {
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
     const c = Math.cos(steer);
     const sn = Math.sin(steer);
     for (const { s, mesh } of sleeves) {
       const lx = s * GRIP.x;
       const lz = GRIP.z + 0.09 - HEAD_Z;
       wrist.set(lx * c + lz * sn, GRIP.y + 0.012, HEAD_Z - lx * sn + lz * c);
-      shoulder.set(s * SHOULDER.x, eyeY + SHOULDER.y + drop, ahead + SHOULDER.z);
+      const up = wrist.y - R; // tipped up with the bicycle, round the back axle
+      const on = wrist.z - AXLE;
+      wrist.y = R + up * cp - on * sp;
+      wrist.z = AXLE + up * sp + on * cp;
+      shoulder.set(s * SHOULDER.x, eyeY + SHOULDER.y, ahead + SHOULDER.z);
       along.subVectors(shoulder, wrist);
       const len = along.length();
       mesh.position.copy(wrist);
@@ -517,9 +531,13 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
   let ride = null; // { kind: 'city' | 'old', bike, from, startMin, time }
   let paidDay = -1;
   let spinAngle = 0;
+  let frontAngle = 0;
   let tickAcc = 0;
   let squeakAcc = 0;
-  let dip = 0;
+  let settle = 0; // 1 as you get on: the bicycle comes upright under you
+  let oneWheel = 0; // seconds the front wheel has been up
+  let toldWheel = -1e9;
+  let toldHow = false;
   let sinceSaid = 1e9; // seconds since the wristband last spoke
   let bumpedAt = -1e9;
   let bumpedWho = null;
@@ -558,12 +576,32 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
 
   function mount(opts) {
     if (!controls) return;
-    // Face the way the bicycle points, so the first push goes where it looks.
-    controls.mount?.(opts);
+    const p = io.player || ride.bike;
+    controls.mount?.({ ...opts, reach: REACH, heading: roomyHeading(p, controls.yaw ?? p.yaw ?? 0) });
     rider.visible = true;
     spinAngle = 0;
-    dip = 1; // the bicycle rises into view
+    settle = 1;
+    oneWheel = 0;
+    if (!toldHow && io.keys) {
+      toldHow = true;
+      io.say?.(BIKE_HOW.replace('{jump}', io.keys('jump')).replace('{crouch}', io.keys('crouch')).replace('{bell}', io.keys('bell')));
+    }
   }
+
+  // The way to point the bicycle when getting on: where the player looks, or the nearest way to
+  // that with room for a whole bicycle (they mostly look at a rack, and behind it is a wall).
+  function roomyHeading(p, yaw) {
+    if (typeof io.free !== 'function') return yaw;
+    for (let k = 0; k <= 24; k++) {
+      const h = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
+      const d = headingDir(h);
+      let room = true;
+      for (const f of [0.35, 0.7, 1.05, REACH, REACH + 0.25]) room = room && io.free(p.x + d.x * f, p.z + d.z * f);
+      if (room) return h;
+    }
+    return yaw;
+  }
+  if (controls) controls.nose = (x, z) => typeof io.free !== 'function' || io.free(x, z);
 
   function takeCity(b) {
     const p = io.player || b;
@@ -758,15 +796,15 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
 
     // Somebody ahead: slow down, never push through; a real bump is noticed once.
     const people = typeof io.people === 'function' ? io.people() : null;
-    const ahead = people ? personAhead(people, player.x, player.z, heading, 1.6, 0.55, found) : null;
+    const ahead = people ? personAhead(people, player.x, player.z, heading, 2.6, 0.5, found) : null;
     controls.rideLimit = limitFor(ahead ? ahead.ahead : null);
-    if (ahead && ahead.ahead < 0.75 && speed > 0) {
+    if (ahead && ahead.ahead < TOUCH && speed > 0.8) {
       if (speed > 3 && (bumpedWho !== ahead.person || clock - bumpedAt > 4)) {
         bumpedWho = ahead.person;
         bumpedAt = clock;
         io.bumped?.(ahead.person);
       }
-      controls.rideSpeed = 0;
+      controls.rideSpeed = 0.8;
     }
 
     // Freewheel ticks when rolling without pedalling; the old one squeaks with the pedals.
@@ -785,32 +823,34 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
       }
     }
 
-    // Does the bicycle in front of you fit? Near a wall it sinks out of view rather than through it.
-    let room = 1.5;
-    if (typeof io.free === 'function') {
-      for (const f of [0.6, 0.9, 1.2, 1.5]) {
-        if (!io.free(player.x + dx * f, player.z + dz * f, 0.12)) {
-          room = f - 0.3;
-          break;
-        }
-      }
+    // One wheel for a while: the wristband has something to say, and so may whoever sees it.
+    const pitch = controls.ridePitch || 0;
+    oneWheel = pitch > TRICKS.pitch * 0.6 ? oneWheel + dt : 0;
+    if (oneWheel > 1.6 && ride.kind === 'city' && clock - toldWheel > 100) {
+      toldWheel = clock;
+      io.say?.(pick(ONE_WHEEL), WRISTBAND);
+      io.suspect?.(2, 'bicycle');
     }
-    const wantDip = Math.max(0, Math.min(1, (1.4 - room) * 1.4));
-    dip += (wantDip - dip) * Math.min(1, dt * 8);
 
-    // The bicycle under you: where you are, the way it points, leaning as you lean.
-    const ahead2 = RIDE_AHEAD - dip * 0.2;
-    rider.position.set(player.x + dx * ahead2, -dip * 0.75, player.z + dz * ahead2);
-    rider.rotation.set(0, heading, controls.roll || 0, 'YXZ');
+    // The bicycle under you: where you are, the way it points, leaning as you lean, always on
+    // the ground (its front wheel has a place of its own in the world: see controls.js).
+    settle = Math.max(0, settle - dt * 3.2);
+    const ahead2 = RIDE_AHEAD + pitch * 0.4;
+    rider.position.set(player.x + dx * ahead2, controls.rideAir || 0, player.z + dz * ahead2);
+    rider.rotation.set(0, heading + (controls.rideSlide || 0), (controls.roll || 0) + settle * settle * 0.3, 'YXZ');
+    tilt.rotation.x = pitch;
     steerPivot.rotation.y = controls.rideSteer || 0;
-    fitSleeves(steerPivot.rotation.y, ahead2, dip * 0.75, player.eyeY ?? 1.62);
+    fitSleeves(steerPivot.rotation.y, ahead2, pitch, (player.eyeY ?? 1.62) - (controls.rideAir || 0));
     spinAngle -= (speed * dt) / R;
-    frontSpin.rotation.x = spinAngle;
+    // In the air the front wheel only runs on, slowing down.
+    if (pitch > 0.05) frontAngle -= (speed * 0.5 * dt) / R;
+    else frontAngle = spinAngle;
+    frontSpin.rotation.x = frontAngle;
     rearSpin.rotation.x = spinAngle;
     // The 'Get off' spot floats in front of the eyes, wherever they look.
     const yaw = player.yaw ?? heading;
-    const pitch = player.pitch ?? 0;
-    offPos.set(player.x - Math.sin(yaw) * Math.cos(pitch), (player.eyeY ?? 1.6) + Math.sin(pitch), player.z - Math.cos(yaw) * Math.cos(pitch));
+    const look = player.pitch ?? 0;
+    offPos.set(player.x - Math.sin(yaw) * Math.cos(look), (player.eyeY ?? 1.6) + Math.sin(look), player.z - Math.cos(yaw) * Math.cos(look));
   }
 
   // A new morning: every city bicycle is back in its rack (not the one being ridden).
@@ -827,7 +867,12 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
     placeAll();
   }
 
-  if (controls?.on) controls.on('bell', () => ride && io.sound?.bikeBell?.());
+  if (controls?.on) {
+    controls.on('bell', () => ride && io.sound?.bikeBell?.());
+    controls.on('skid', () => ride && io.sound?.bikeBrake?.());
+    controls.on('hop', () => ride && io.sound?.bikeTick?.(1));
+    controls.on('wheelDown', (v) => ride && io.sound?.land?.(Math.min(4, v)));
+  }
 
   placeAll();
   placeOld();

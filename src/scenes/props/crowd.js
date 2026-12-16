@@ -125,6 +125,10 @@ export function createCrowd({ max = 72 } = {}) {
     used[k] = 0;
   }
 
+  // sync() puts together whoever is to be seen; the renderer need not go through everybody again.
+  group.updateMatrixWorld(true);
+  group.updateMatrixWorld = () => {};
+
   const people = [];
 
   function add(opts = {}) {
@@ -154,6 +158,12 @@ export function createCrowd({ max = 72 } = {}) {
     for (let n = 0; n < people.length && drawn < cap; n++) {
       const p = people[n];
       if (!p.group.visible) continue;
+      // Somebody too far off to be drawn need not be put together.
+      if (p.group.parent === group) {
+        const fx = p.group.position.x - ex;
+        const fz = p.group.position.z - ez;
+        if (fx * fx + fz * fz > far2) continue;
+      }
       p.group.updateWorldMatrix(true, true);
       const w = p.group.matrixWorld.elements;
       const dx = w[12] - ex;

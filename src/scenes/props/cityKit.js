@@ -519,6 +519,7 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
         if (!merged) continue;
         const mesh = new THREE.Mesh(merged, mats[key]);
         mesh.name = `${name}:${key}`;
+        mesh.userData.merged = true; // nobody else holds on to it: see ../town/weld.js
         group.add(mesh);
         delete batches[key];
       }
