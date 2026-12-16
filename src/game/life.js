@@ -60,7 +60,7 @@ export function createLife({ rng = Math.random } = {}) {
   }
   function newDay() {
     s.walk = ''; // '' | 'done' | 'late'
-    s.school = ''; // '' | 'done' | 'late' | 'missed'
+    s.school = ''; // '' | 'done' | 'late' | 'missed' | 'excused'
     s.work = '';
     s.met = new Map();
     s.called = new Set();
@@ -141,7 +141,7 @@ export function createLife({ rng = Math.random } = {}) {
     },
     // Should be in class right now, and is not.
     get truant() {
-      return isWorkday(s.day) && !['done', 'late'].includes(s.school) && s.minutes >= HOURS.schoolBell && s.minutes < HOURS.schoolDone;
+      return isWorkday(s.day) && !['done', 'late', 'excused'].includes(s.school) && s.minutes >= HOURS.schoolBell && s.minutes < HOURS.schoolDone;
     },
 
     // In at the door of the school or of work. -> { ok: true, late, from, to, pay } and the
@@ -161,6 +161,13 @@ export function createLife({ rng = Math.random } = {}) {
       s.credits += pay;
       skipTo(T.done);
       return { ok: true, late, from, to: s.minutes, pay };
+    },
+
+    // Ill today, as far as they know. (Whoever turns up after all is let in.) -> true if it took
+    excuse(what) {
+      if (s[what] === 'done' || s[what] === 'late') return false;
+      s[what] = 'excused';
+      return true;
     },
 
     // The Daily Walk is over. -> { late }
@@ -200,7 +207,7 @@ export function createLife({ rng = Math.random } = {}) {
         for (const what of ['school', 'work']) {
           if (what === 'work' && s.fired) continue;
           if (s[what] === 'late') late.push(what);
-          else if (s[what] !== 'done') missed.push(what);
+          else if (s[what] !== 'done' && s[what] !== 'excused') missed.push(what);
         }
       }
       const wasFired = s.fired;

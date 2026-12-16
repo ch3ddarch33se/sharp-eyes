@@ -144,9 +144,9 @@ export const TICKET_ALREADY = [
 // `on` minutes in every `on + off`).
 export const TRAFFIC_HOURS = {
   workday: {
-    // To work from seven, gone by ten past nine; a few at lunch; home from twenty to five until
+    // To work from seven, gone by ten past nine; one at lunch; home from twenty to five until
     // half past six; then the last of them, and none after eight.
-    cars: [[0, 0], [400, 0], [420, 0.7], [435, 1], [540, 1], [550, 0.25], [565, 0], [712, 0], [722, 0.3], [775, 0.3], [785, 0], [990, 0], [1000, 0.7], [1010, 1], [1100, 1], [1110, 0.45], [1150, 0.15], [1200, 0], [1440, 0]],
+    cars: [[0, 0], [400, 0], [420, 0.7], [435, 1], [535, 1], [545, 0.25], [550, 0], [715, 0], [720, 0.12], [775, 0.12], [780, 0], [1000, 0], [1010, 0.7], [1020, 1], [1100, 1], [1110, 0.45], [1150, 0.15], [1200, 0], [1440, 0]],
     parked: [[0, 1], [420, 1], [480, 0.6], [550, 0.25], [990, 0.25], [1080, 0.7], [1140, 1], [1440, 1]],
     sweeper: [[360, 600]],
     delivery: [[600, 960]],

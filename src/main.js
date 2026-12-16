@@ -9,6 +9,7 @@ import { createTitleScreen } from './ui/titleScreen.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { createReader } from './ui/reader.js';
 import { createCityMap } from './ui/cityMap.js';
+import { createThings } from './ui/things.js';
 import { createSound } from './audio/sound.js';
 import { createSettings, TEXT_SCALE } from './game/settings.js';
 import { createBindings } from './game/bindings.js';
@@ -17,8 +18,13 @@ import { createTalk } from './game/talk.js';
 import { createAiClient } from './game/aiClient.js';
 import { createLife, ALLIES_NEEDED, INFORMED_NEEDED, CONCERNS_NEEDED } from './game/life.js';
 import { createEndingsSeen } from './game/endingsSeen.js';
+import { createMemory, KEEPERS } from './game/memory.js';
+import { BOX_NUMBERS } from './game/phones.js';
 import { clockText, weekday, HOURS } from './game/week.js';
-import { CHARACTERS } from './data/dialogue/index.js';
+import { ALL_CHARACTERS } from './data/dialogue/index.js';
+import { cityClueFor } from './data/dialogue/city2.js';
+import { PLAN } from './data/clues.js';
+import { ROLES } from './data/routines.js';
 import { createWalk } from './scenes/walk.js';
 import { createHome } from './scenes/home.js';
 import { createCity } from './scenes/city.js';
@@ -80,6 +86,7 @@ try {
   throw new Error('WebGL unavailable');
 }
 const controls = createControls(canvas, view.camera, { bindings });
+controls.steady = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // no leaning on the bicycle
 
 // What the whole game is doing:
 //   'title'  the title screen      'menu'  stopped, behind the (opaque) menu
@@ -91,6 +98,8 @@ let hintTimer = 0;
 
 // One citizen's life: the day, the clock, the money, the strikes, the suspicion.
 const my = createLife();
+// What everybody else knows about you: whoever sees something tells the people they know.
+const minds = createMemory();
 // What else has happened. Nothing here is saved: a reload is a new game.
 const fresh = () => ({
   outToday: false, // has been out of the front door since waking
@@ -104,6 +113,7 @@ const fresh = () => ({
   later: [], // what has to wait until the conversation is over: [what, value]
   noticed: new Set(), // ids from TO_NOTICE
   places: new Set(), // ids from PLACES
+  been: new Set(), // districts walked in (LOTS in src/scenes/town/townPlan.js)
   toldStart: false,
 });
 let game = fresh();
@@ -140,7 +150,7 @@ const talkJustGone = () => performance.now() < talkGoneUntil;
 
 // --- Things on top of the world: a close-up, the map, a conversation ---------------------------------
 
-const overlayOpen = () => reader.isOpen || cityMap.isOpen || talkBox.isOpen;
+const overlayOpen = () => reader.isOpen || cityMap.isOpen || talkBox.isOpen || things.isOpen;
 
 // The mouse goes back to the game when the last of them has closed.
 function backToWorld() {
@@ -150,6 +160,42 @@ function backToWorld() {
 }
 
 const closeKeys = () => `${bindings.label('use')} / Esc`;
+
+// The notebook, the bag, the telephone, the short lists and the odd jobs (src/ui/things.js).
+const things = createThings(uiRoot, {
+  hud,
+  sound,
+  bindings,
+  my,
+  memory: minds,
+  say: (text, speaker = '') => captions.caption({ kind: speaker ? 'dialogue' : 'hint', speaker, text }, { urgent: true }),
+  canOpen: () => mode === 'play' && !trans && !overlayOpen() && !isOver(),
+  hold() {
+    controls.clearKeys();
+    controls.release();
+  },
+  back: backToWorld,
+  wait: pause,
+  suspect,
+  talkTo: (id, opts) => scenes.city.io.talk(id, opts),
+  ringBox: (id) => scenes.city.phoneBoxes.ringAt(id),
+  status: () => ({ school: my.school, work: my.work, walk: my.walked ? 'done' : '', walkMissed: game.missedWalk }),
+  noticed: () => TO_NOTICE.filter((t) => game.noticed.has(t.id)).map((t) => ({ id: t.id, name: t.name, text: t.text })),
+  nameOf: personName,
+});
+// Ringing the school to say you are ill works, once (src/game/phones.js).
+things.onFlag((name, value) => {
+  if (name === 'calledInSick' && value === my.day) my.excuse('school');
+});
+
+// What the notebook calls somebody: by what they are. Nobody out here gives a name.
+function personName(key) {
+  if (ALL_CHARACTERS[key]) return ALL_CHARACTERS[key].name;
+  const p = scenes.city.life.people.find((q) => q.key === key);
+  if (!p) return '';
+  if (KEEPERS.includes(p.character)) return ALL_CHARACTERS[p.character].name;
+  return (ROLES[p.role] || ROLES.adult).label;
+}
 
 function read(item) {
   if (mode !== 'play' || talkBox.isOpen) return;
@@ -174,28 +220,31 @@ function toggleMap() {
   controls.clearKeys();
   controls.release();
   sound.paper?.();
-  return cityMap.open({ ...scenes.city.map(game.places), keys: `${bindings.label('map')} / Esc`, onClose: backToWorld });
+  const due = my.due()[0];
+  const opts = { been: game.been, phones: [...things.numbers.keys()].map(boxOf).filter(Boolean), dueNow: due ? DUE_AT[due.what] : '' };
+  return cityMap.open({ ...scenes.city.map(game.places, opts), keys: `${bindings.label('map')} / Esc`, onClose: backToWorld });
 }
+const DUE_AT = { school: 'school', walk: 'walk', work: 'processing' }; // where what is due is done (PLACES)
+const WARD_TALK = ['light']; // asked about the light in ward four, the caretaker lets something slip
+const boxOf = (digits) => Object.keys(BOX_NUMBERS).find((id) => BOX_NUMBERS[id] === digits);
 
 // What there is to notice: at eye height, and below the knee.
 const TO_NOTICE = [...THINGS, ...LOW_THINGS];
 const noticedLine = () => fill(CITY_HINTS.noticed, { found: game.noticed.size, total: TO_NOTICE.length });
 
-function toggleNotes() {
-  if (reader.isOpen) return reader.close();
-  if (mode !== 'play' || overlayOpen() || trans || isOver()) return undefined;
-  const found = TO_NOTICE.filter((t) => game.noticed.has(t.id));
-  return read({
-    kind: 'note',
-    title: noticedLine(),
-    lines: found.length ? found.map((t) => t.name) : [CITY_HINTS.nothingNoticed],
-  });
-}
+const toggleNotes = () => things.openNotebook();
 
 function notice(id) {
   if (game.noticed.has(id) || !TO_NOTICE.some((t) => t.id === id)) return;
   game.noticed.add(id);
   sound.notice?.();
+  // The two halves of the number on the missing man's notice: one at the old station, one in
+  // the Old Quarter (src/scenes/town/oldQuarter.js has the other).
+  if (id === 'missing') {
+    things.flag('seen40', true);
+    if (things.clues.has('bronze.half')) things.number('4060');
+  }
+  if (things.clueOfThing(id)) return; // it says so itself
   hud.toast(game.noticed.size === TO_NOTICE.length ? CITY_HINTS.allNoticed : noticedLine());
 }
 
@@ -203,13 +252,14 @@ function notice(id) {
 // A model answers through /api/chat when one is set up on this site; otherwise, and whenever it
 // fails, the reply is a hand-written one from src/data/dialogue.
 
-const dialogue = createDialogue(CHARACTERS);
-const ai = createAiClient({ skip: (id) => !!(CHARACTERS[id] && CHARACTERS[id].only) });
+const dialogue = createDialogue(ALL_CHARACTERS);
+const ai = createAiClient({ skip: (id) => !!(ALL_CHARACTERS[id] && ALL_CHARACTERS[id].only) });
 ai.probe(); // asked once, in the background, long before anyone types
 const talk = createTalk({
   talkBox,
   hud,
   dialogue,
+  memory: minds,
   text: TALK,
   releaseMouse() {
     controls.lent = true;
@@ -235,9 +285,12 @@ const talk = createTalk({
 
 // What was said has consequences, whoever wrote the words. `fx` comes from the hand-written
 // replies (src/game/dialogue.js), so it works with no model at all.
-function replied(id, about, fx) {
+function replied(id, about, { fx, group } = {}) {
   const who = (about && about.person) || id;
   if (id !== 'kiosk' && id !== 'parent') game.lastMet = who; // nobody hands in their own mother
+  const clue = id === 'kiosk' && group === 'okafor' ? 'okafor.concern' : cityClueFor(id, group);
+  if (clue) things.clue(clue);
+  if (id === 'caretaker' && WARD_TALK.includes(group)) things.flag('hospital:ward4', true);
   if (!fx) return;
   if (fx.trust) my.trust(who, fx.trust);
   if (fx.ally) {
@@ -246,7 +299,11 @@ function replied(id, about, fx) {
   }
   // Telling the kiosk about somebody: the last person you spoke to is not there tomorrow.
   if (fx.credits) my.earn(fx.credits);
+  if (fx.item) things.bag.add(fx.item);
+  if (fx.plan) things.agree(who);
   if (fx.inform) {
+    // Word gets round: the people they knew hear who it was.
+    for (const { other } of minds.links(game.lastMet)) minds.learn(other, 'reportedby', { day: my.day, minutes: my.minutes });
     my.inform(my.informed.includes(game.lastMet) ? '' : game.lastMet);
     if (my.informed.length >= INFORMED_NEEDED) game.later.push(['ending', 'observer']);
   }
@@ -287,10 +344,18 @@ const ctx = {
   talkTo(id, opts = {}) {
     if (mode !== 'play' || trans || overlayOpen()) return false;
     captions.clear(); // whatever was being said is behind the box now
-    return talk.open(id, { ...opts, onReply: (reply) => replied(id, opts.about, reply.fx) });
+    return talk.open(id, { ...opts, onReply: (reply) => replied(id, opts.about, reply) });
   },
   talking: () => talkBox.isOpen,
   busy: () => overlayOpen() || (!!trans && trans.phase !== 'back'),
+  things,
+  minds,
+  beenTo: (lot) => game.been.add(lot),
+  // What the people out there can tell you know: a name, and what could be done about it.
+  topics: () => ({
+    heard: things.clues.has('okafor.house') || things.clues.has('okafor.plot') ? ['okafor'] : [],
+    plan: things.clues.has('one.alone') || things.clues.has('one.sheet'),
+  }),
   reports: () => game.reports,
   reported() {
     game.reports += 1;
@@ -469,6 +534,15 @@ hud.bandWarn = (...args) => {
 
 scenes.hallway.on('decision', (result) => {
   my.pass(1); // a lap is a minute outside, however long it felt
+  if (withdrawIn >= 0) return;
+  const clean = !!result.loop && result.loop.kind !== 'baseline' && !result.loop.anomaly;
+  if (clean && result.move === BACK && things.planReady(my.day)) {
+    // Nothing was wrong, and they turned back; and this time they are not the only one.
+    captions.clear();
+    hud.bandWarn(PLAN.band, 6000);
+    withdrawIn = 3.4;
+    return;
+  }
   if (result.ding) {
     // Right, and only then: a ding.
     captions.clear();
@@ -483,6 +557,12 @@ scenes.hallway.on('decision', (result) => {
   sound.setTension?.(Math.min(1, result.counter / 8));
   if (result.ended === 'exit') sound.setMusic?.('stairs', { seconds: 2.5 }); // the way out is open
 });
+let withdrawIn = -1; // seconds until the number has moved
+function updatePlan(dt) {
+  if (withdrawIn < 0) return;
+  withdrawIn -= dt;
+  if (withdrawIn < 0 && active === scenes.hallway) ending('withdrawn');
+}
 scenes.hallway.on('flicker', () => sound.flicker());
 // In the hallway the footsteps come back half a second late.
 const hallSteps = createStepper(controls, () => sound.footstep({ echo: true }));
@@ -658,6 +738,7 @@ function openMenu() {
   if (mode !== 'play') return;
   if (reader.isOpen) reader.close();
   if (cityMap.isOpen) cityMap.close();
+  things.close();
   freeze('menu');
   sound.suspend();
   menu.show();
@@ -668,7 +749,7 @@ function closeTop() {
   if (talkBox.isOpen) talk.close();
   else if (reader.isOpen) reader.close();
   else if (cityMap.isOpen) cityMap.close();
-  else return false;
+  else return things.close();
   return true;
 }
 
@@ -694,6 +775,7 @@ controls.on('use', () => {
   if (mode !== 'play') return;
   if (reader.isOpen) return void reader.close();
   if (cityMap.isOpen) return void cityMap.close();
+  if (things.isOpen) return void things.use();
   if (trans) return void (trans.skip && trans.skip());
   if (talkBox.isOpen) return;
   if (captions.blocking) return void captions.advance();
@@ -708,11 +790,13 @@ controls.on('land', (force) => sound.land?.(force));
 
 function switchTo(name, opts) {
   if (active === scenes.ending) active.stop(); // its set goes, and the eyes and the band come back
+  if (active.leave) active.leave(); // off the bicycle
   active = scenes[name];
   bandIn = 0;
   captions.clear(); // nothing said in the last place follows you into the next
   if (reader.isOpen) reader.close();
   if (cityMap.isOpen) cityMap.close();
+  things.close();
   controls.stop();
   controls.canMove = true;
   controls.frozen = false;
@@ -762,6 +846,26 @@ function interlude({ color, text, seconds, then }) {
   };
 }
 
+// Time goes by where you stand: the screen goes dark with these words, the clock moves on, and
+// `then` happens before it is light again. Without words it is only a blink.
+function pause({ text = '', minutes = 0, then = null } = {}) {
+  if (mode !== 'play' || trans || isOver()) return false;
+  captions.clear();
+  controls.stop();
+  const lines = String(text || '').split('\n');
+  interlude({
+    color: '#0b0c0e',
+    text,
+    seconds: text ? 2.4 + lines.length * 1.3 : 1.2,
+    then() {
+      trans = { phase: 'back', color: '#0b0c0e', back: 0.9, t: 0 };
+      for (const id of my.pass(minutes)) called(id);
+      if (then) then();
+    },
+  });
+  return true;
+}
+
 function updateTransition(dt) {
   const tr = trans;
   tr.t += dt;
@@ -798,6 +902,9 @@ function newGame() {
   endingScreen.hide();
   my.reset();
   dialogue.reset();
+  minds.reset();
+  things.reset();
+  withdrawIn = -1;
   game = fresh();
   title.hide();
   wake();
@@ -855,6 +962,9 @@ function tomorrow(summary) {
   if (summary.curtains) return ending('curtains', { dark: true });
   if (summary.promoted) return ending('observer', { dark: true });
   charge();
+  // Over supper everybody tells everybody (src/game/memory.js).
+  minds.overnight(my.day);
+  things.newDay(my.day);
   return wake({ summary });
 }
 
@@ -967,6 +1077,7 @@ scenes.hallway.on('end', (result) => {
   hud.setInGame(false);
   sound.hush(0.8, { keepFx: true }); // the hallway goes quiet, but the door is still heard
   sound.doorSlide();
+  things.clue('colour.exit');
   exitScreen.show({
     lines,
     onContinue() {
@@ -989,6 +1100,7 @@ function showTitle() {
   endingScreen.hide();
   if (reader.isOpen) reader.close();
   if (cityMap.isOpen) cityMap.close();
+  things.close();
   captions.clear();
   sound.resume();
   switchTo('hallway', { backdrop: true });
@@ -1085,6 +1197,7 @@ function tick(dt) {
       if (active === scenes.hallway) {
         hallSteps.update();
         captions.update(dt); // the other places do this themselves
+        updatePlan(dt);
       }
       updateLife(dt);
       updateHunt(dt);
@@ -1192,6 +1305,8 @@ if (DEBUG) {
     showTitle,
     decisions,
     decisionLine,
+    things,
+    minds,
     get game() {
       return game;
     },

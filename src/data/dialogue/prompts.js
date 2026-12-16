@@ -3,6 +3,7 @@
 // Check these against the brief ("AI dialogue") and the world bible like any other lore.
 
 import { UNLOCK_AFTER } from './unlocks.js';
+import { CITY_PROMPTS, CITY_VOICES } from './city2.js';
 
 // The shared world prompt, word for word from the brief.
 export const WORLD_PROMPT =
@@ -358,3 +359,45 @@ export const PLACE_NOW = {
   proud: 'You are out on the street.', // NEW
   cheerful: 'You are out on the street.', // NEW
 };
+
+// --- What the person knows about the player (src/game/memory.js) ---
+// The browser sends only fact ids, who told them and how many days ago; these are the words.
+export const KNOWN_FACTS = {
+  talked: 'they have talked with you before', // NEW
+  kind: 'they were kind and polite', // NEW
+  rude: 'they were rude', // NEW
+  begged: 'they asked for money', // NEW
+  gave: 'somebody gave them a few credits', // NEW
+  helped: 'they helped somebody without being asked', // NEW
+  bought: 'they bought something at a shop', // NEW
+  worked: 'they did a shift of work', // NEW
+  stole: 'they took something that was not theirs', // NEW
+  bikehit: 'they rode a bicycle into somebody', // NEW
+  tiles: 'they asked whether the tiles were changing', // NEW
+  okafor: 'they asked about Mr. Okafor, the man from number twelve', // NEW
+  lookedup: 'they stood staring up at the lampposts and cameras', // NEW
+  wall: 'they asked what is behind the wall', // NEW
+  leaving: 'they talked about leaving the city', // NEW
+  greycoats: 'they asked about the officials in grey coats', // NEW
+  sign: 'they stood reading an old sign for a long time', // NEW
+  plan: 'they asked people to turn back together on the walk tomorrow morning', // NEW
+  odd: 'they asked something very strange', // NEW
+  reportedby: 'they reported somebody you knew to the kiosk', // NEW
+};
+export const KNOWN_BY = {
+  self: 'You saw yourself that', // NEW
+  partner: 'The person you live with told you that', // NEW
+  family: 'Somebody in your family told you that', // NEW
+  neighbour: 'Your neighbour told you that', // NEW
+  colleague: 'Somebody at work told you that', // NEW
+  classmate: 'Somebody in your class told you that', // NEW
+  friend: 'A friend told you that', // NEW
+};
+export const KNOWS_INTRO = 'What you know about the person talking to you:'; // NEW
+export const KNOWS_RULE = 'Use this naturally, the way people do: mention at most one of these things in a reply, and only when it fits. Never list them. Never say more than is written here.'; // NEW
+// Lines from an earlier conversation with the same person.
+export const EARLIER_WHEN = { today: 'earlier today', yesterday: 'yesterday', before: 'some days ago' }; // NEW
+
+// Everybody who can be asked, the people of the bigger city (city2.js) among them.
+export const ALL_PROMPTS = { ...CITY_PROMPTS, ...CHARACTER_PROMPTS };
+export const ALL_SAMPLES = { ...CITY_VOICES, ...VOICE_SAMPLES };

@@ -27,6 +27,8 @@ import {
   ROLE_IDS, COMMON, ROLE_LINES, AGAIN, FED_UP, FORBIDDEN_LINES, WATCHERS, ADMISSIONS, SAID_ENOUGH,
   REQUEST_LINES, PLACE_WORDS, CARRY, NO_BABY, TRUANT, GENERIC,
 } from '../data/dialogue/common.js';
+import { voiceOf, WHEN, WHO, GREET_SELF, GREET_HEARD, GREET_VAGUE, TONE, MONEY, PLAN, SUGGEST } from '../data/memory.js';
+import { FACTS as MEMORY_FACTS, askForMoney } from './memory.js';
 
 // Lower case, no accents, punctuation to spaces: "Why are the TILES red?" -> "why are the tiles red"
 export function normalise(text) {
@@ -294,11 +296,59 @@ function momentOf(about = {}) {
   };
 }
 
+
+// --- Money, the plan, and what a conversation teaches somebody about the player ---------------
+// Asking for money, however it is put: "got any spare change", "can i have 2 credits", "im hungry".
+const MONEY_ASK = /\b(spare|got any|have any|got some)( spare)? (change|credits?|money|cash|coins?)\b|\b(can|could|may) i (have|borrow|get) (\d+|a|one|two|three|four|five|some|any|a few|a couple of|a couple) (credits?|money|coins?|cash)\b|\bi am (so |really |very )?(hungry|starving|starved)\b|\bspare a credit\b|\bgive me (a |one |\d+ )?credits?\b/;
+export const asksForMoney = (text) => {
+  const t = canon(text);
+  return !!t && (MONEY_ASK.test(t) || intentOf(text) === 'beg');
+};
+const PLAN_ASK = /\bturn (back|round|around)\b.*\b(with me|together|tomorrow|all of us|same (morning|day)|everyone)\b|\b(will|would|could|can) you turn back\b/;
+export const asksPlan = (text) => PLAN_ASK.test(canon(text));
+
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+const sentenceCase = (line) => line.replace(/(^|[.!?]\s+)([a-z])/g, (m, a, c) => a + c.toUpperCase());
+
+// Topics the player raised, as memory facts.
+const TOPIC_FACT = { tiles: 'tiles', okafor: 'okafor', wall: 'wall', leave: 'leaving', leaving: 'leaving', lookedup: 'lookedup', greycoats: 'greycoats' };
+const LOOKED_UP = /\b(cameras?|lampposts?|the sky|looking up|look up)\b/;
+const GREY_COATS = /\bgr[ae]y coats?\b|\bmen in gr[ae]y\b|\bofficials?\b|\bthe suits?\b/;
+const ODD_REASONS = new Set(['homework', 'code', 'writing', 'search', 'trick']);
+
+// What the person now knows about the player from one line and the reply to it. -> [fact ids]
+export function learnedFrom(text, reply = {}) {
+  const out = new Set();
+  const t = canon(text);
+  if (!t) return [];
+  out.add('talked');
+  const fx = (reply && reply.fx) || {};
+  const found = forbiddenIn(text);
+  if (found && TOPIC_FACT[found.topic]) out.add(TOPIC_FACT[found.topic]);
+  if (reply && TOPIC_FACT[reply.group]) out.add(TOPIC_FACT[reply.group]);
+  if (/\btiles?\b/.test(t) && /\b(chang\w*|colou?r\w*|red\w*|darker|paint\w*)\b/.test(t)) out.add('tiles');
+  if (/\bokafor\b/.test(t)) out.add('okafor');
+  if (/\bthe wall\b/.test(t)) out.add('wall');
+  if (LOOKED_UP.test(t)) out.add('lookedup');
+  if (GREY_COATS.test(t)) out.add('greycoats');
+  const intent = intentOf(text);
+  if (['kind', 'thanks', 'helpOffer'].includes(intent) || fx.trust > 0) out.add('kind');
+  if (intent === 'rude' || (reply && reply.reason === 'rude')) out.add('rude');
+  if (reply && ODD_REASONS.has(reply.reason)) out.add('odd');
+  if (fx.asked) out.add('begged');
+  if (fx.asked && (fx.credits > 0 || fx.item)) out.add('gave');
+  if (fx.plan) out.add('plan');
+  return [...out];
+}
+
 export function createDialogue(characters, { rng = Math.random, classify = offTopic, reactions = REACTIONS } = {}) {
   const cursors = new Map(); // which line of each list comes next
   const pushed = new Map(); // `${day}|${person}` -> how often they were asked what nobody asks
   const admitted = new Set(); // people who have already told you their one thing
   const logged = { concerns: 0 }; // concerns logged at the kiosk, when the game does not say
+  const purses = new Map(); // `${day}|${person}` -> { asked, gave }: asking for money, when the game does not say
+  const usedGreetings = new Set(); // a remembering greeting is said once a game
+  const greeted = new Set(); // `${person}|${fact}`: each person mentions each thing once
 
   // Lines are used in turn from a random start, so nothing repeats until the list runs out.
   function take(key, lines) {
@@ -325,6 +375,8 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
   }
 
   const character = (id) => characters[id] || null;
+  // The kiosk, and anybody marked `stays` (a voice on a telephone), cannot walk away.
+  const leaves = (id) => canLeave(id) && !(characters[id] && characters[id].stays);
   const placeOf = (char, place) => (char.places && place && char.places[place]) || null;
   // Who they are: the person the city says, or the kind of person this character always is.
   const roleOf = (char, about = {}) => {
@@ -413,7 +465,7 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     const lines = own || REQUEST_LINES[role] || REQUEST_LINES.adult;
     const key = own ? `${char.id}/req` : `req:${role}`;
     if (req.do === 'leave') {
-      const act = canLeave(char.id) ? 'leaves' : '';
+      const act = leaves(char.id) ? 'leaves' : '';
       return out(say(`${key}:leaves`, lines.leaves, vars) || say(`${key}:refuse`, lines.refuse, vars), 'request', act, {});
     }
     const act = { follow: 'follows', wait: 'waits', go: 'goes' }[req.do];
@@ -460,7 +512,7 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     }
     const lines = FORBIDDEN_LINES[role] || FORBIDDEN_LINES.adult;
     if (before >= 2) return out(say(`f:${role}:report`, lines.report, vars), 'forbidden', 'reports', { suspect });
-    if (before === 1) return out(say(`f:${role}:leave`, lines.leave, vars), 'forbidden', canLeave(char.id) ? 'leaves' : '', { suspect });
+    if (before === 1) return out(say(`f:${role}:leave`, lines.leave, vars), 'forbidden', leaves(char.id) ? 'leaves' : '', { suspect });
     if (own) {
       const line = ownLine();
       if (line) return out(line, own, '', { suspect });
@@ -518,6 +570,134 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     return null;
   }
 
+
+  // --- Asking for money: sometimes it works ---
+  function lineFor(table, group, voice) {
+    const g = table[group] || {};
+    const fall = voice === 'kid' ? ['kid'] : voice === 'official' ? ['official', 'grown'] : [voice, 'grown'];
+    for (const v of fall) if (list(g[v]).length) return { key: `${group}:${v}`, lines: g[v] };
+    const any = Object.keys(g).find((v) => list(g[v]).length);
+    return any ? { key: `${group}:${any}`, lines: g[any] } : null;
+  }
+  function moneyReply(char, role, about, history, vars) {
+    const day = Number(about.day) || 0;
+    const who = `${day}|${about.person || char.id}`;
+    const purse = purses.get(who) || { asked: 0, gave: 0 };
+    const askedToday = Math.max(Number(about.askedToday) || 0, purse.asked);
+    const gaveToday = Math.max(Number(about.gaveToday) || 0, purse.gave);
+    const got = askForMoney({
+      role: char.machine ? 'official' : role || char.role || 'adult', trust: Number(about.trust) || 0, mood: moodOf('', about),
+      askedToday, gaveToday, heardBegging: !!about.heardBegging, time: Number.isFinite(about.minutes) ? about.minutes : 720, rng,
+    });
+    purse.asked += 1;
+    purse.gave += got.gives;
+    purses.set(who, purse);
+    const voice = voiceOf(role);
+    const l = lineFor(MONEY, got.group, voice) || lineFor(MONEY, 'no', voice);
+    const n = got.gives === 1 ? 'one credit' : `${NUMBER_WORDS[got.gives] || got.gives} credits`;
+    const line = sentenceCase(say(`m:${l.key}`, l.lines, { ...vars, n }, saidBy(history)));
+    const fx = { asked: true };
+    if (got.gives) fx.credits = got.gives;
+    if (got.item) fx.item = got.item;
+    if (got.suspect) fx.suspect = got.suspect;
+    if (got.trust) fx.trust = got.trust;
+    const walks = (got.group === 'wristband' || (got.group === 'annoyed' && askedToday >= 2)) && leaves(char.id);
+    return out(line, 'money', walks ? 'leaves' : '', fx);
+  }
+
+  // --- "Will you turn back with me tomorrow?" ---
+  function planReply(char, role, about) {
+    const voice = voiceOf(role);
+    let group = 'lost';
+    const fx = {};
+    if (about.plan) {
+      const trust = Number(about.trust) || 0;
+      if (WATCHING.has(role)) {
+        group = role === 'official' ? 'official' : 'unsure';
+        if (role === 'official') fx.suspect = 15;
+      } else if (role === 'child') group = 'afraid';
+      else if (trust >= 2 && about.mood !== 'nervous' && !about.observerNear) {
+        group = 'agree';
+        fx.plan = true;
+      } else group = trust >= 2 ? 'afraid' : 'unsure';
+    }
+    const l = lineFor(PLAN, group, voice) || lineFor(PLAN, 'lost', voice);
+    return out(take(`p:${l.key}`, list(l.lines)), 'plan', '', fx);
+  }
+
+  // --- A greeting from somebody who remembers the player, or has heard of them ---
+  // about.knows: [{ fact, by, days, vague }] (src/game/memory.js about()). Only what is there is said.
+  function rememberLine(char, role, about) {
+    const known = Array.isArray(about.knows) ? about.knows.filter((k) => k && Object.hasOwn(MEMORY_FACTS, k.fact)) : [];
+    if (!known.length || char.machine || char.home) return '';
+    const person = about.person || char.id;
+    const voice = voiceOf(role);
+    const ranked = known.slice().sort((a, b) => MEMORY_FACTS[b.fact] - MEMORY_FACTS[a.fact] || (a.days || 0) - (b.days || 0));
+    for (const k of ranked) {
+      if (greeted.has(`${person}|${k.fact}`)) continue;
+      let lines = [];
+      const vars = { when: WHEN[Math.min(2, Math.max(0, Number(k.days) || 0))] };
+      if (k.by === 'self' || !k.by) {
+        const g = GREET_SELF[k.fact] || {};
+        lines = list(g[voice]).length ? g[voice] : voice === 'kid' || voice === 'official' ? [] : list(g.grown);
+      } else if (k.vague) {
+        const g = GREET_VAGUE[TONE[k.fact] || 'odd'];
+        lines = list(g[voice === 'teen' ? 'grown' : voice]).length ? g[voice === 'teen' ? 'grown' : voice] : list(g.grown);
+        if (voice === 'official') lines = [];
+      } else {
+        const g = GREET_HEARD[k.fact] || {};
+        lines = list(g[voice]).length ? g[voice] : voice === 'kid' || voice === 'official' ? [] : list(g.grown);
+        const whoList = WHO[k.by] || WHO.friend;
+        const teller = list(whoList[voice]).length ? whoList[voice] : list(whoList.grown).length ? whoList.grown : Object.values(whoList).flat();
+        vars.who = teller[Math.floor(rng() * teller.length) % teller.length];
+      }
+      const fresh = list(lines).map((l) => fill(l, vars)).filter((l) => l && !usedGreetings.has(l));
+      if (!fresh.length) continue;
+      const line = fresh[Math.floor(rng() * fresh.length) % fresh.length];
+      usedGreetings.add(line);
+      greeted.add(`${person}|${k.fact}`);
+      return line;
+    }
+    return '';
+  }
+
+  // --- Quick things to say, for players who would rather not type ---
+  function suggestions(id, { about = {}, history = [] } = {}) {
+    const char = character(id);
+    if (!char || char.only) return [];
+    about = about && typeof about === 'object' ? about : {};
+    const mine = (Array.isArray(history) ? history : []).filter((h) => h && h.who === 'you' && !h.when).map((h) => String(h.text || ''));
+    const said = (test) => mine.some(test);
+    const pick = (ids) => ids.map((k) => ({ ...SUGGEST[k] }));
+    if (char.machine) return pick(['time', 'due', 'concern'].filter((k) => !said((t) => t === SUGGEST[k].text)));
+    const role = roleOf(char, about);
+    const asked = {
+      who: said((t) => ['who', 'name'].includes(intentOf(t))),
+      how: said((t) => intentOf(t) === 'how'),
+      doing: said((t) => ['doing', 'going'].includes(intentOf(t))),
+      money: said(asksForMoney),
+      tiles: said((t) => /\btiles?\b/.test(canon(t))),
+      okafor: said((t) => /\bokafor\b/.test(canon(t))),
+      wall: said((t) => /\bwall\b/.test(canon(t))),
+      plan: said(asksPlan),
+      school: said((t) => intentOf(t) === 'school'),
+    };
+    const heard = Array.isArray(about.heard) ? about.heard : [];
+    const first = [];
+    if (about.plan && role !== 'child' && !asked.plan) first.push('plan');
+    if (heard.includes('okafor') && !asked.okafor) first.push('okafor');
+    const kidish = role === 'child' || role === 'student';
+    const rest = ['who', 'money', 'tiles', kidish ? 'school' : 'doing', 'how', 'wall'].filter((k) => !asked[k] && !first.includes(k));
+    // A different few after every reply.
+    const turn = mine.length;
+    const turned = rest.length ? rest.map((_, i) => rest[(i + turn) % rest.length]) : [];
+    // "Who are you?" first, while they are a stranger.
+    if (!asked.who && turn === 0) turned.sort((a, b) => (b === 'who') - (a === 'who'));
+    const ids = [...first, ...turned].slice(0, 4);
+    if (ids.length < 2) ids.push('bye');
+    return pick(ids);
+  }
+
   function reply(id, text, opts) {
     try {
       return answer(id, text, opts);
@@ -549,6 +729,9 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     const found = t && !char.machine ? forbiddenIn(text) : null;
     if (found) return forbidden(char, role, found, { place, about, history, vars, text });
 
+    if (t && !char.machine && !char.home && asksPlan(text)) return planReply(char, role, about);
+    if (t && !char.machine && !char.home && asksForMoney(text)) return moneyReply(char, role, about, history, vars);
+
     let intent = t ? intentOf(text) : '';
     if (intent && about.errand && !SOCIAL.has(intent) && remembered(t, about.errand) && !['time', 'day'].includes(intent)) intent = 'remember';
     if (!intent && about.errand && remembered(t, about.errand)) intent = 'remember';
@@ -565,7 +748,7 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
         const tired = same >= 2;
         const own = char[tired ? 'fedUp' : 'again'];
         const lines = list(own).length ? own : (tired ? FED_UP : AGAIN)[role] || (tired ? FED_UP : AGAIN).adult;
-        const act = tired && canLeave(char.id) && !char.home ? 'leaves' : '';
+        const act = tired && leaves(char.id) && !char.home ? 'leaves' : '';
         return out(say(`${char.id}/${role}/${tired ? 'fed' : 'again'}`, lines, vars), key.slice(2), act, tired ? {} : {});
       }
     }
@@ -648,6 +831,9 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       pushed.clear();
       admitted.clear();
       logged.concerns = 0;
+      purses.clear();
+      usedGreetings.clear();
+      greeted.clear();
     },
     name: (id) => (character(id) ? character(id).name || '' : ''),
     hint: (id) => (character(id) ? character(id).hint || '' : ''),
@@ -705,7 +891,14 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
     // Why this line is not ordinary talk ('' when it is).
     reason: (text) => safeClassify(classify, text),
 
-    canLeave,
+    canLeave: leaves,
+
+    // Two to four { label, text } for buttons under the talk box, from what has been said so far.
+    // about.heard: names the player knows ('okafor'); about.plan: the player has worked it out.
+    suggestions,
+
+    // What this person now knows about the player from one line and its reply. -> [fact ids]
+    learned: (id, text, replyGot) => (character(id) && !character(id).only ? learnedFrom(text, replyGot) : []),
 
     // -> { text, act, reason }, or null for ordinary talk and for people with one line only.
     // history is the conversation so far, without this line.
@@ -724,7 +917,8 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       // Keyed by the list itself, so lists shared between reasons share their turn too.
       const line = take(lines, list(lines));
       if (!line) return null;
-      return { text: line, act: actFor(reason, often, id), reason };
+      const act = actFor(reason, often, id);
+      return { text: line, act: act === 'leaves' && !leaves(id) ? '' : act, reason };
     },
 
     // The first thing they say. A person met earlier today remembers you; somebody who should
@@ -736,6 +930,8 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       about = about && typeof about === 'object' ? about : {};
       const role = roleOf(char, about);
       const vars = momentOf(about);
+      const remembered = rememberLine(char, role, about);
+      if (remembered) return remembered;
       if (Number(about.met) >= 2) {
         const met = list(char.metAgain).length ? char.metAgain : role && ((ROLE_LINES[role] || {}).metAgain || COMMON.metAgain);
         const line = met && say(`${char.id}/${role}/met`, met, vars);

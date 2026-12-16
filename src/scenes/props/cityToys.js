@@ -22,7 +22,7 @@ import {
 const SQ = CITY.SQUARE;
 export const TOY_PLACES = {
   // The north-east corner of the square, against the blank side of the first house on street B.
-  phone: { x: 7.5, z: SQ.z1 + 0.5, rotY: 0, w: 1.0, d: 1.0 },
+  phone: { x: 7.5, z: SQ.z1 + 0.5, rotY: 0, w: 1.0, d: 1.0, name: 'the square' },
   // The east side of the square, between two ground-floor windows.
   vending: { x: SQ.x1 - 0.45, z: -39, rotY: -Math.PI / 2, w: 0.9, d: 0.75 },
   // The west side of the square, across from it.
@@ -142,7 +142,11 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
     phone.level = 0;
     lampMat.color.copy(LIGHT_OFF);
   };
-  spot('phone', worldOf(tm, 0, 1.45, -0.2), () => (phone.busy > clock ? '' : TOY_LABELS.phone), () => {
+  // In the whole game the box is one of the city's seven, with a number and a dial
+  // (./phoneBoxes.js); it rings with them, and answering it is their business.
+  const cityLine = typeof io.phone === 'function';
+  spot('phone', worldOf(tm, 0, 1.45, -0.2), () => (phone.busy > clock || (cityLine && io.ringing?.() === 'square') ? '' : TOY_LABELS.phone), () => {
+    if (cityLine) return void io.phone('square', { name: TOY_PLACES.phone.name });
     if (phone.busy > clock) return;
     sound().phoneUp?.();
     if (phone.ringing) {
@@ -379,6 +383,8 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
           sound().ring?.(level);
         }
         lampMat.color.copy(Math.floor(phone.ringT * 3) % 2 ? LIGHT_ON : LIGHT_OFF);
+      } else if (cityLine) {
+        lampMat.color.copy(io.ringing?.() === 'square' && Math.floor(clock * 3) % 2 ? LIGHT_ON : LIGHT_OFF);
       } else if (dist < RING_NEAR && phone.busy <= clock) {
         phone.wait -= step;
         if (phone.wait <= 0) {

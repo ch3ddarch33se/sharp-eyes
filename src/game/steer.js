@@ -30,6 +30,8 @@ const W_CLOSE = 1.5; // closing in on somebody already too near
 const W_SIDE = 2.5; // passing the player on the other side from the one chosen
 const W_RIGHT = 0.25; // a slight wish to keep to the right, so two people meeting choose alike
 
+const OPEN_T = 0.5; // s: how far ahead a gap that is opening is judged
+
 export const ACCEL = 3.0; // m/s per second, at most
 export const TURN = 3.5; // radians a second, at most (about 200 degrees)
 
@@ -141,7 +143,11 @@ export function createSteer({ max = 24 } = {}) {
         const cx = rx + wx * t;
         const cz = rz + wz * t;
         const dc = Math.hypot(cx, cz);
-        if (dc < gap) sc += wt * W_HIT * ((gap - dc) / gap) * (0.25 + (0.75 * (H - t)) / H);
+        // Already too near and drawing apart: what counts is how near they will still be in a
+        // moment, so that stepping away scores better than standing there.
+        let dh = dc;
+        if (t === 0 && d0 < gap && rw > 0) dh = Math.hypot(rx + wx * OPEN_T, rz + wz * OPEN_T);
+        if (dh < gap) sc += wt * W_HIT * ((gap - dh) / gap) * (0.25 + (0.75 * (H - t)) / H);
         if (d0 < gap && rw < 0) sc += (wt * W_CLOSE * (-rw / (d0 || 1e-3)) * (gap - d0)) / gap;
         const isP = nb[o + 7] > 0;
         if (dc < gap * 1.5) {

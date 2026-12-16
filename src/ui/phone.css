@@ -1,0 +1,412 @@
+/* The receiver: a telephone's face, close up. Sized in em so it follows --ui-scale through #ui's
+   font-size. Sits with the close-ups (15) but over them, under panels (30). */
+.ph-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1em;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.7));
+  pointer-events: auto;
+  cursor: default;
+}
+
+.ph {
+  display: flex;
+  flex-direction: column;
+  width: min(46em, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.9em 1.1em 0.8em;
+  border-radius: 0.9em;
+  border-top: 3px solid var(--sign);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 30%),
+    #15191a;
+  box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: var(--paper);
+  animation: ph-up 180ms ease-out;
+}
+
+@keyframes ph-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.8em) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ph-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8em;
+  padding-bottom: 0.6em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ph-title {
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--sign);
+}
+
+.ph-where {
+  flex: 1 1 auto;
+  font-size: 0.72em;
+  letter-spacing: 0.14em;
+  color: #9aa4a6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ph-hang,
+.ph-again {
+  flex: 0 0 auto;
+  padding: 0.35em 0.9em;
+  border: 2px solid #c2473a;
+  border-radius: 2em;
+  background: transparent;
+  color: #ffb3a8;
+  font: inherit;
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.ph-hang::after {
+  content: ' · ESC';
+  opacity: 0.6;
+  font-weight: 400;
+}
+
+.ph-hang:hover,
+.ph-hang:focus-visible {
+  background: #c2473a;
+  color: #fff;
+  outline: none;
+}
+
+.ph-main {
+  display: grid;
+  grid-template-columns: 14.5em 1fr;
+  gap: 1.2em;
+  padding-top: 0.9em;
+  min-height: 0;
+}
+
+/* --- The telephone's face --- */
+.ph-set {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8em;
+  padding: 0.9em;
+  border-radius: 0.8em;
+  background: linear-gradient(160deg, #2b3532, #1c2321 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.ph-screen {
+  padding: 0.5em 0.7em 0.45em;
+  border-radius: 0.4em;
+  background: #0b0e0d;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.ph-digits {
+  display: flex;
+  justify-content: space-between;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 1.9em;
+  line-height: 1.1;
+}
+
+.ph-slot {
+  width: 1.1em;
+  text-align: center;
+  color: #3b3a2c;
+}
+
+.ph-slot.on {
+  color: #ffc552;
+  text-shadow: 0 0 0.35em rgba(255, 180, 60, 0.55);
+}
+
+.ph-status {
+  margin-top: 0.2em;
+  font-size: 0.62em;
+  letter-spacing: 0.24em;
+  color: #7c8a84;
+}
+
+.ph-ringing .ph-status,
+.ph-engaged .ph-status {
+  color: #ffc552;
+  animation: ph-blink 1s steps(2, start) infinite;
+}
+
+.ph-talk .ph-status {
+  color: #8fd3a6;
+}
+
+@keyframes ph-blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.ph-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.55em;
+  justify-items: center;
+}
+
+.ph-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 3.4em;
+  height: 3.4em;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fbf7ea, #e2dac3 60%, #c9bfa4);
+  box-shadow: 0 0.18em 0 #8e866f, 0 0.3em 0.6em rgba(0, 0, 0, 0.45);
+  color: #1d1f1e;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 60ms ease-out, box-shadow 60ms ease-out;
+}
+
+.ph-key:hover {
+  background: radial-gradient(circle at 35% 30%, #fffdf4, #ebe3cd 60%, #d3c9ae);
+}
+
+.ph-key:focus-visible {
+  outline: 2px solid var(--sign);
+  outline-offset: 2px;
+}
+
+.ph-key:active {
+  transform: translateY(0.14em);
+  box-shadow: 0 0.04em 0 #8e866f, 0 0.12em 0.3em rgba(0, 0, 0, 0.45);
+}
+
+.ph-n {
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ph-l {
+  min-height: 0.9em;
+  margin-top: 0.15em;
+  font-size: 0.5em;
+  letter-spacing: 0.14em;
+  color: #6b6553;
+}
+
+.ph-key-sym {
+  opacity: 0.7;
+}
+
+/* --- What is said --- */
+.ph-talk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 15em;
+}
+
+.ph-who {
+  min-height: 1.2em;
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--sign);
+}
+
+.ph-lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0.4em 0 0.6em;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.ph-line {
+  margin: 0 0 0.45em;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-size: 1.08em;
+  line-height: 1.42;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.ph-sfx {
+  font-style: italic;
+  color: #9fa9ab;
+}
+
+.ph-mine {
+  font-family: inherit;
+  font-size: 0.92em;
+  text-align: right;
+  color: #cfe0d6;
+}
+
+.ph-tag {
+  margin-right: 0.5em;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7fae92;
+}
+
+.ph-ghost {
+  visibility: hidden;
+}
+
+.ph-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+
+.ph-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.45em 0.7em;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.45em;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.92em;
+  text-align: left;
+  cursor: pointer;
+  animation: ph-in 160ms ease-out both;
+}
+
+.ph-opt:nth-child(2) { animation-delay: 50ms; }
+.ph-opt:nth-child(3) { animation-delay: 100ms; }
+.ph-opt:nth-child(4) { animation-delay: 150ms; }
+
+@keyframes ph-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.4em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ph-opt:hover,
+.ph-opt:focus-visible {
+  border-color: var(--sign);
+  background: rgba(242, 195, 24, 0.12);
+  outline: none;
+}
+
+.ph-opt-n {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: #e6dec6;
+  color: #1d1f1e;
+  font-weight: 700;
+  font-size: 0.85em;
+}
+
+.ph-again {
+  align-self: flex-start;
+  margin-top: 0.3em;
+  border-color: var(--sign);
+  color: var(--sign);
+}
+
+.ph-again:hover,
+.ph-again:focus-visible {
+  background: rgba(242, 195, 24, 0.15);
+  outline: none;
+}
+
+.ph-off {
+  display: none;
+}
+
+.ph-hint {
+  margin-top: 0.7em;
+  font-size: 0.66em;
+  letter-spacing: 0.06em;
+  color: #7d8789;
+  text-align: center;
+}
+
+/* Captions wait out of sight while the receiver is up. */
+#ui:has(.ph-layer) .cap {
+  opacity: 0;
+}
+
+/* Narrow windows: the keypad above the words, a little smaller. */
+@media (max-width: 720px) {
+  .ph-main {
+    grid-template-columns: 1fr;
+  }
+  .ph-set {
+    max-width: 15em;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .ph-talk {
+    min-height: 9em;
+  }
+}
+
+/* Short windows: smaller keys so the whole telephone fits. */
+@media (max-height: 640px) {
+  .ph-key {
+    width: 2.7em;
+    height: 2.7em;
+  }
+  .ph-pad {
+    gap: 0.35em;
+  }
+  .ph-digits {
+    font-size: 1.5em;
+  }
+  .ph-talk {
+    min-height: 10em;
+  }
+  .ph-main {
+    grid-template-columns: 12em 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph,
+  .ph-opt {
+    animation: none;
+  }
+  .ph-ringing .ph-status,
+  .ph-engaged .ph-status {
+    animation: none;
+  }
+}

@@ -196,3 +196,72 @@
     opacity: 0.6;
   }
 }
+
+/* Quick things to say: small, quiet buttons under the input, never over the conversation. */
+.tb-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  flex: 0 0 auto;
+  margin-top: 0.45em;
+}
+
+.tb-quick.off,
+.tb-row.off ~ .tb-quick {
+  display: none;
+}
+
+.tb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.28em 0.7em 0.28em 0.35em;
+  border: 1px solid rgba(242, 195, 24, 0.45);
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.tb-chip:hover,
+.tb-chip:focus-visible {
+  border-color: var(--sign);
+  background: rgba(242, 195, 24, 0.16);
+  outline: none;
+}
+
+.tb-key {
+  display: inline-block;
+  min-width: 1.35em;
+  padding: 0.05em 0;
+  border-radius: 0.7em;
+  background: rgba(242, 195, 24, 0.85);
+  color: #17140a;
+  font-size: 0.85em;
+  font-weight: 700;
+  text-align: center;
+}
+
+.busy .tb-chip {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* An earlier talk: faint, so the new one stands out. */
+.tb-old {
+  opacity: 0.5;
+  font-size: 0.85em;
+}
+
+.tb-mark {
+  margin: 0.4em 0 0.1em;
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8f989d;
+  text-align: left;
+}

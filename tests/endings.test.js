@@ -81,7 +81,7 @@ for (const id of ENDING_ORDER) {
       assert.ok(Number.isFinite(controls.x) && Number.isFinite(controls.z) && Number.isFinite(controls.yaw), 'the view stays somewhere real');
     }
     assert.equal(done, id);
-    assert.ok(t >= 12 && t <= 25.5, `${id} lasted ${t.toFixed(1)} s`);
+    assert.ok(t >= 12 && t <= (id === 'withdrawn' ? 28.5 : 25.5), `${id} lasted ${t.toFixed(1)} s`);
     assert.ok(most < 40, `${id} drew ${most} meshes`);
     assert.deepEqual(log.captions, ENDINGS[id].captions.map((c) => c.text), 'every caption, in order');
     assert.equal(log.fade, 1, 'the screen is black for the card');

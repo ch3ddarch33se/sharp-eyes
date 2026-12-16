@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from './cityPlan.js';
 import { signTexture, clamp } from './cityKit.js';
-import { makePath, pathAt, poseAt, place, markZebras, makeCar, stepCars, outOfBox, carsWanted, jobOut, parkedWanted, busWait, nearRect, BUS_NEAR, SIDE_GAP } from '../../game/traffic.js';
+import { makePath, pathAt, poseAt, place, markZebras, markConflicts, makeCar, stepCars, outOfBox, carsWanted, jobOut, parkedWanted, busWait, nearRect, BUS_NEAR, SIDE_GAP } from '../../game/traffic.js';
 import { darkness } from '../../game/week.js';
 import {
   TRAFFIC_LABELS as LABEL, TRAFFIC_SPEAKERS as WHO, PLATES, BLOCKED_LINES, BLOCKED_NOTED, HORN_TEXT, LIFT_LINES,
@@ -46,6 +46,11 @@ export function trafficPaths() {
   const outer = makePath([[L.westSouth, L.southEast], [L.eastNorth, L.southEast], [L.eastNorth, L.northWest], [L.westSouth, L.northWest]], { radius: 6 });
   const bus = makePath([[-AV - 0.9, SR + 0.8], [AV + 0.9, SR + 0.8], [AV + 0.9, NR - 0.8], [-AV - 0.9, NR - 0.8]], { radius: 10 });
   for (const p of [ring, outer, bus]) markZebras(p, ZEBRAS);
+  // How far each may swing toward the middle line to pass somebody: the bus, a little over the
+  // line already, not at all; the ring only a little, as the bus comes the other way beside it.
+  ring.swingIn = 0.3;
+  outer.swingIn = 0.5;
+  bus.swingIn = 0;
   return { ring, outer, bus };
 }
 
@@ -154,11 +159,14 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     vehicles.push({ id: `parked${i}`, f: p, type: p.type, sh: vehicleSize(p.type), car: null, colour: p.colour, plate: p.plate, parked: true, here: true, x: p.x, z: p.z, yaw: p.yaw });
   });
   const busShape = vehicleSize('bus');
-  const busCar = makeCar(paths.bus, 0, { L: busShape.L, W: busShape.W, cruise: 4.2, rear: busShape.rear, front: busShape.front });
+  const busCar = makeCar(paths.bus, 0, { L: busShape.L, W: busShape.W, cruise: 4.2, rear: busShape.rear, front: busShape.front, swingOut: 0.3 });
   const busVeh = { id: 'bus', f: { type: 'bus', job: 'bus' }, type: 'bus', sh: busShape, car: busCar, colour: '#e6e1cf', glass: '#2e3a40', plate: 13, parked: false, here: true, bus: true };
   vehicles.push(busVeh);
   cars.push(busCar);
   carVeh.push(busVeh);
+  // Where the paths cross at the corners (a long body swings across the other lanes): one path at
+  // a time there. Worked out from the longest vehicle on each.
+  markConflicts(Object.values(paths).map((path) => ({ path, car: cars.filter((c) => c.path === path).sort((a, b) => b.L - a.L)[0] })).filter((p) => p.car));
   for (const v of vehicles) {
     v.door = 0; // the bus door: 0 shut, 1 open
     v.window = 0; // the driver's window: 0 up, 1 down
@@ -397,6 +405,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
         for (const o of cars) if (o !== car && o.on && Math.hypot(o.x - spotAt.x, o.z - spotAt.z) < 10) room = false;
         if (!room) continue;
         car.off = 0;
+        car.offV = 0;
         place(car);
       }
       car.on = out;
@@ -487,12 +496,15 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   function unstick(dt, px, pz, yaw) {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (!c.on || c.hold || c.v > 0.3 || c.forPerson === 0 || c.stopAt >= 0) {
+      const behindBus = c.blocker >= 0 && cars[c.blocker].hold;
+      if (!c.on || c.hold || c.v > 0.3 || c.forPerson === 0 || c.stopAt >= 0 || behindBus) {
         stuckT[i] = 0;
         continue;
       }
       stuckT[i] += dt;
-      if (stuckT[i] < 9 || seen(c.x, c.z, px, pz, yaw, 30)) continue;
+      // Waiting its turn at a corner is a reason; it is moved on only if that lasts far too long.
+      const turn = c.waitGroup || (c.blocker >= 0 && cars[c.blocker].waitGroup);
+      if (stuckT[i] < (turn ? 25 : 9) || seen(c.x, c.z, px, pz, yaw, 30)) continue;
       // Find a clear place 12 to 40 m on, out of sight too.
       for (let ahead = 12; ahead <= 40; ahead += 4) {
         poseAt(c, c.s + ahead, 0, spotAt);
@@ -502,7 +514,10 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
         for (let k = 0; k < near.n && room; k++) if (Math.hypot(near.x[k] - spotAt.x, near.z[k] - spotAt.z) < c.L) room = false;
         if (!room) continue;
         c.s = c.path.closed ? (c.s + ahead) % c.path.length : c.s + ahead;
+        c.waitGroup = null;
+        c.waitSince = -1;
         c.off = 0;
+        c.offV = 0;
         place(c);
         stuckT[i] = 0;
         carVeh[i].dirty = true;
@@ -517,7 +532,7 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     const dz = z - pz;
     const d = Math.hypot(dx, dz);
     if (d < 14) return true;
-    if (d > far * 2.2) return false;
+    if (d > Math.max(far * 2.2, 100)) return false; // a car is still a car at 80 m down a straight road
     if (!Number.isFinite(yaw)) return d < far;
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / d > 0.35;
   }
@@ -648,16 +663,22 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
   // them all. For the crowd, who wait or walk round. The space of a car on the road is a bit more
   // than its side room in the rules: somebody waiting beside it never holds it up.
   const ROAD_ROOM = SIDE_GAP + 0.2;
-  const PARKED_ROOM = 0.1;
+  const PARKED_ROOM = 0.3; // somebody's shoulder, not their middle
   function inside(x, z) {
     let deep = 0;
     for (const v of vehicles) {
       if (!shown(v)) continue;
       const cx = v.parked ? v.x : v.car.x;
       const cz = v.parked ? v.z : v.car.z;
-      if (Math.abs(cx - x) > 7 || Math.abs(cz - z) > 7) continue;
+      if (Math.abs(cx - x) > 13 || Math.abs(cz - z) > 13) continue;
       const room = v.parked ? PARKED_ROOM : ROAD_ROOM;
-      if (!outOfBox(cx, cz, v.parked ? v.yaw : v.car.yaw, v.sh.L, v.sh.W, x, z, room, pushed)) continue;
+      const yaw = v.parked ? v.yaw : v.car.yaw;
+      // A car on the move also takes the road it is about to cover, so nobody steps out under it.
+      const ext = v.parked ? 0 : Math.min(6, v.car.v * 1.5);
+      const ex = cx + Math.sin(yaw) * ext * 0.5;
+      const ez = cz + Math.cos(yaw) * ext * 0.5;
+      if (Math.abs(ex - x) > 7 + ext || Math.abs(ez - z) > 7 + ext) continue;
+      if (!outOfBox(ex, ez, yaw, v.sh.L + ext, v.sh.W, x, z, room, pushed)) continue;
       deep = Math.max(deep, Math.hypot(pushed.x - x, pushed.z - z));
     }
     return deep;
@@ -731,6 +752,10 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
       c.off = 0;
       c.blocker = -1;
       c.brake = 0;
+      c.offV = 0;
+      c.claims.fill(0);
+      c.waitGroup = null;
+      c.waitSince = -1;
       place(c);
     });
     // The bus starts round the far side, a little under a minute from the stop.
@@ -738,6 +763,11 @@ export function createTraffic(kit, { io = {}, rng = null, people = null, parts =
     busCar.v = 0;
     busCar.hold = false;
     busCar.stopAt = -1;
+    busCar.off = 0;
+    busCar.offV = 0;
+    busCar.claims.fill(0);
+    busCar.waitGroup = null;
+    busCar.waitSince = -1;
     place(busCar);
     bus.state = 'driving';
     bus.stopping = false;

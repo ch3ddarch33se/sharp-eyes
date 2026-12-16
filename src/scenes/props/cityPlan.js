@@ -41,7 +41,6 @@ export const CITY = {
   LOCKERS: { x0: -9, x1: -5 },
   LAMP_X: 3.0,
   LAMP_SIGN_Y: 2.3,
-  FAR_WALL: 140,
   MARGIN: 0.45, // how far the player is kept from walls
 
   // --- The avenues and what is at the end of each road ---

@@ -53,3 +53,10 @@ export const CREW_LINES = [
   'That one\'s a bit thin. Go over it.', // NEW
   'Cones next.', // NEW
 ];
+
+// When the player stands in their way with the cart.
+export const EXCUSE_LINES = [
+  'Mind your feet. Cart coming through.', // NEW
+  'Excuse me. It doesn\'t steer.', // NEW
+  'If you could just... thank you.', // NEW
+];

@@ -23,11 +23,12 @@ export const PERSON_GAP = 2.5; // where a car stops short of a person
 export const HARD_GAP = 0.7; // never closer than this to a person ahead, braking or not
 export const SIDE_GAP = 0.35; // nor this close beside one
 const SWING_IN = 0.3; // how far a car will swing toward the middle line to pass somebody (each path may say less or more)
-const SWING_OUT = 0.55; // and toward the kerb (never on a bend: the body would ride up onto the pavement)
+const SWING_OUT = 0.4; // and toward the kerb (never on a bend: the body would ride up onto the pavement)
 const SWING_RATE = 0.25; // metres sideways for every metre along, at most: it steers across, it never slides
 const MAX_BANDS = 12;
 const bands = { n: 0, lo: new Float32Array(MAX_BANDS), hi: new Float32Array(MAX_BANDS), d: new Float32Array(MAX_BANDS), k: new Int16Array(MAX_BANDS) };
 const CAR_GAP = 2.2; // bumper to bumper, queueing
+const near = new Int16Array(64); // the people close enough to one car to matter, this step
 const BODY_GAP = 0.05; // two bodies never come closer than this, whatever else happens
 export const MAX_ZONES = 64; // places where two paths cross (corners where a long body swings across)
 
@@ -160,10 +161,13 @@ export function pathAt(path, s, out) {
 // of the body { x, z, yaw } and the steering of its front wheels into `out`.
 export function poseAt(c, s, off, out) {
   pathAt(c.path, s, out);
-  const sn = Math.sin(out.yaw);
-  const cs = Math.cos(out.yaw);
-  out.x += sn * c.ra + cs * off;
-  out.z += cs * c.ra - sn * off;
+  // The rear axle, swung `off` to the side of the line.
+  out.x += Math.cos(out.yaw) * off;
+  out.z -= Math.sin(out.yaw) * off;
+  // Swinging across, the body points the way it is going, turning about its rear axle.
+  if (c.offV) out.yaw += Math.atan2(c.offV, Math.max(c.v, 1.5));
+  out.x += Math.sin(out.yaw) * c.ra;
+  out.z += Math.cos(out.yaw) * c.ra;
   out.steer = Math.atan(c.wb * out.turn);
   return out;
 }
@@ -363,7 +367,10 @@ export function markConflicts(list) {
       const g = path.groups[path.groups.length - 1];
       if (g && c.s0 - g.s0 <= g.len + 6) {
         g.len = Math.max(g.len, c.s0 + c.len - g.s0);
-        g.list.push(c);
+        // The same zone twice (the body leaves it and comes back): one stretch.
+        const same = g.list.find((q) => q.zone === c.zone);
+        if (same) same.len = Math.max(same.len, c.s0 + c.len - same.s0);
+        else g.list.push(c);
       } else path.groups.push({ s0: c.s0, len: c.len, list: [c] });
     }
     // The last group may run on round the end into the first.
@@ -372,7 +379,11 @@ export function markConflicts(list) {
       const last = path.groups[path.groups.length - 1];
       if (first.s0 + path.length - last.s0 <= last.len + 6) {
         last.len = Math.max(last.len, first.s0 + path.length + first.len - last.s0);
-        last.list.push(...first.list);
+        for (const c of first.list) {
+          const same = last.list.find((q) => q.zone === c.zone);
+          if (same) same.len = Math.max(same.len, c.s0 + path.length + c.len - same.s0);
+          else last.list.push(c);
+        }
         path.groups.shift();
       }
     }
@@ -400,6 +411,11 @@ function crossings(cars, i, held, waited, clock, roomAhead) {
     }
   }
   const reach = (c.v * c.v) / (2 * EASE) + 4;
+  // No longer waiting where it is no longer (moved on out of sight, say).
+  if (c.waitGroup && along(P, c.s, c.waitGroup.s0) > reach + 2 && along(P, c.waitGroup.s0, c.s) >= c.waitGroup.len) {
+    c.waitGroup = null;
+    c.waitSince = -1;
+  }
   for (const g of P.groups) {
     const e = along(P, c.s, g.s0);
     const inside = along(P, g.s0, c.s) < g.len;
@@ -418,8 +434,12 @@ function crossings(cars, i, held, waited, clock, roomAhead) {
       }
     }
     if (mine) continue;
-    // Room on the far side: never stop half across.
-    if (free && !inside && roomAhead < e + g.len) free = false;
+    // Room on the far side: never stop half across. (Waiting for room is not waiting for the
+    // others: it keeps nobody else from going.)
+    if (free && !inside && roomAhead < e + g.len) {
+      gap = Math.min(gap, e - 0.3);
+      continue;
+    }
     if (free || inside) {
       for (const z of g.list) {
         if (c.claims[z.zone]) continue;
@@ -465,11 +485,9 @@ export function stepCars(cars, dt, people, busy) {
       continue;
     }
     place(c);
-    const cs = c.path.conflicts;
-    if (!cs) continue;
-    for (const z of cs) {
-      if (c.claims[z.zone]) held[z.zone * 8 + z.side]++;
-    }
+    const gs = c.path.groups;
+    if (!gs) continue;
+    for (const g of gs) for (const z of g.list) if (c.claims[z.zone]) held[z.zone * 8 + z.side]++;
     if (c.waitGroup) {
       for (const z of c.waitGroup.list) {
         const k = z.zone * 8 + z.side;
@@ -524,9 +542,9 @@ export function stepCars(cars, dt, people, busy) {
     // The smallest swing that clears everybody, if there is one.
     let best = NaN;
     // On a bend (anywhere under the body) it keeps to its line.
-    const bend = speedAt(P, c.s - c.rb) < 50 || speedAt(P, c.s) < 50 || speedAt(P, c.s + c.fb) < 50 || speedAt(P, c.s + c.fb + 3) < 50;
-    const swingOut = bend ? Math.min(0, c.off) : c.swingOut;
-    const swingIn = bend ? Math.max(0, c.off) : c.swingIn;
+    const bend = bendAt(P, c.s - c.rb) || bendAt(P, c.s) || bendAt(P, c.s + c.fb * 0.5) || bendAt(P, c.s + c.fb) || bendAt(P, c.s + c.fb + 3) || bendAt(P, c.s + c.fb + 6);
+    const swingOut = bend ? 0 : c.swingOut;
+    const swingIn = bend ? 0 : c.swingIn;
     const tryOff = (o) => {
       if (o < -swingOut - 1e-6 || o > swingIn + 1e-6) return;
       for (let b = 0; b < bands.n; b++) if (o > bands.lo[b] && o < bands.hi[b]) return;
@@ -561,6 +579,56 @@ export function stepCars(cars, dt, people, busy) {
       if (g < gap) {
         gap = g;
         c.forPerson = firstK;
+      }
+    }
+    // The body itself, where it is about to be: on a bend the nose and the tail swing out over
+    // ground the line never passes, so whoever stands there is seen in time and the car slows
+    // to a stop instead of stopping dead.
+    {
+      let nc = 0;
+      const far = look + c.L;
+      for (let k = 0; k < people.n && nc < near.length; k++) {
+        const dx = people.x[k] - c.x;
+        const dz = people.z[k] - c.z;
+        if (dx * dx + dz * dz < far * far) near[nc++] = k;
+      }
+      if (nc) {
+        const sn0 = Math.sin(c.yaw);
+        const cs0 = Math.cos(c.yaw);
+        for (let d = 0.5; d <= look && d - 0.25 < gap; d += d < 6 ? 0.5 : 1) {
+          poseAt(c, c.s + d, c.off, ghost);
+          const sn = Math.sin(ghost.yaw);
+          const cs = Math.cos(ghost.yaw);
+          let hit = -1;
+          for (let q = 0; q < nc; q++) {
+            const k = near[q];
+            const dx = people.x[k] - ghost.x;
+            const dz = people.z[k] - ghost.z;
+            const f = dx * sn + dz * cs;
+            const l = dx * cs - dz * sn;
+            const then = Math.hypot(Math.max(0, Math.abs(f) - c.L / 2), Math.max(0, Math.abs(l) - c.W / 2));
+            const ahead = f > 0 && f < c.L / 2 + HARD_GAP + 0.3 && Math.abs(l) < c.W / 2 + SIDE_GAP + 0.05;
+            if (!ahead && then >= SIDE_GAP + 0.1) continue;
+            // Only if it would bring the body closer than it is now.
+            const ex = people.x[k] - c.x;
+            const ez = people.z[k] - c.z;
+            const fn = ex * sn0 + ez * cs0;
+            const ln = ex * cs0 - ez * sn0;
+            const now = Math.hypot(Math.max(0, Math.abs(fn) - c.L / 2), Math.max(0, Math.abs(ln) - c.W / 2));
+            if (then < now - 0.01) {
+              hit = k;
+              break;
+            }
+          }
+          if (hit >= 0) {
+            const g = d - 0.5;
+            if (g < gap) {
+              gap = g;
+              c.forPerson = hit;
+            }
+            break;
+          }
+        }
       }
     }
     // Other cars ahead, on any path.
@@ -652,7 +720,8 @@ export function stepCars(cars, dt, people, busy) {
     // Swing out, or back in, as it rolls along (steering across, never sliding sideways); never
     // back in onto somebody.
     const most = Math.min(0.9, SWING_RATE * c.v);
-    const vWant = Math.max(-most, Math.min(most, (c.offWant - c.off) * 1.5));
+    const vWant = Math.max(-most, Math.min(most, (c.offWant - c.off) * 0.8)); // (gently: the nose swings out further than the middle)
+    const wasV = c.offV;
     c.offV += Math.max(-1.2 * dt, Math.min(1.2 * dt, vWant - c.offV));
     if (Math.abs(c.offV) > most) c.offV = Math.sign(c.offV) * most;
     let toward = c.off + c.offV * dt;
@@ -660,8 +729,12 @@ export function stepCars(cars, dt, people, busy) {
       toward = c.offWant;
       c.offV = 0;
     }
+    // (The way the body points goes with the swing, so that is checked too.)
     if (!sideClose(c, toward, people) && !sideHits(cars, i, toward)) c.off = toward;
-    else c.offV = 0;
+    else {
+      c.offV = 0;
+      if (sideClose(c, c.off, people) || sideHits(cars, i, c.off)) c.offV = wasV;
+    }
     // Where it is now, for the others this step and for keeping the player out of it.
     if (P.closed) c.s = ((c.s % P.length) + P.length) % P.length;
     place(c);
@@ -673,8 +746,7 @@ export function place(c) {
   poseAt(c, c.s, c.off, spot);
   c.x = spot.x;
   c.z = spot.z;
-  // Swinging across, the body points the way it is going.
-  c.yaw = spot.yaw + (c.offV ? Math.atan2(c.offV, Math.max(c.v, 1)) : 0);
+  c.yaw = spot.yaw;
   c.steer = spot.steer;
   return c;
 }
@@ -707,6 +779,13 @@ function hitsAny(cars, i, at) {
     return true;
   }
   return false;
+}
+
+// Is the path bending at distance s?
+function bendAt(P, s) {
+  if (!P.TURN) return false;
+  const k = P.closed ? (((s % P.length) + P.length) % P.length) / STEP : s / STEP;
+  return Math.abs(P.TURN[Math.max(0, Math.min(P.count - 1, Math.floor(k)))]) > 0.01;
 }
 
 // The careful speed at distance s along a path.

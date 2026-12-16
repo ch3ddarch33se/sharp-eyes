@@ -247,30 +247,169 @@ test('reader: replacing an item calls the old onClose, even one that opens somet
   assert.equal(root.children.length, 0);
 });
 
-test('map: updates redraw without resizing the canvas; resize listener goes on close', () => {
-  const root = new FakeNode('div');
+const { fitView, clampView, zoomAt, minScale, openingView, mapData } = await import('../src/ui/cityMap.js');
+const { BUS_STOPS, BIKE_RACKS, PHONES, LOTS, ROADS, ROAD_NAMES, junctions } = await import('../src/scenes/town/townPlan.js');
+const MAPTEXT = await import('../src/data/map.js');
+const { DIRECTIONS, STREET_SIGNS, WAY_PLACES, WAY_TEXT, LOT_PRINT, LOT_PENCIL, timeWords } = MAPTEXT;
+
+const W = 1280;
+const H = 720;
+
+test('fitView and clampView: a box fits, the scale stays in range, the middle over the city', () => {
+  const v = fitView({ minX: -50, maxX: 50, minZ: -50, maxZ: 50 }, 800, 600, 50);
+  near(v.s, 5);
+  near(v.cx, 0);
+  const far = clampView({ cx: 5000, cz: -5000, s: 0.0001 }, W, H);
+  near(far.s, minScale(W, H));
+  assert.ok(far.cx <= 112 && far.cz >= -205);
+  assert.ok(clampView({ cx: 0, cz: 0, s: 999 }, W, H).s <= 12);
+});
+
+test('zoomAt keeps the point under the mouse where it is', () => {
+  const v = { cx: 0, cz: -40, s: 4 };
+  const px = 900;
+  const py = 200;
+  const before = { x: v.cx + (px - W / 2) / v.s, z: v.cz + (py - H / 2) / v.s };
+  const z = zoomAt(v, 1.5, px, py, W, H);
+  near(z.s, 6);
+  near(z.cx + (px - W / 2) / z.s, before.x, 1e-6);
+  near(z.cz + (py - H / 2) / z.s, before.z, 1e-6);
+});
+
+test('the map opens with the square and the player both in view', () => {
+  for (const me of [{ x: 0, z: 0 }, { x: -90, z: 40 }, { x: 50, z: -140 }]) {
+    const v = openingView(me, W, H, 150);
+    const sx = (x) => W / 2 + (x - v.cx) * v.s;
+    const sy = (z) => H / 2 + (z - v.cz) * v.s;
+    for (const p of [me, { x: 0, z: -41 }]) {
+      assert.ok(sx(p.x) > 0 && sx(p.x) < W && sy(p.z) > 0 && sy(p.z) < H, `${JSON.stringify(me)}: ${p.x},${p.z} in view`);
+    }
+  }
+});
+
+test('mapData: the plan by default, old shapes still understood', () => {
+  const d = mapData({ player: { x: 1, z: 2, yaw: 0.5 }, blocks: [{ minX: 0, maxX: 1, minZ: 0, maxZ: 1 }], places: [{ name: 'Park', x: 1, z: 1, known: true }], been: ['market'] });
+  assert.deepEqual(d.me, { x: 1, z: 2, yaw: 0.5 });
+  assert.equal(d.footprints.length, 1);
+  assert.equal(d.places[0].seen, true);
+  assert.ok(d.been.has('market'));
+  assert.deepEqual(d.stops, BUS_STOPS);
+  assert.deepEqual(d.racks, BIKE_RACKS);
+  assert.equal(d.phones.length, PHONES.length);
+  assert.ok(d.phones.every((p) => p.found === false));
+  const e = mapData();
+  assert.equal(e.me, null);
+  assert.deepEqual(e.roads, ROADS);
+  assert.equal(e.lots, LOTS);
+});
+
+test('every district, road and corner has its words', () => {
+  for (const id of Object.keys(LOTS)) {
+    assert.ok(LOT_PRINT[id], `print for ${id}`);
+    assert.ok(LOT_PENCIL[id], `pencil for ${id}`);
+  }
+  assert.equal(LOT_PRINT.oldQuarter.text, 'RENEWAL IN PROGRESS');
+  assert.equal(LOT_PRINT.allotments.text, 'UNUSED LAND');
+  assert.equal(LOT_PRINT.hospital.look, 'blank');
+  assert.equal(LOT_PRINT.serviceYard.look, 'blank');
+  for (const r of ROADS) assert.ok(ROAD_NAMES[r.id], r.id);
+  assert.equal(STREET_SIGNS.length, junctions().length);
+  const ids = new Set();
+  for (const s of STREET_SIGNS) {
+    assert.ok(!ids.has(s.id));
+    ids.add(s.id);
+    assert.equal(s.names.length, 2);
+    assert.ok(s.names.every(Boolean));
+  }
+  assert.ok(STREET_SIGNS.some((s) => s.names.includes('Middle Road') && s.names.includes('East Avenue') && s.x === 33 && s.z === 19));
+});
+
+test('DIRECTIONS: a short way, with turns the right way round', () => {
+  const a = DIRECTIONS({ x: 33, z: 0 }, 'market');
+  assert.match(a, /^Down East Avenue to .+, then right along Middle Road to the market\./);
+  assert.match(DIRECTIONS('square', 'walk'), /^Through the square to the Daily Walk\./);
+  // Going west along the south road, then south: that is a left turn.
+  assert.match(DIRECTIONS('home', 'market'), /then left down West Avenue|then right down East Avenue/);
+  assert.equal(DIRECTIONS('home', 'home'), WAY_TEXT.here);
+  assert.equal(DIRECTIONS('home', 'the moon'), WAY_TEXT.unknown);
+  assert.equal(DIRECTIONS('works', 'terminus'), DIRECTIONS('works', 'terminus'));
+  for (const from of Object.keys(WAY_PLACES)) {
+    for (const to of Object.keys(WAY_PLACES)) {
+      const t = DIRECTIONS(from, to);
+      assert.ok(t.length > 10 && t.length < 260, `${from} -> ${to}: ${t}`);
+      assert.ok(!/undefined|NaN|null/.test(t), `${from} -> ${to}: ${t}`);
+    }
+  }
+});
+
+test('timeWords: short is short, far mentions a bicycle', () => {
+  assert.equal(timeWords(12), WAY_TEXT.time[0][1]);
+  assert.match(timeWords(300), new RegExp(WAY_TEXT.bike.replace('.', '\\.')));
+});
+
+function openMap(root, extra = {}) {
   const map = createCityMap(root, { title: 'City' });
   map.open({
-    walkable: [{ minX: -20, maxX: 20, minZ: -5, maxZ: 5 }],
-    places: [{ name: 'Park', x: 3, z: 0, known: true }, { name: 'Hidden', x: -3, z: 0, known: false }],
-    marks: [{ name: 'Home', x: 10, z: 2 }],
-    player: { x: 0, z: 0, yaw: 0 },
+    me: { x: 0, z: 0, yaw: 0 },
+    footprints: [{ minX: -20, maxX: -10, minZ: 30, maxZ: 40 }, { minX: -60, maxX: -55, minZ: 30, maxZ: 35 }],
+    places: [{ id: 'school', name: 'School', x: 54, z: -26, due: true }, { id: 'wall', name: 'The wall', x: 62, z: -73, seen: true }],
+    been: new Set(['oldQuarter', 'hospital', 'allotments']),
+    phones: PHONES.map((p, i) => ({ id: p.id, x: p.x, z: p.z, found: i < 2, number: i ? '7502' : undefined })),
+    bikes: [{ x: 10, z: 30, old: true }],
     keys: 'M',
+    ...extra,
   });
+  return map;
+}
+
+test('map: fills the screen, updates redraw without resizing; listeners go on close', () => {
+  const root = new FakeNode('div');
+  let closed = 0;
+  const map = openMap(root, { onClose: () => closed++ });
   const canvas = root.children[0].children[0];
-  assert.equal(root.children[0].children[1].textContent, 'M to close');
-  assert.equal(canvas.width, 1100 * 2);
+  assert.match(root.children[0].children[1].textContent, /M to close$/);
+  assert.equal(canvas.width, 1280 * 2);
+  assert.equal(canvas.height, 720 * 2);
   const sets = canvas.sizeSets;
   for (let i = 0; i < 30; i++) map.update({ x: i / 10, z: 0, yaw: i });
   assert.equal(canvas.sizeSets, sets, 'no canvas resize while only the player moves');
   window.innerWidth = 900;
   for (const fn of winListeners.resize) fn();
-  assert.equal(canvas.width, Math.round((900 - 32) * 2));
+  assert.equal(canvas.width, 900 * 2);
   map.close();
+  assert.equal(closed, 1);
   assert.equal(winListeners.resize.size, 0);
+  assert.equal(winListeners.keydown.size, 0);
   assert.equal(map.isOpen, false);
   map.update({ x: 1, z: 1, yaw: 0 });
   window.innerWidth = 1280;
+});
+
+test('map: + and - zoom, arrows move, and it never leaves the city', () => {
+  const root = new FakeNode('div');
+  const map = openMap(root);
+  const key = (k) => {
+    for (const fn of winListeners.keydown) fn({ key: k, preventDefault() {} });
+  };
+  const v0 = map.view;
+  key('+');
+  assert.ok(map.view.s > v0.s);
+  key('ArrowRight');
+  assert.ok(map.view.cx > v0.cx);
+  key('ArrowUp');
+  assert.ok(map.view.cz < v0.cz);
+  for (let i = 0; i < 40; i++) key('-');
+  near(map.view.s, minScale(1280, 720));
+  for (let i = 0; i < 200; i++) key('ArrowLeft');
+  assert.ok(map.view.cx >= -125);
+  for (let i = 0; i < 40; i++) key('=');
+  assert.ok(map.view.s <= 12);
+  // A double click finds the player again.
+  const canvas = root.children[0].children[0];
+  for (const fn of canvas.listeners.dblclick) fn({});
+  near(map.view.cx, 0);
+  near(map.view.cz, 0);
+  map.close();
 });
 
 test('map: an onClose that reopens the map leaves just one layer', () => {

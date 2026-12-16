@@ -51,6 +51,14 @@ export function aboutForServer(about) {
   const nums = { day: int(about.day, 1, 9999), minutes: int(about.minutes, 0, 1439), trust: int(about.trust, 0, 3), met: int(about.met, 0, 99) };
   for (const [k, v] of Object.entries(nums)) if (v !== undefined) out[k] = v;
   for (const k of ['walked', 'truant']) if (typeof about[k] === 'boolean') out[k] = about[k];
+  // What they know about the player: ids only, at most four, the server checks them again.
+  if (Array.isArray(about.knows)) {
+    const knows = about.knows
+      .filter((k) => k && typeof k.fact === 'string' && /^[a-z]{2,12}$/.test(k.fact))
+      .slice(0, 4)
+      .map((k) => ({ fact: k.fact, by: typeof k.by === 'string' && /^[a-z]{2,12}$/.test(k.by) ? k.by : 'self', days: int(Number(k.days) || 0, 0, 9) }));
+    if (knows.length) out.knows = knows;
+  }
   const who = Number.isInteger(about.who) && about.who >= 0 && about.who <= 999 ? about.who : whoNumber(about.person);
   if (who !== undefined) out.who = who;
   return Object.keys(out).length ? out : null;
@@ -196,7 +204,10 @@ export function createAiClient({
             character: id,
             place,
             text,
-            history: plainHistory(Array.isArray(history) ? history.slice(0, -1) : []).slice(-6),
+            // Lines from an earlier talk keep their `when` ('today', 'yesterday', 'before').
+            history: plainHistory(Array.isArray(history) ? history.slice(0, -1) : [])
+              .slice(-6)
+              .map((l) => (l.when ? { who: l.who, text: l.text, when: l.when } : { who: l.who, text: l.text })),
             unlocked,
             ...(short ? { about: short } : {}),
           }),

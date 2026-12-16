@@ -5,6 +5,10 @@ import './talkBox.css';
 //
 // It should feel like talking: while they think, a small "..." breathes; their reply then
 // comes out letter by letter, quickly, and any key (or a click on the log) shows the rest.
+//
+// Under the input, two to four small buttons with things to say (suggestions: [{ label, text }]),
+// for players who would rather not type: a click, or keys 1 to 4 while the input is empty, says
+// it. Lines from an earlier talk come in faint (`old: true`), under a small `label`.
 
 const SHOWN_LINES = 6;
 export const MS_PER_LETTER = 14; // about seventy letters a second: quick, but you see it come
@@ -66,7 +70,8 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
   const sayBtn = el('button', 'tb-btn tb-say', 'SAY');
   sayBtn.type = 'button';
   row.append(input, counter, sayBtn);
-  panel.append(head, log, row);
+  const quick = el('div', 'tb-quick');
+  panel.append(head, log, row, quick);
 
   let open = false;
   let busy = false;
@@ -79,6 +84,28 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
   // and the timer that types it.
   let typing = null;
   let typer = null;
+  let suggestions = [];
+
+  // The quick buttons: numbered, so keys 1 to 4 say them.
+  function renderQuick() {
+    const nodes = suggestions.map((sg, i) => {
+      const b = el('button', 'tb-chip');
+      b.type = 'button';
+      b.append(el('span', 'tb-key', String(i + 1)), document.createTextNode(sg.label));
+      b.addEventListener('click', () => sendText(sg.text));
+      return b;
+    });
+    quick.replaceChildren(...nodes);
+    quick.classList.toggle('off', !nodes.length);
+  }
+
+  function setSuggestions(list) {
+    suggestions = (Array.isArray(list) ? list : [])
+      .filter((sg) => sg && typeof sg.label === 'string' && sg.label && typeof sg.text === 'string' && sg.text)
+      .slice(0, 4)
+      .map((sg) => ({ label: sg.label.slice(0, 40), text: sg.text.slice(0, maxLength) }));
+    renderQuick();
+  }
 
   function updateCounter() {
     counter.textContent = `${String(input.value || '').length} / ${maxLength}`;
@@ -95,8 +122,9 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
     lines = lines.slice(-SHOWN_LINES);
     if (typing && !lines.includes(typing.entry)) typing = null;
     const nodes = lines.map((entry) => {
-      const { who, tag, text } = entry;
-      const line = el('div', `tb-line ${who === 'you' ? 'tb-you' : 'tb-them'}`);
+      const { who, tag, text, old, label } = entry;
+      const line = el('div', `tb-line ${who === 'you' ? 'tb-you' : 'tb-them'}${old ? ' tb-old' : ''}`);
+      if (label) line.prepend(el('div', 'tb-mark', label));
       if (who !== 'you' && tag) line.append(el('span', 'tb-who', tag));
       if (typing && typing.entry === entry) {
         const at = lettersShown(now() - typing.started, text.length);
@@ -145,8 +173,12 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
   }
 
   function send() {
-    if (!open || busy) return;
-    const text = String(input.value || '').trim();
+    sendText(String(input.value || ''));
+  }
+
+  function sendText(raw) {
+    if (!open || busy || input.disabled) return;
+    const text = String(raw || '').trim();
     if (!text) return;
     input.value = '';
     updateCounter();
@@ -174,6 +206,9 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
     } else if ((e.key === 'Enter' || e.code === 'NumpadEnter') && e.target === input) {
       e.preventDefault();
       send();
+    } else if (/^[1-4]$/.test(e.key) && e.target === input && !String(input.value || '') && suggestions[Number(e.key) - 1]) {
+      e.preventDefault(); // a number in an empty box is a quick answer, not the start of a line
+      sendText(suggestions[Number(e.key) - 1].text);
     }
   }
 
@@ -220,6 +255,7 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
         busy = false;
         finishTyping();
         lines = [];
+        setSuggestions(o.suggestions);
         nameTag.textContent = name;
         closeBtn.textContent = str(o.closeLabel, 'Leave') || 'Leave';
         input.placeholder = str(o.placeholder, 'Type what you say…');
@@ -249,7 +285,8 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
       const body = str(text);
       if (!body) return;
       const mine = who === 'you';
-      const entry = { who: mine ? 'you' : 'them', tag: mine ? '' : str(lineName) || name, text: body };
+      const old = !!(line && line.old);
+      const entry = { who: mine ? 'you' : 'them', tag: mine || old ? '' : str(lineName) || name, text: body, old, label: str(line && line.label) };
       finishTyping(); // a new line: the one before is shown whole
       lines.push(entry);
       // Their lines are typed out; the player's own appear at once. `instant` skips the typing.
@@ -263,6 +300,10 @@ export function createTalkBox(root, { now = () => Date.now(), every = (fn, ms) =
       busy = !!flag && open;
       updateSendable();
       render();
+    },
+    setSuggestions,
+    get suggestions() {
+      return suggestions.slice();
     },
     setInputEnabled(flag) {
       const on = flag !== false;

@@ -200,6 +200,10 @@ function eachTriangle(mesh, fn) {
 // roots: the still scenery (Object3Ds). walkable, colliders: rectangles. region (optional): only
 // look inside this rectangle. skip: more mesh names to leave out.
 export function auditHitboxes({ roots, walkable, colliders, region = null, skip = [], small = SMALL }) {
+  // An open door's collider is kept far away from everything until it is shut: not there.
+  const here = (r) => Math.abs(r.minX) < 1e4 && Math.abs(r.maxX) < 1e4 && Math.abs(r.minZ) < 1e4 && Math.abs(r.maxZ) < 1e4;
+  walkable = walkable.filter(here);
+  colliders = colliders.filter(here);
   const all = [...walkable, ...colliders];
   const touching = region ? colliders.filter((c) => c.maxX >= region.minX && c.minX <= region.maxX && c.maxZ >= region.minZ && c.minZ <= region.maxZ) : [];
   const b = region
@@ -604,12 +608,23 @@ export function auditHitboxes({ roots, walkable, colliders, region = null, skip 
   return { phantoms, loose, ghosts, walls, grid: { ...G, occ, solid, walk } };
 }
 
+// Things drawn outside every part that stand still are scenery too: the parked bicycles
+// (instanced meshes in city.bikes.groups; the rest of those groups moves) and any mesh of the
+// districts' own groups marked userData.still (a door that is only repainted, say).
+function stillInstances(city) {
+  const out = [];
+  for (const g of city.bikes?.groups || []) g.traverse((o) => o.isInstancedMesh && o.visible && out.push(o));
+  for (const g of city.town?.groups || []) if (/^carPark:/.test(g.name)) g.traverse((o) => /^vehicles:/.test(o.name) && o.isInstancedMesh && out.push(o));
+  for (const g of city.town?.groups || []) g.traverse((o) => o.isMesh && o.userData?.still && out.push(o));
+  return out;
+}
+
 // The city's still scenery, ready for auditHitboxes: every part (the parked cars and the ticket
 // machine of 'traffic' are drawn with the moving traffic, so that part's colliders are left out).
 export function cityScenery(city, { leaveOut = ['traffic'] } = {}) {
   const parts = city.parts.filter((p) => !leaveOut.includes(p.name));
   return {
-    roots: [...parts.map((p) => p.group), city.doors.group],
+    roots: [...parts.map((p) => p.group), city.doors.group, ...stillInstances(city)],
     walkable: city.parts.flatMap((p) => p.walkable),
     colliders: parts.flatMap((p) => p.colliders),
   };

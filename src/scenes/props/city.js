@@ -83,6 +83,12 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   P.paving(-C.PAVE_HALF, C.PAVE_HALF, C.STREET_B.z0, C.STREET_B.z1);
   P.paving(C.PLAZA.x0, C.PLAZA.x1, C.PLAZA.z0, C.PLAZA.z1);
 
+  // Covers over the drains, set in the paving the same way everywhere.
+  for (const [x, z] of [[0, -7.5], [0, -19.5], [6.5, -36], [-7, -49.5], [0, -58.5]]) {
+    flat('kerb', x - 0.42, x + 0.42, z - 0.42, z + 0.42, 0.005);
+    flat('metal', x - 0.33, x + 0.33, z - 0.33, z + 0.33, 0.007);
+  }
+
   // --- 1. Home street ---
   // The last house on each side is a narrow one: the pavement of the south road goes by it.
   const narrow = C.HOME_STREET.z1 - C.SOUTH_FRONT; // how much of a block the pavement takes
@@ -109,6 +115,20 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
     const f = { w: sqW, h: 9, floors: 3, doorX: 0 };
     facade(frame(C.SQUARE.x0, zc, Math.PI / 2), f);
     facade(frame(C.SQUARE.x1, zc, -Math.PI / 2), f);
+  }
+
+  // Banners on the fronts round the square: the city's colours, nothing written on them.
+  kit.mat('banner', '#6f87a3');
+  for (let i = 0; i < 3; i++) {
+    const zc = sqN - sqW * (i + 0.5);
+    for (const [x0, rot] of [[C.SQUARE.x0, Math.PI / 2], [C.SQUARE.x1, -Math.PI / 2]]) {
+      const m = frame(x0, zc, rot);
+      if (Math.abs(worldOf(m, 0.95, 0, 0).z - C.NEWS.z) < C.NEWS.w / 2 + 0.6) continue; // not over the news screen
+      box('metal', 0.04, 0.04, 0.5, 0.95, 6.05, 0.25, m);
+      box('metal', 0.6, 0.03, 0.03, 0.95, 6.0, 0.48, m);
+      box('banner', 0.5, 2.4, 0.02, 0.95, 4.78, 0.48, m);
+      for (const sx of [-1, 1]) box('signPlate', 0.06, 2.4, 0.025, 0.95 + sx * 0.17, 4.78, 0.48, m);
+    }
   }
 
   // Statue: a blocky man facing +Z, right arm raised and pointing back toward -Z.
@@ -143,6 +163,23 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(1.0, 0.2, 0.5)));
   push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(0.16, 0.15, 1.08))); // hand
   push('bronze', new THREE.BoxGeometry(1, 1, 1).applyMatrix4(armM(0.16, 0.05, 1.22))); // finger
+  // More of the man: shoulders, a collar turned up, lapels, a belt, the long coat to the
+  // knee, a book held against his side. His face looks over the square, not at you.
+  box('bronze', 0.96, 0.16, 0.46, S.x, b + 2.72, S.z); // shoulders
+  box('bronze', 0.4, 0.16, 0.34, S.x, b + 2.86, S.z - 0.02); // collar
+  for (const sx of [-1, 1]) box('bronze', 0.16, 0.7, 0.04, S.x + sx * 0.14, b + 2.4, S.z + 0.22); // lapels
+  box('bronze', 0.84, 0.1, 0.46, S.x, b + 1.86, S.z); // belt
+  box('bronze', 0.86, 0.55, 0.5, S.x, b + 1.15, S.z - 0.01); // coat to the knee
+  box('bronze', 0.1, 0.42, 0.3, S.x + 0.64, b + 1.95, S.z + 0.02); // the book
+  push('bronze', new THREE.SphereGeometry(0.235, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(S.x, b + 3.02, S.z - 0.02)); // hair
+  box('bronze', 0.08, 0.1, 0.08, S.x, b + 2.96, S.z + 0.22); // nose
+  // The plinth: a moulding round its top and foot, and slabs laid in rings round it.
+  box('stone', 1.7, 0.08, 1.7, S.x, S.plinthH - 0.16, S.z);
+  box('stone', 1.7, 0.16, 1.7, S.x, 0.18, S.z);
+  for (const [r, key] of [[1.5, 'kerb'], [2.4, 'stone'], [2.6, 'kerb']]) {
+    const y = 0.012 - r * 0.003;
+    flat(key, S.x - r, S.x + r, S.z - r, S.z + r, y);
+  }
 
 
   // The words on the plaque: small, but there.
@@ -155,6 +192,9 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   box('kiosk', 0.3, K.h, 0.9, K.x, K.h / 2, K.z);
   box('trim', 0.4, 0.08, 1.0, K.x, 0.04, K.z);
   box('camera', 0.02, 0.92, 0.72, K.x - 0.15, 1.35, K.z); // dark bezel
+  box('trim', 0.42, 0.08, 1.04, K.x, K.h + 0.04, K.z); // a cap over the housing
+  box('trim', 0.05, 1.02, 0.06, K.x - 0.17, 1.35, K.z - 0.42); // and a rim round the screen
+  box('trim', 0.05, 1.02, 0.06, K.x - 0.17, 1.35, K.z + 0.42);
   P.solid(K.x - 0.17, K.x + 0.16, K.z - 0.46, K.z + 0.46);
   const screen = P.sign(kioskTexture(textOf(texts, 'kiosk')), 0.62, 0.8, K.x - 0.165, 1.35, K.z, -Math.PI / 2, { basic: true, color: '#f0f8f8' });
   screen.name = 'kioskScreen';
@@ -168,6 +208,11 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   const N = C.NEWS;
   const newsPos = new THREE.Vector3(C.SQUARE.x1 - 0.2, N.y, N.z);
   box('camera', 0.16, N.h + 0.24, N.w + 0.24, C.SQUARE.x1 - 0.09, N.y, N.z);
+  // Its housing: a grey frame, a hood against the rain, two arms into the wall.
+  box('metal', 0.2, 0.08, N.w + 0.4, C.SQUARE.x1 - 0.11, N.y + N.h / 2 + 0.16, N.z);
+  box('metal', 0.2, 0.08, N.w + 0.4, C.SQUARE.x1 - 0.11, N.y - N.h / 2 - 0.16, N.z);
+  box('metal', 0.34, 0.05, N.w + 0.5, C.SQUARE.x1 - 0.17, N.y + N.h / 2 + 0.23, N.z);
+  for (const s of [-1, 1]) box('metal', 0.2, N.h + 0.4, 0.08, C.SQUARE.x1 - 0.11, N.y, N.z + s * (N.w / 2 + 0.16));
   if (things.news) {
     P.sign(newsTexture(things.news.title || '', listOf(things.news.lines)), N.w, N.h, newsPos.x, N.y, N.z, -Math.PI / 2, { basic: true }).name = 'newsScreen';
   }
@@ -375,28 +420,13 @@ export function buildBlocks(kit, { things = {} } = {}) {
   const parts = [];
   const anchors = {};
 
-  // The ground under everything, the sky's edge and the pale blocks beyond the streets.
+  // Pale blocks behind the houses, where nobody gets to. (The ground, the rest of the streets and the
+  // wall round the city are in ../town/streets.js.)
   const far = kit.part('far');
   parts.push(far);
-  far.flat('ground', -170, 170, 110, -190, 0);
   const block = (x0, x1, z0, z1, h = 12) => far.box('backdrop', x1 - x0, h, Math.abs(z1 - z0), (x0 + x1) / 2, h / 2, (z0 + z1) / 2);
   for (const s of [-1, 1]) {
-    const row = (xa, xb, z0, z1, h) => block(Math.min(s * xa, s * xb), Math.max(s * xa, s * xb), z0, z1, h);
-    row(12, 20, 0, -10);
-    for (const [xa, xb] of [[22, 32], [36, 46], [50, 60], [66, 78]]) {
-      row(xa, xb, 14, 2);
-      row(xa, xb, 0, -12);
-      for (const z of [-88, -102, -116]) if (!(s < 0 && xa > 34 && z === -88) && !(s > 0 && xa > 48)) row(xa, xb, z, z - 12, z === -88 ? 12 : 16);
-    }
-    row(48, 60, -41, -50);
-    row(48, 60, -52, -58);
-    row(s < 0 ? 84 : 74, s < 0 ? 98 : 88, -14, -40, 14); // west: beyond the station's corridor
-  }
-  for (const z0 of [26, 40]) for (let x = -20; x < 20; x += 14) block(x, x + 12, z0, z0 - 10);
-  for (const z0 of [-96, -110]) for (let x = -20; x < 20; x += 14) block(x, x + 12, z0, z0 - 10);
-  // The wall round everything, far off in the haze: four sides, open to the sky.
-  for (let side = 0; side < 4; side++) {
-    far.push('farwall', new THREE.PlaneGeometry(C.FAR_WALL * 2, 46).translate(0, 22.5, -C.FAR_WALL).rotateY((side * Math.PI) / 2).translate(0, 0, -40));
+    for (const [z0, z1] of [[-41, -50], [-52, -58]]) block(Math.min(s * 48, s * 60), Math.max(s * 48, s * 60), z0, z1);
   }
   far.finish();
 
@@ -445,12 +475,13 @@ export function buildBlocks(kit, { things = {} } = {}) {
     ave.bench(s * (outer - 0.5), -53.5, -yIn);
 
     // Along the roads.
-    for (let i = 0; i < 4; i++) {
-      south.facade(frame(s * (11.5 + 7.375 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 7.375, h: H, floors: 3, doorX: 0 });
-      north.facade(frame(s * (12 + 7 * (i + 0.5)), C.NORTH_ROAD_N, 0), { w: 7, h: H, floors: 3, doorX: 0 });
+    // The avenues go on to the south and to the north, so the houses stop at their corners.
+    for (let i = 0; i < 2; i++) {
+      south.facade(frame(s * (11.5 + 8 * (i + 0.5)), C.SOUTH_FRONT, Math.PI), { w: 8, h: H, floors: 3, doorX: 0 });
+      north.facade(frame(s * (12 + 7.75 * (i + 0.5)), C.NORTH_ROAD_N, 0), { w: 7.75, h: H, floors: 3, doorX: 0 });
     }
     if (s > 0) {
-      for (let i = 4; i < 6; i++) north.facade(frame(12 + 7 * (i + 0.5), C.NORTH_ROAD_N, 0), { w: 7, h: H, floors: 3, doorX: 0 });
+      for (let i = 0; i < 2; i++) north.facade(frame(outer + 7.75 * (i + 0.5), C.NORTH_ROAD_N, 0), { w: 7.75, h: H, floors: 3, doorX: 0 });
       north.facade(frame(15.25, C.NORTH_ROAD_S, Math.PI), { w: 7.5, h: H, floors: 3, doorX: 0 });
       north.facade(frame(50.25, C.NORTH_ROAD_S, Math.PI), { w: 7.5, h: H, floors: 3, doorX: 0 });
     }

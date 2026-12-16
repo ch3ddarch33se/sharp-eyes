@@ -22,7 +22,7 @@ export const ACTIONS = Object.freeze([
   action('jump', 'Jump', 'Movement', 'Space'),
   action('use', 'Use, talk, read', 'Interaction', 'KeyE', ['Mouse0', 'Enter']),
   action('map', 'City map', 'Other', 'KeyM'),
-  action('notes', 'What you have noticed', 'Other', 'Tab'),
+  action('notes', 'Notebook', 'Other', 'Tab'),
 ]);
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));

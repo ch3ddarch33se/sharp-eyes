@@ -262,7 +262,7 @@ function slow(k) {
   const R = k.person({ ...PAINTER, ...pick(PEOPLE.adult(8)), coat: PAINTER.coat });
   const F = k.person({ ...PAINTER, ...pick(PEOPLE.adult(13)), coat: PAINTER.coat });
   for (const p of [L, R]) p.setCarry('rollerUp'); // these two paint the walls
-  F.setCarry('roller');
+  F.setCarry('rollerUp');
   L.group.rotation.y = Math.PI / 2; // facing their wall
   R.group.rotation.y = -Math.PI / 2;
   F.group.rotation.y = Math.PI; // walking towards you, painting the floor behind

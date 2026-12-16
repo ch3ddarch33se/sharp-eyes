@@ -133,7 +133,7 @@ test('crossingOf makes exactly the stripes zebra() draws', () => {
     part.finish();
     const drawn = [];
     part.group.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || !/stripes/.test(o.name)) return;
       const p = o.geometry.attributes.position;
       for (let i = 0; i < p.count; i += 4) {
         const b = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(p.array.slice(i * 3, i * 3 + 12), 3));

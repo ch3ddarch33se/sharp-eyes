@@ -1,0 +1,222 @@
+/* A list to choose from, printed like a counter's price card. Same layer as the reader
+   (15). Sizes in em, so it follows --ui-scale through #ui's font-size. */
+.ch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  padding: 1.2em 1em;
+  background: rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.ch-board {
+  display: flex;
+  flex-direction: column;
+  width: min(32em, 92vw);
+  max-height: calc(100% - 3.5em);
+  padding: 0 0 0.9em;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.018) 0 2px, transparent 2px 4px),
+    #f5f1e4;
+  color: #1b1b19;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 0.35em #f5f1e4,
+    inset 0 0 0 calc(0.35em + 2px) #1b1b19;
+  animation: ch-up 150ms ease-out;
+}
+
+.ch-title {
+  flex: 0 0 auto;
+  margin: 0.35em 0.35em 0;
+  padding: 0.55em 1em 0.5em;
+  background: #1b1b19;
+  color: #f5f1e4;
+  font-size: 1.15em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.ch-lines {
+  flex: 0 0 auto;
+  padding: 0.8em 1.6em 0.2em;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  text-align: center;
+}
+
+.ch-line {
+  margin: 0 0 0.3em;
+  font-size: 1.02em;
+  line-height: 1.4;
+}
+
+.ch-gap {
+  height: 0.5em;
+}
+
+.ch-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0.6em 0 0;
+  padding: 0 1.1em;
+  list-style: none;
+  scrollbar-color: rgba(0, 0, 0, 0.3) transparent;
+}
+
+.ch-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.55em 0.6em;
+  border-top: 1px solid rgba(27, 27, 25, 0.18);
+  cursor: pointer;
+}
+
+.ch-row:first-child {
+  border-top: 2px solid #1b1b19;
+}
+
+.ch-row:last-child {
+  border-bottom: 2px solid #1b1b19;
+}
+
+.ch-key {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border: 2px solid #1b1b19;
+  border-radius: 0.2em;
+  font-size: 0.82em;
+  font-weight: 800;
+  translate: 0 -0.1em;
+}
+
+.ch-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+}
+
+.ch-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+
+.ch-detail {
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-size: 0.92em;
+  line-height: 1.35;
+  color: rgba(27, 27, 25, 0.72);
+}
+
+.ch-long .ch-note {
+  max-width: none;
+  text-align: left;
+  font-size: 0.95em;
+}
+
+.ch-label {
+  flex: 0 1 auto;
+  font-size: 1.12em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* The dotted leader between a thing and its price. */
+.ch-dots {
+  flex: 1 1 1em;
+  min-width: 1em;
+  height: 0.9em;
+  border-bottom: 2px dotted rgba(27, 27, 25, 0.35);
+}
+
+.ch-note {
+  flex: 0 1 auto;
+  max-width: 55%;
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-size: 1.02em;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.ch-row.ch-mark {
+  background: rgba(242, 195, 24, 0.55);
+}
+
+.ch-row.ch-mark .ch-key {
+  background: #1b1b19;
+  color: #f2c318;
+}
+
+.ch-row.ch-off {
+  cursor: default;
+  color: rgba(27, 27, 25, 0.42);
+}
+
+.ch-row.ch-off .ch-key {
+  border-color: rgba(27, 27, 25, 0.3);
+}
+
+.ch-row.ch-off .ch-label {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.ch-why {
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-weight: 400;
+  font-style: italic;
+  color: rgba(27, 27, 25, 0.62);
+}
+
+.ch-row.ch-no {
+  animation: ch-no 260ms ease-out;
+}
+
+.ch-keys {
+  flex: 0 0 auto;
+  font-size: 0.85em;
+  letter-spacing: 0.06em;
+  color: rgba(241, 242, 242, 0.72);
+}
+
+@keyframes ch-up {
+  from {
+    opacity: 0;
+    translate: 0 0.6em;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes ch-no {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -0.25em 0; }
+  75% { translate: 0.25em 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ch-board,
+  .ch-row.ch-no {
+    animation: none;
+  }
+}

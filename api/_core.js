@@ -6,18 +6,18 @@
 
 import { AI, MODEL_PLACEHOLDER } from './_config.js';
 import { parseKeys, createKeyRing, restAfter } from './_keys.js';
-import { CHARACTERS } from '../src/data/dialogue/index.js';
+import { ALL_CHARACTERS as CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
 import { offTopic, alarming } from '../src/game/topicGuard.js';
 import {
   WORLD_PROMPT,
   WORLD_FACTS,
   REPLY_RULES,
-  CHARACTER_PROMPTS,
+  ALL_PROMPTS as CHARACTER_PROMPTS,
   PLACE_NOTES,
   PLACE_NOW,
   UNLOCKS,
-  VOICE_SAMPLES,
+  ALL_SAMPLES as VOICE_SAMPLES,
   OPEN_PLACES,
   CANON_ABOUT,
   CANON_INTRO,
@@ -32,6 +32,11 @@ import {
   TRUST_NOTES,
   QUIRKS,
   CHILD_QUIRKS,
+  KNOWN_FACTS,
+  KNOWN_BY,
+  KNOWS_INTRO,
+  KNOWS_RULE,
+  EARLIER_WHEN,
 } from '../src/data/dialogue/prompts.js';
 import { ROLES, ERRANDS } from '../src/data/routines.js';
 import { weekdayName, partOfDay, clockText } from '../src/game/week.js';
@@ -164,9 +169,33 @@ export function readAbout(raw) {
     trust: whole(raw.trust, 0, 3),
     met: whole(raw.met, 0, 99),
     who: whole(raw.who, 0, 999),
+    knows: readKnows(raw.knows),
   };
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;
+}
+
+// What the person knows about the player: whitelisted fact ids, who told them, how many days
+// ago. Unknown facts are dropped, and at most four are kept.
+export function readKnows(raw) {
+  if (!Array.isArray(raw)) return undefined;
+  const out = [];
+  for (const k of raw.slice(0, 12)) {
+    if (!k || typeof k !== 'object' || typeof k.fact !== 'string' || !Object.hasOwn(KNOWN_FACTS, k.fact)) continue;
+    if (out.some((o) => o.fact === k.fact)) continue;
+    const by = typeof k.by === 'string' && Object.hasOwn(KNOWN_BY, k.by) ? k.by : 'friend';
+    out.push({ fact: k.fact, by, days: whole(k.days, 0, 9) ?? 0 });
+    if (out.length >= 4) break;
+  }
+  return out.length ? out : undefined;
+}
+
+// What they know, as short plain sentences. [] when nothing.
+export function describeKnows(knows = []) {
+  return (Array.isArray(knows) ? knows : []).map((k) => {
+    const when = k.days === 0 ? 'today' : k.days === 1 ? 'yesterday' : 'a few days ago';
+    return `${KNOWN_BY[k.by]} ${KNOWN_FACTS[k.fact]} (${when}).`;
+  });
 }
 
 const titleCase = (w) => w.charAt(0) + w.slice(1).toLowerCase();
@@ -233,6 +262,7 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
   const turn = plainHistory(history).filter((l) => l.who === 'you').length;
   const person = describeAbout(who.home ? { day: about.day, minutes: about.minutes, truant: about.truant, walked: about.walked } : about, { habit: (turn + (about.who || 0)) % 3 === 0 });
   const where = (about.minutes !== undefined && PLACE_NOW[place]) || PLACE_NOTES[place] || null;
+  const knownLines = who.home || who.machine ? [] : describeKnows(about.knows);
   const system = [
     WORLD_PROMPT,
     '',
@@ -241,6 +271,7 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
     who.listener,
     where,
     ...(person.length ? ['', 'Who you are right now:', ...person.map((l) => `- ${l}`)] : []),
+    ...(knownLines.length ? ['', KNOWS_INTRO, ...knownLines.map((l) => `- ${l}`), KNOWS_RULE] : []),
     '',
     'What you know:',
     ...[...WORLD_FACTS, ...who.knows].map((f) => `- ${f}`),
@@ -261,7 +292,7 @@ export function buildMessages({ id, place, text, history, unlocked = [], about =
   ]
     .filter((l) => l !== null)
     .join('\n');
-  const earlier = plainHistory(history).map((l) => `${l.who === 'you' ? 'They said' : 'You said'}: ${l.text}`);
+  const earlier = plainHistory(history).map((l) => `${l.when && EARLIER_WHEN[l.when] ? `(${EARLIER_WHEN[l.when]}) ` : ''}${l.who === 'you' ? 'They said' : 'You said'}: ${l.text}`);
   const user = earlier.length
     ? `Earlier in this conversation:\n${earlier.join('\n')}\n\nNow they say: ${text}`
     : text;
@@ -386,7 +417,7 @@ const HELPED = new RegExp(
     String.raw`[{};]\s*$|[{}]|=>|\bfunction\s*\w*\s*\(|\bdef \w+|console\.|\bprint\s*\(|<\/?[a-z][a-z0-9]*\s*\/?>|\w\(\)`,
     String.raw`\b(squared|cubed|square root|cube root|times tables?)\b|\b(\d+(\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred)\s+(plus|minus|times|multiplied by|divided by|over)\s+(\d+(\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred)\b|\b(equals|equal to|the answer is)\s+-?\d|\b[xyn]\s+(is|equals)\s+-?\d`,
     String.raw`(^|\s)1[.)]\s.*\s2[.)]\s|\bsteps?\s+(1|one)\b|\bstep\s+(2|two)\b`,
-    String.raw`\b(\d+|one|two|half an?|a) (cups?|tablespoons?|teaspoons?|tbsp|tsp|grams?|ml|millilitres?|ounces?|oz)\b|\bpreheat\b|\bingredients\b`,
+    String.raw`\b(\d+|one|two|half an?|a) (cups? (of )?(flour|sugar|milk|butter|oil|rice|oats)|tablespoons?|teaspoons?|tbsp|tsp|grams?|ml|millilitres?|ounces?|oz)\b|\bpreheat\b|\bingredients\b`,
     String.raw`https?:|\bwww\.|\b[a-z0-9-]+\.(com|org|net|edu|gov|io|co\.uk)\b`,
     String.raw`\b(1[5-9]\d\d|20\d\d)\b|\b(is|was) the capital of\b|\b(was born|is located|is situated) in\b|\b(bc|b\.c\.|a\.d\.)(?=\W|$)|\bcentury\b`,
     String.raw`\b(sine|cosine|tangent|hypotenuse|derivative|integral|algebra|calculus|theorem|pythagoras|pythagorean|quadratic|formula|equation|photosynthesis|mitochondria|python|javascript|html|wikipedia|google|chatgpt)\b`,
@@ -525,11 +556,17 @@ export function createChatHandler({
     const text = tidy(data.text);
     if (!text) return fail(400, 'text');
     if (text.length > config.maxInputChars) return fail(400, 'too_long');
-    const place = typeof data.place === 'string' && places.has(data.place) ? data.place : '';
+    // One of the places everybody knows, or one of this character's own (the telephone).
+    const own = CHARACTER_PROMPTS[id].places;
+    const place = typeof data.place === 'string' && (places.has(data.place) || (own && Object.hasOwn(own, data.place))) ? data.place : '';
     const history = (Array.isArray(data.history) ? data.history : [])
       .slice(-config.maxHistoryLines)
       .filter((l) => l && typeof l === 'object' && typeof l.text === 'string')
-      .map((l) => ({ who: l.who === 'you' ? 'you' : 'them', text: tidy(l.text).slice(0, config.maxHistoryChars) }))
+      .map((l) => ({
+        who: l.who === 'you' ? 'you' : 'them',
+        text: tidy(l.text).slice(0, config.maxHistoryChars),
+        ...(typeof l.when === 'string' && Object.hasOwn(EARLIER_WHEN, l.when) ? { when: l.when } : {}),
+      }))
       .filter((l) => l.text);
 
     const unlocked = allowedUnlocks(id, data.unlocked);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, ROUND, WHEEL } from './headShapes.js';
+import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, ROUND, WHEEL, TORSO, LIMB, HAND, LEG, SHOE, RBOX } from './headShapes.js';
 import { bodySizes, leaned, torsoBox, skirtBox, strideOf, topOf } from './people.js';
 
 // A whole street of people for a handful of draw calls. Every person is the same set of
@@ -18,23 +18,23 @@ const DISC = new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2);
 // Each kind of piece, its shape, and how many one person can show at once.
 // The long coat is a torso of another size, so it shares the torso's draw call.
 const KINDS = {
-  torso: { geo: BOX, each: 1 },
+  torso: { geo: TORSO, each: 1 },
   skirt: { geo: SKIRT, each: 1 }, // a skirt, or the lower half of a dress
   head: { geo: HEAD, each: 1 },
   hair: { geo: HAIR, each: 3 }, // the cap and up to two more: a length, a bun, braids, a headscarf
   eyes: { geo: FACE, each: 1 },
   beard: { geo: BEARD, each: 1 },
   glasses: { geo: GLASSES, each: 1 },
-  arms: { geo: BOX, each: 3 }, // two arms, or one arm and a bent one holding something
-  hands: { geo: BOX, each: 2 },
-  legs: { geo: BOX, each: 4 }, // two legs, or two thighs and two shins when sitting
-  shoes: { geo: BOX, each: 2 },
+  arms: { geo: LIMB, each: 3 }, // two arms, or one arm and a bent one holding something
+  hands: { geo: HAND, each: 2 },
+  legs: { geo: LEG, each: 4 }, // two legs, or two thighs and two shins when sitting
+  shoes: { geo: SHOE, each: 2 },
   band: { geo: BOX, each: 1 },
   led: { geo: BOX, each: 1, basic: true },
   scarf: { geo: BOX, each: 2 },
   hat: { geo: BOX, each: 2 },
   bag: { geo: BOX, each: 3 }, // a backpack and its two straps
-  trim: { geo: BOX, each: 4 }, // collars, a badge, an overall's bib and straps, a hood
+  trim: { geo: RBOX, each: 4 }, // collars, a badge, an overall's bib and straps, a hood
   carry: { geo: BOX, each: 8 }, // whatever is in the hands, a stroller at most
   round: { geo: ROUND, each: 3 }, // a ball, flower heads, a bundle, shopping
   wheel: { geo: WHEEL, each: 4 },
@@ -107,7 +107,7 @@ export function createCrowd({ max = 72 } = {}) {
     let mat;
     if (spec.shadow) mat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.18, depthWrite: false });
     else if (spec.basic) mat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    else mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    else mat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: !!spec.geo.attributes.color }); // shading baked into the shapes
     const mesh = new THREE.InstancedMesh(spec.geo, mat, cap * spec.each);
     mesh.name = `crowd:${k}`;
     mesh.frustumCulled = false; // spread over the whole street
@@ -214,7 +214,7 @@ function makeCrowdPerson(o) {
     skin: new THREE.Color(),
     hair: new THREE.Color(),
     shoes: new THREE.Color(),
-    eyes: new THREE.Color('#1c1e20'),
+    eyes: new THREE.Color('#ffffff'), // the face has its own colours
     band: new THREE.Color('#1f2326'),
     led: new THREE.Color(LED_OFF),
     scarf: new THREE.Color(),
@@ -389,7 +389,8 @@ function makeCrowdPerson(o) {
     const shinL = legLen * 0.62;
     for (const [leg, shin, shoe] of [[P.legL, P.shinL, P.shoeL], [P.legR, P.shinR, P.shoeR]]) {
       if (st.sitting) {
-        boxAt(leg, legW, legD, thighL + legD / 2, 0, 0, -thighL / 2);
+        // The leg's shape lies forward: its hip end at the back.
+        leg.local.compose(_a.set(0, 0, -thighL / 2), _q.setFromEuler(_e.set(Math.PI / 2, 0, 0)), _s.set(legW, thighL + legD / 2, legD));
         boxAt(shin, legW, shinL, legD, 0, -shinL / 2, -thighL);
         boxAt(shoe, legW * 0.95, shoeH, shoeL, 0, -shinL - shoeH / 2, -thighL - shoeL * 0.22);
       } else {
@@ -443,7 +444,7 @@ function makeCrowdPerson(o) {
       onTorso(pc, sx, sy, sz, x, y, z);
     };
     const neckY = hipY + torsoH;
-    const collar = (color, wide) => trim(color, torsoW * wide, H * 0.035, torsoD * 1.16, 0, neckY - H * 0.005, 0);
+    const collar = (color, wide) => trim(color, torsoW * wide, H * 0.04, torsoD * 0.86, 0, neckY + H * 0.002, 0);
     const hood = (color) => trim(color, torsoW * 0.66, H * 0.075, torsoD * 0.5, 0, neckY - H * 0.012, front + torsoD * 0.12);
     switch (st.top) {
       case 'uniform':
@@ -493,8 +494,9 @@ function makeCrowdPerson(o) {
     const { armT, handLen, shoulderX } = d;
     P.upperR.on = P.handR.on = false;
     const sh = _b2.set(shoulderX, armR.position.y, armR.position.z);
-    segment(P.bentUpper, sh, elbow, armT, armT * 1.05);
-    segment(P.bentFore, elbow, hand, armT * 0.95, armT);
+    // Drawn from the far end back, so the sleeve's shoulder and cuff are the right way round.
+    segment(P.bentUpper, elbow, sh, armT, armT * 1.05);
+    segment(P.bentFore, hand, elbow, armT * 0.95, armT);
     boxAt(P.bentHand, armT * 0.8, handLen, armT * 0.9, hand.x, hand.y, hand.z);
     P.bentUpper.on = P.bentFore.on = P.bentHand.on = true;
   }

@@ -34,7 +34,9 @@ const SIGN_T = 3;
 const GAP = 3.5; // from the end of one stripe to the start of the next
 const BACK = 5; // the cone carrier back at the cart before they go
 const LEAVE = 16;
-const WAIT_MAX = 150; // the most the timetable waits for them in a shift (s)
+const WAIT_MAX = 110; // the most the timetable waits for them in a shift (s): the morning is over before lunch is
+const WAIT_HIDDEN = 40; // of that, for them to turn up unseen
+const WAIT_ONE = 20; // and for the cone carrier at any one cone
 const PIECE_MAX = 25; // half a stripe, at most
 const PIECE_MIN = 12;
 const DRY = 30; // seconds after the roller passes until it is the ordinary colour again
@@ -276,7 +278,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
 
   // --- Today's two shifts, filled in by plan().
   const maxPieces = Math.max(1, ...geoms.map((g) => g.n * 2));
-  const jobs = [0, 1].map((i) => ({ i, on: false, g: null, start: 0, end: 0, D: PIECE_MAX, nc: 4, tSetup: 0, tPaint: [0, 0], tMove: 0, tCollect: 0, tSignOff: 0, tLeave: 0, tGone: 0, p: new Float32Array(maxPieces), lag: 0 }));
+  const jobs = [0, 1].map((i) => ({ i, on: false, g: null, start: 0, end: 0, D: PIECE_MAX, nc: 4, tSetup: 0, tPaint: [0, 0], tMove: 0, tCollect: 0, tSignOff: 0, tLeave: 0, tGone: 0, p: new Float32Array(maxPieces), lag: 0, waitAt: -1, waitFor: 0, hiddenFor: 0 }));
   function planJob(job, g, shift) {
     job.on = true;
     job.g = g;
@@ -298,6 +300,9 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     job.tGone = job.tLeave + LEAVE;
     job.p.fill(0);
     job.lag = 0;
+    job.waitAt = -1;
+    job.waitFor = 0;
+    job.hiddenFor = 0;
   }
   // When piece k (0..2n-1) starts being rolled.
   const pieceStart = (job, k) => {
@@ -561,6 +566,8 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     wetSaidAt: -99,
     nearSaidAt: -99,
     crewSaidAt: -99,
+    excuseAt: -99,
+    excuseLine: 0,
     nearFor: 0,
     time: 0,
     wetLine: 0,
@@ -582,7 +589,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
   const signNow = { on: false, x: 0, z: 0, yaw: 0 };
 
   // --- The crew ---
-  const crew = [0, 1].map((i) => ({ i, a: null, carry: undefined, driven: false, atWork: false, say: null, speaker: T.SPEAKER, offStage: 0, tools: null }));
+  const crew = [0, 1].map((i) => ({ i, a: null, carry: undefined, driven: false, atWork: false, say: null, speaker: T.SPEAKER, offStage: 0, tools: null, px: 0, pz: 0, stuck: 0 }));
   const tip = { x: 0, z: 0 };
   const wrapA = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   // If the way from (ax, az) to (bx, bz) runs through the parked cart (with room to pass), the
@@ -590,6 +597,15 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
   const via = { x: 0, z: 0 };
   const CART_A = 0.62 + 0.3; // half its length and width, and room for a person
   const CART_C = 0.36 + 0.3;
+  const slab = { t0: 0, t1: 1 };
+  function clip(p, q, h) {
+    if (Math.abs(q) < 1e-9) return Math.abs(p) < h;
+    const u0 = Math.min((-h - p) / q, (h - p) / q);
+    const u1 = Math.max((-h - p) / q, (h - p) / q);
+    slab.t0 = Math.max(slab.t0, u0);
+    slab.t1 = Math.min(slab.t1, u1);
+    return slab.t0 < slab.t1;
+  }
   function roundCart(ax, az, bx, bz) {
     const s = Math.sin(cartNow.yaw);
     const co = Math.cos(cartNow.yaw);
@@ -603,24 +619,13 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     if (Math.abs(a1) < CART_A && Math.abs(c1) < CART_C) return false; // going to it
     if (Math.abs(a0) < CART_A && Math.abs(c0) < CART_C) return false; // already in its room
     // Does the segment cross the box? (slab test)
-    let t0 = 0;
-    let t1 = 1;
-    for (const [p, q, h] of [[a0, a1 - a0, CART_A], [c0, c1 - c0, CART_C]]) {
-      if (Math.abs(q) < 1e-9) {
-        if (Math.abs(p) >= h) return false;
-        continue;
-      }
-      let u0 = (-h - p) / q;
-      let u1 = (h - p) / q;
-      if (u0 > u1) [u0, u1] = [u1, u0];
-      t0 = Math.max(t0, u0);
-      t1 = Math.min(t1, u1);
-      if (t0 >= t1) return false;
-    }
+    slab.t0 = 0;
+    slab.t1 = 1;
+    if (!clip(a0, a1 - a0, CART_A) || !clip(c0, c1 - c0, CART_C)) return false;
     // The corner (a little outside the room) that makes the shorter way round.
     let best = Infinity;
-    for (const sa of [-1, 1]) {
-      for (const sc of [-1, 1]) {
+    for (let sa = -1; sa <= 1; sa += 2) {
+      for (let sc = -1; sc <= 1; sc += 2) {
         const ka = sa * (CART_A + 0.1);
         const kc = sc * (CART_C + 0.1);
         // Only a corner they can walk straight to: outside one of its two faces.
@@ -634,6 +639,55 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       }
     }
     return best < Infinity;
+  }
+
+  // The same for the cones and the sign that are out: the first one the way passes too close to,
+  // and a point beside it, on the side the way already passes.
+  function roundThings(ax, az, bx, bz) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const L = Math.hypot(dx, dz);
+    if (L < 1e-6) return false;
+    const ux = dx / L;
+    const uz = dz / L;
+    let best = Infinity;
+    for (let i = 0; i <= coneCount; i++) {
+      const sign = i === coneCount;
+      if (sign && !signNow.on) break;
+      const cx = sign ? signNow.x : conesNow[i].x;
+      const cz = sign ? signNow.z : conesNow[i].z;
+      const R = sign ? 0.5 : 0.4;
+      if (Math.hypot(bx - cx, bz - cz) < R) continue; // going to it
+      const t = (cx - ax) * ux + (cz - az) * uz;
+      const ad = Math.hypot(ax - cx, az - cz);
+      if (ad < R) {
+        // Too close to it already, and heading its way: a step straight out from it first.
+        if (t <= 0 || ad < 1e-4) continue;
+        via.x = cx + ((ax - cx) / ad) * (R + 0.15);
+        via.z = cz + ((az - cz) / ad) * (R + 0.15);
+        return true;
+      }
+      if (t <= 0 || t >= L || t >= best) continue;
+      const side = (cx - ax) * -uz + (cz - az) * ux; // + : it is on the left of the way
+      if (Math.abs(side) >= R) continue;
+      best = t;
+      const k = side > 0 ? -1 : 1;
+      via.x = cx + -uz * k * (R + 0.12);
+      via.z = cz + ux * k * (R + 0.12);
+    }
+    return best < Infinity;
+  }
+
+  // Walking somewhere and getting nowhere with the player in the way: a word, now and then.
+  function blocked(c, a, dt, tools) {
+    const moved = Math.hypot(a.x - c.px, a.z - c.pz);
+    c.px = a.x;
+    c.pz = a.z;
+    c.stuck = moved < 0.2 * dt ? c.stuck + dt : 0;
+    if (c.stuck > 2 && !c.say && tools.distP(a.x, a.z) < 2.5 && st.time - st.excuseAt > 20) {
+      c.say = T.EXCUSE_LINES[st.excuseLine++ % T.EXCUSE_LINES.length];
+      st.excuseAt = st.time;
+    }
   }
 
   function drive(c, a, dt, tools) {
@@ -665,6 +719,8 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
           if (c.offStage === 0 && Math.hypot(a.x - e.x, a.z - e.z) < 1.5) c.offStage = 1;
           const to = c.offStage ? x : e;
           tools.seek(a, to.x + st.lastG.bx * c.i, to.z + st.lastG.bz * c.i, dt, 1.3);
+          blocked(c, a, dt, tools);
+          if (c.say && tools.say(a, c.say, c.speaker)) c.say = null;
         }
       }
       return;
@@ -692,7 +748,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
         const sz = (at === 2 ? e.z : x.z) + offZ;
         tools.show(a, sx, sz, Math.atan2(-(o.x - sx), -(o.z - sz)));
       }
-      if (c.i === 0) cartNow.held = at !== 1; // pushing it in, or already parked
+      if (c.i === 0) cartNow.held = st.t < job.tSetup; // pushing it in, or (late) it is already parked
     }
     // The cart pusher, leaving: back to the handles first.
     let tx = o.x;
@@ -704,8 +760,9 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
       tyaw = cartNow.yaw;
     }
     let d = Math.hypot(tx - a.x, tz - a.z);
-    if (d > 0.3 && o.mode !== 'paint' && cartNow.on && !cartNow.held && roundCart(a.x, a.z, tx, tz)) {
-      // Round the parked cart, not into it (cityLife's people stop at anything solid).
+    if (d > 0.3 && o.mode !== 'paint' && ((cartNow.on && !cartNow.held && roundCart(a.x, a.z, tx, tz)) || roundThings(a.x, a.z, tx, tz))) {
+      // Round the parked cart, a cone or the sign, not into it: cityLife's people stop at
+      // anything solid, and out in the road they only walk straight at where they are going.
       tx = via.x;
       tz = via.z;
       d = Math.hypot(tx - a.x, tz - a.z);
@@ -734,6 +791,7 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     } else if (o.mode === 'leave' && (c.i !== 0 || cartNow.held)) {
       a.person.setWork?.(-1);
       tools.seek(a, tx, tz, dt, 1.2);
+      if (d > 0.3) blocked(c, a, dt, tools);
     } else if (d > 0.1) {
       a.person.setWork?.(o.mode === 'toStripe' || o.mode === 'paint' ? 1 : -1);
       if (d > 5) tools.seek(a, tx, tz, dt, o.speed);
@@ -924,9 +982,16 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
     if (job) {
       const o = plans[2] || (plans[2] = { mode: 'off', x: 0, z: 0, yaw: 0, carry: null, work: -1, push: false, lookX: NaN, lookZ: NaN, k: -1, speed: 1.3, we: -1 });
       let wait = false;
+      let hiddenWait = false;
       for (const c of crew) {
         if (!c.a) continue;
         plan(job, st.t, c.i, o);
+        if (c.a.hidden) {
+          // Not here yet, and the player is looking at where they should be: nothing gets done
+          // there by itself; they will turn up when nobody is looking.
+          if (job.hiddenFor < WAIT_HIDDEN && c.tools && c.tools.inView(o.x, o.z, 0.3) && c.tools.distP(o.x, o.z) < 60) hiddenWait = true;
+          continue;
+        }
         if (o.mode === 'paint') {
           const piece = pieceOf(job, o.k);
           if (c.driven && c.atWork) {
@@ -937,10 +1002,19 @@ export function createPainters(kit, { life, crossings = cityCrossings(), rng = M
             if (f > job.p[o.k]) job.p[o.k] = Math.min(1, f);
           } else if (!c.a.hidden) wait = true; // talking, or somebody in the way: the work waits
         } else if (o.we >= 0 && !c.a.hidden && st.t > o.we - 0.25 && (!c.driven || Math.hypot(o.x - c.a.x, o.z - c.a.z) > 0.6)) {
-          wait = true; // a cone is put down or picked up only when they are there
+          // A cone is put down or picked up only when they are there (but not for ever).
+          if (job.waitAt !== o.we) {
+            job.waitAt = o.we;
+            job.waitFor = 0;
+          }
+          job.waitFor += step;
+          if (job.waitFor < WAIT_ONE) wait = true;
         }
       }
-      if (wait && job.lag < WAIT_MAX) job.lag += step;
+      if ((wait || hiddenWait) && job.lag < WAIT_MAX) {
+        job.lag += step;
+        if (hiddenWait && !wait) job.hiddenFor += step;
+      }
       // A piece whose time is over is finished (whoever was meant to do it is not seen).
       const N = job.g.n * 2;
       for (let k = 0; k < N; k++) if (st.t > pieceStart(job, k) + job.D + 0.5) job.p[k] = 1;

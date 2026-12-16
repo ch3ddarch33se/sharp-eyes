@@ -1031,10 +1031,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   }
   wall(E, W, W + 0.4, -41, -69);
   wall(E, W, W + 0.4, -77, -178);
-  // It turns east past the school and goes on south behind the blocks.
-  E.box('concrete', 26, EDGE.h, 0.4, W + 13, EDGE.h / 2, -41);
-  E.box('concrete', 0.4, EDGE.h, 139, 92, EDGE.h / 2, -41 + 69.5);
-  for (let z = -41; z < 98; z += EDGE.panel) E.box('darkConcrete', 0.44, EDGE.h, 0.06, 92, EDGE.h / 2, z);
+  // (It turns east past the school and goes on round the city: ../town/streets.js, buildEdge.)
 
   // The gap: scaffolding in front, a pale tarpaulin across it that moves in the wind.
   const gapC = (EDGE.gapZ0 + EDGE.gapZ1) / 2;

@@ -829,3 +829,46 @@ test('adopt(): somebody another module drives, who otherwise is like everybody e
   for (let f = 0; f < 15 / DT && !a.hidden; f++) life.update(DT, p);
   assert.equal(a.hidden, true, 'walked off and out of sight');
 });
+
+// --- 16 December, second look: what bad players and thin things found ---
+
+// A lamppost narrower than a stride stands on their line. The look half a metre ahead used to
+// land beyond it, so they kept choosing the way through it and stood still in front of it.
+test('a lamppost on the footpath is walked round, not stood in front of', () => {
+  const post = (x, z) => x > 0.5 && x < 1.1 && z < -14.85 && z > -15.15;
+  const way = { straight: (ax, az, bx, bz) => { for (let t = 0; t <= 1; t += 0.1) if (post(ax + (bx - ax) * t, az + (bz - az) * t)) return false; return true; }, path: () => null };
+  const { life, a, p } = alone(27, 'home.m1', 'sq.m.b', { way }, {});
+  a.lane = 0.8; // walking well to the right of the line, as after going round somebody
+  let still = 0;
+  let worst = 0;
+  for (let t = 0; t < 60 && a.doing === 'go'; t += DT) {
+    life.update(DT, p);
+    assert.ok(!post(a.x, a.z), `in the post at ${a.x.toFixed(2)}, ${a.z.toFixed(2)}`);
+    still = a.v < 0.05 ? still + DT : 0;
+    worst = Math.max(worst, still);
+  }
+  assert.ok(worst < 1, `stood ${worst.toFixed(1)} s`);
+  assert.equal(a.doing, 'there');
+});
+
+// Three who set off together: two side by side and the third a step behind, never two on one spot.
+test('three walking together do not walk in each other', () => {
+  const { life } = make(5, { m: 460 });
+  life.start({ day: 1 });
+  const p = { x: 0, z: 30, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  let near = 0;
+  let trios = 0;
+  for (let f = 0; f < 60 / DT; f++) {
+    life.update(DT, p);
+    const ws = life.debug.walkers.filter((w) => !w.hidden && w.mateA && (w.doing === 'go' || w.doing === 'back'));
+    for (const w of ws) {
+      for (const o of ws) {
+        if (o === w || o.mateA !== w.mateA) continue;
+        trios++;
+        if (Math.hypot(o.x - w.x, o.z - w.z) < 0.45) near += DT;
+      }
+    }
+  }
+  assert.ok(trios > 0, 'no three set off together on this morning');
+  assert.ok(near < 1, `${near.toFixed(1)} s two of three within 0.45 m`);
+});

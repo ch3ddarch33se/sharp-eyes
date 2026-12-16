@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PEOPLE } from './people.js';
+import { WITHDRAWN_SCREEN } from '../../data/endings.js';
 import { FRONT_DOOR_COLOR } from './homeSet.js';
 import {
   createPart,
@@ -642,8 +643,290 @@ function lookup(k) {
   };
 }
 
+// --- WITHDRAWN: you turn back on a clean loop, and so do five others; the number moves ---------------
+// Four pieces: your corridor (first person), the corridors side by side from above, the exit screen
+// that cannot settle, and the crossing in the square at first light, where one stripe goes white.
+const LANES = 6;
+const LANE_W = 2.6;
+const LANE_PITCH = 2.9;
+const LANE_NEAR = 6; // the corridors run from here towards -Z
+const LANE_FAR = -32; // the end wall, with the screen in it
+const MINE = 2; // which corridor is yours
+const laneX = (i) => (i - (LANES - 1) / 2) * LANE_PITCH;
+// When each corridor's walker stops and turns round: yours first, then one through the wall,
+// then another, then three at once, nearly.
+const TURN_AT = [11.5, 9.6, 3.2, 6.6, 11.9, 11.2];
+const LANE_START = [-3.0, 0.5, 2, -1.2, -4.6, 1.4];
+const CUT_A = 5.2; // to the corridors from above
+const CUT_B = 13.2; // to the screen
+const CUT_C = 17.8; // to the crossing
+const SQ_Z = 300; // the square is far from the corridors, so the crowd never draws both
+const PAINT_FROM = 18.6; // the roller starts up the first stripe
+const PAINT_TO = 25.6;
+
+function drawExitScreen(g, w, h, step, blink) {
+  const S = WITHDRAWN_SCREEN;
+  g.fillStyle = '#07090a';
+  g.fillRect(0, 0, w, h);
+  g.font = `bold ${Math.round(h * 0.085)}px ui-monospace, Menlo, Consolas, monospace`;
+  g.textBaseline = 'middle';
+  const x = w * 0.07;
+  const row = (i) => h * (0.28 + i * 0.2);
+  g.fillStyle = '#d6e2dc';
+  g.fillText(S.trial, x, row(0));
+  const n = S.settling.length;
+  let cursorAt = row(1);
+  let cursorX = x;
+  if (step >= 1) {
+    const label = `${S.rate} `;
+    g.fillText(label, x, row(1));
+    cursorX = x + g.measureText(label).width;
+    if (step >= 2) {
+      const settled = step >= 2 + n;
+      const value = settled ? S.settled : S.settling[step - 2];
+      // Not sure of itself: amber while it moves, the usual phosphor once it has settled.
+      g.fillStyle = settled ? '#d6e2dc' : step % 2 ? '#e8c27a' : '#b9c7c1';
+      g.fillText(value, cursorX, row(1));
+      cursorX += g.measureText(`${value} `).width;
+      g.fillStyle = '#d6e2dc';
+    }
+    if (step >= 3 + n) {
+      g.fillText(S.verdict, x, row(2));
+      cursorAt = row(2);
+      cursorX = x + g.measureText(`${S.verdict} `).width;
+    }
+  }
+  if (blink) g.fillRect(cursorX, cursorAt - h * 0.045, h * 0.05, h * 0.09);
+}
+
+// Which part of the screen's story it is showing at time t (an integer, so it is redrawn only
+// when that changes): 0 the trial alone, 1 + ERROR RATE, 2.. a number that will not settle,
+// then the settled number, then the verdict.
+const SETTLE = [14.2, 14.5, 14.8, 15.05, 15.3, 15.55, 15.8, 16.05, 16.35];
+function screenStep(t) {
+  if (t < 13.8) return 0;
+  let step = 1;
+  for (let i = 0; i < SETTLE.length; i++) if (t >= SETTLE[i]) step = 2 + i;
+  if (t >= 16.75) step = 2 + SETTLE.length;
+  if (t >= 17.2) step = 3 + SETTLE.length;
+  return step;
+}
+
+function withdrawn(k) {
+  const root = new THREE.Group();
+
+  // The corridors: plain white, roofless so they can be seen from above, side by side.
+  const halls = new THREE.Group();
+  const hp = createPart('corridors');
+  const len = LANE_NEAR - LANE_FAR;
+  const midZ = (LANE_NEAR + LANE_FAR) / 2;
+  const span6 = LANES * LANE_PITCH + 0.3;
+  hp.box('#cfcdc7', span6 + 6, 0.1, len + 8, 0, -0.08, midZ); // between and round them, seen from above
+  for (let i = 0; i < LANES; i++) {
+    const x = laneX(i);
+    hp.box('#eeebe5', LANE_W, 0.1, len, x, -0.05, midZ);
+    for (let z = LANE_NEAR - 3.6; z > LANE_FAR; z -= 3.6) hp.box('#dcd8d0', LANE_W, 0.004, 0.03, x, 0.002, z); // tile seams
+    hp.box('#d9d5cc', 0.02, 0.12, len, x - LANE_W / 2 + 0.01, 0.06, midZ);
+    hp.box('#d9d5cc', 0.02, 0.12, len, x + LANE_W / 2 - 0.01, 0.06, midZ);
+    if (i === MINE) continue; // yours is the real one, below
+    hp.box('#22272a', 2.2, 1.3, 0.04, x, 1.55, LANE_FAR + 0.03, { basic: true }); // the same screen, seen from afar
+    hp.box('#9fb0a8', 1.4, 0.06, 0.05, x - 0.2, 1.8, LANE_FAR + 0.06, { basic: true }); // a line of its text
+  }
+  for (let i = 0; i <= LANES; i++) hp.box('#f4f2ed', LANE_PITCH - LANE_W, 2.8, len, laneX(i) - LANE_PITCH / 2, 1.4, midZ); // the walls between
+  hp.box('#f4f2ed', span6, 2.8, 0.1, 0, 1.4, LANE_FAR - 0.05);
+  halls.add(hp.finish());
+  // Your corridor has a ceiling and lights, for when you are inside it.
+  const lid = createPart('lid');
+  const mx = laneX(MINE);
+  lid.box('#f6f5f1', LANE_W, 0.1, len, mx, 2.85, midZ);
+  for (let z = LANE_NEAR - 1.8; z > LANE_FAR; z -= 3.6) lid.box('#fffdf4', 0.5, 0.04, 1.2, mx, 2.78, z, { basic: true });
+  const ceiling = lid.finish();
+  halls.add(ceiling);
+  const screen = picture(2.2, 1.3, 512, (g, w, h) => drawExitScreen(g, w, h, 0, true));
+  screen.position.set(mx, 1.55, LANE_FAR + 0.06);
+  halls.add(screen);
+  root.add(halls);
+
+  // One walker in every corridor; yours is you.
+  const walkers = [];
+  for (let i = 0; i < LANES; i++) {
+    const look = i === MINE ? YOU : { ...PEOPLE.adult(i * 6 + 1), band: true };
+    const p = k.person(look);
+    p.group.position.set(laneX(i), 0, LANE_START[i]);
+    walkers.push({ p, z: LANE_START[i], turn: TURN_AT[i], speed: 1.0 + (i % 3) * 0.08 });
+  }
+
+  // The crossing in the square, at first light.
+  const square = new THREE.Group();
+  const sp = createPart('crossing');
+  const Z = SQ_Z;
+  sp.box('#e2c6bc', 80, 0.1, 60, 0, -0.06, Z + 14); // the square's tiles, this side
+  sp.box('#e2c6bc', 80, 0.1, 40, 0, -0.06, Z - 24); // and the far side
+  sp.box('#45474b', 80, 0.1, 8, 0, -0.04, Z); // the road
+  sp.box('#b9b5ad', 80, 0.16, 0.25, 0, 0.0, Z + 4.1); // kerbs
+  sp.box('#b9b5ad', 80, 0.16, 0.25, 0, 0.0, Z - 4.1);
+  const STRIPES = 7;
+  const stripeX = (i) => -3.1 + i * 1.0;
+  for (let i = 1; i < STRIPES; i++) sp.box('#b0563f', 0.45, 0.02, 7.2, stripeX(i), 0.012, Z); // the trial's colour
+  sp.box('#b0563f', 0.45, 0.02, 7.2, stripeX(0), 0.011, Z); // the first one, under the white
+  // The bronze man on his plinth, across the road, and the houses behind him.
+  sp.box('#bdb8ae', 1.8, 1.4, 1.8, 3, 0.7, Z - 14);
+  sp.box('#6e5032', 0.55, 1.1, 0.35, 3, 1.95, Z - 14);
+  sp.box('#6e5032', 0.34, 0.34, 0.34, 3, 2.7, Z - 14);
+  sp.box('#6e5032', 0.12, 0.65, 0.12, 2.68, 2.5, Z - 13.9, { rz: 0.9 });
+  houseRow(sp, { x0: -30, x1: 30, z: Z - 24, rng: k.rng });
+  for (const [x, z] of [[-6, Z + 4.8], [6, Z + 4.8], [-6, Z - 4.8], [6, Z - 4.8]]) lamppost(sp, x, z);
+  // The cart's one tin, on the pavement, with its white lid.
+  sp.cyl('#9a9c9a', 0.15, 0.15, 0.3, -4.5, 0, Z + 4.45, { sides: 12 });
+  sp.cyl('#f4f3ee', 0.16, 0.16, 0.035, -4.5, 0.3, Z + 4.45, { sides: 12 });
+  square.add(sp.finish());
+  // The new white, growing up the first stripe behind the roller.
+  const white = movingBox('#f4f2ec', 0.47, 0.02, 1);
+  white.position.set(stripeX(0), 0.016, Z + 3.6);
+  white.scale.z = 0.001;
+  square.add(white);
+  root.add(square);
+
+  const roller = k.person({ ...pick2(PEOPLE.adult(3)), ...PAINTER2 });
+  roller.setCarry('roller');
+  roller.group.position.set(stripeX(0), 0, Z + 4.4);
+  roller.group.rotation.y = 0; // facing up the stripe, away from you
+  const mate = k.person({ ...pick2(PEOPLE.adult(8)), ...PAINTER2 });
+  mate.group.position.set(-5.0, 0, Z + 4.9);
+  mate.group.rotation.y = -1.0; // half towards the stripe
+  // A handful on the pavement, watching. Nobody says anything.
+  const watchers = [];
+  const spots = [[-5.4, 5.8, 0.35], [-4.0, 5.1, -0.25], [-1.3, 5.3, 0.2], [0.2, 5.6, 0.35], [1.6, 5.4, 0.5], [-0.6, 7.1, 0.3]];
+  for (let i = 0; i < spots.length; i++) {
+    const [x, z, ry] = spots[i];
+    const look = i === 1 ? PEOPLE.child(5) : PEOPLE.adult(i * 5 + 2);
+    const p = k.person({ ...look, scarf: i === 3 ? '#7a6f64' : undefined, bag: i === 4 ? '#5a5650' : undefined });
+    p.group.position.set(x, 0, Z + z);
+    p.group.rotation.y = ry;
+    p.setHeadPitch(0.25);
+    watchers.push(p);
+  }
+  const child = watchers[1];
+  const looker = watchers[2];
+
+  const ticks = cues(SETTLE);
+  let shown = -1;
+  return {
+    group: root,
+    duration: 27,
+    env: { bg: '#f4f3ef', hemi: ['#ffffff', '#ece8e1', 2.6], sun: ['#fff6ea', 0.6, [2, 6, 3]] },
+    look: { yaw: 0.4, pitch: 0.3 },
+    steps: { soft: false },
+    cam(t, o) {
+      if (t < CUT_A) {
+        // Walking a clean loop; stopping; turning round.
+        o.x = mx;
+        o.z = 2 - 1.2 * Math.min(t, 3) + 0.5 * span(t, 4.4, 5.2);
+        o.eye = 1.6 + Math.abs(Math.sin(Math.min(t, 3) * 2.8)) * 0.02;
+        o.yaw = Math.PI * span(t, 3.3, 4.7) - 0.03;
+        o.pitch = -0.04;
+      } else if (t < CUT_B) {
+        // From above the near end, all six side by side, drifting slowly in.
+        o.x = laneX(MINE) * 0.3 * (1 - span(t, 6, 12));
+        o.z = lerp(4.5, 2.5, span(t, CUT_A, CUT_B));
+        o.eye = lerp(12.5, 11.5, span(t, CUT_A, CUT_B));
+        o.yaw = 0;
+        o.pitch = -1.0;
+      } else if (t < CUT_C) {
+        o.x = mx;
+        o.z = lerp(LANE_FAR + 3.4, LANE_FAR + 2.6, span(t, CUT_B, CUT_C));
+        o.eye = 1.6;
+        o.yaw = 0;
+        o.pitch = 0.0;
+      } else {
+        // On the pavement, a little behind the watchers; at the end, up.
+        o.x = -2.1;
+        o.z = Z + 9.6;
+        o.eye = 1.62;
+        o.yaw = 0.05 - span(t, 21.5, 23.2) * 0.05;
+        o.pitch = -0.2 + span(t, 24.6, 26.4) * 0.85;
+      }
+    },
+    update(t, dt, fx) {
+      // Cuts: white between the corridors, a slow dark into the morning.
+      if (t < CUT_B + 1) fx.fade('#ffffff', Math.max(span(t, CUT_A - 0.5, CUT_A) * (1 - span(t, CUT_A, CUT_A + 0.6)), span(t, CUT_B - 0.5, CUT_B) * (1 - span(t, CUT_B, CUT_B + 0.6))));
+      else fx.fade('#000000', span(t, CUT_C - 0.5, CUT_C) * (1 - span(t, CUT_C, CUT_C + 0.9)));
+      const inHalls = t < CUT_C;
+      halls.visible = inHalls;
+      square.visible = !inHalls;
+      roller.group.visible = mate.group.visible = !inHalls;
+      for (const p of watchers) p.group.visible = !inHalls;
+      ceiling.visible = t < CUT_A || t >= CUT_B;
+      if (t < CUT_C && fx.once('hum')) fx.sound.setLayer?.('hum', 0.35);
+      if (t >= CUT_C && fx.once('morning')) {
+        fx.sound.setLayer?.('hum', 0);
+        fx.sound.setLayer?.('wind', 0.3);
+        fx.env({ bg: '#f2dcc4', hemi: ['#e6edf4', '#c9b6a4', 1.7], sun: ['#ffcf9a', 1.5, [-30, 8, -12]] });
+      }
+
+      // The walkers: down the corridor, stop, turn round, walk back the way they came.
+      for (let i = 0; i < LANES; i++) {
+        const w = walkers[i];
+        const p = w.p;
+        p.group.visible = inHalls && !(i === MINE && t < CUT_A);
+        if (!inHalls) continue;
+        const turnEnd = w.turn + 0.9;
+        let z;
+        let moving;
+        if (t < w.turn) {
+          z = w.z - w.speed * t;
+          moving = 1;
+        } else if (t < turnEnd) {
+          z = w.z - w.speed * w.turn;
+          moving = 0.25;
+        } else {
+          z = Math.min(LANE_NEAR - 0.8, w.z - w.speed * w.turn + 0.8 * (t - turnEnd));
+          moving = z < LANE_NEAR - 0.8 ? 0.8 : 0;
+        }
+        p.group.position.z = z;
+        p.group.rotation.y = Math.PI * span(t, w.turn, turnEnd);
+        p.setWalk(t * 3.4 + i, moving);
+        // A look over the shoulder first, as if checking that nothing was wrong.
+        p.setHeadYaw(0.6 * span(t, w.turn - 0.6, w.turn) * (1 - span(t, w.turn + 0.2, turnEnd)));
+      }
+
+      // The screen: redrawn only when what it says changes.
+      const step = screenStep(t);
+      const blink = step < 2 + SETTLE.length && Math.floor(t * 2.2) % 2 === 0;
+      const key = step * 2 + (blink ? 1 : 0);
+      if (key !== shown) {
+        shown = key;
+        screen.userData.redraw((g, w, h) => drawExitScreen(g, w, h, step, blink));
+      }
+      if (ticks(t) && t > CUT_B) fx.sound.click?.();
+
+      // The square: one stripe rolled white, slowly, while people watch.
+      if (!inHalls) {
+        const k2 = clamp01((t - PAINT_FROM) / (PAINT_TO - PAINT_FROM));
+        const front = lerp(Z + 3.6, Z - 3.6, k2); // the roller's head
+        roller.setWork(0.5 + 0.5 * Math.sin(t * 2.6));
+        const reach = roller.workReach;
+        roller.group.position.set(stripeX(0) - 0.05, 0, front + reach);
+        roller.setWalk(t * 2.6, k2 > 0 && k2 < 1 ? 0.3 : 0);
+        roller.setHeadPitch(0.35);
+        const lenW = Math.max(0.001, Z + 3.6 - front);
+        white.scale.z = lenW;
+        white.position.z = Z + 3.6 - lenW / 2;
+        mate.setHeadYaw(span(t, 20.6, 21.2) * -0.5 * (1 - span(t, 22.5, 23.5)));
+        // The child points at the white; one of them looks up; then you do.
+        if (t > 21.8) child.setArmRaise('R', 1.35 * span(t, 21.8, 22.4) * (1 - span(t, 24.5, 25.2)), 0.15);
+        child.setHeadPitch(0.25 - span(t, 22.6, 23.4) * 0.5);
+        looker.setHeadPitch(0.25 - span(t, 23.6, 24.6) * 1.15);
+      }
+    },
+  };
+}
+
+const PAINTER2 = { coat: '#e9e7e1', pants: '#dcdad3', hat: '#f2f0ea', band: true, paint: '#f4f2ec' };
+const pick2 = (o) => ({ height: o.height, skin: o.skin, hair: o.hair, hairStyle: o.hairStyle, pants: o.pants });
+
 function clampTurn(d, most) {
   return Math.max(-most, Math.min(most, d));
 }
 
-export const SETS_TWO = { bus, lost, observer, doors, under, lookup };
+export const SETS_TWO = { bus, lost, observer, doors, under, lookup, withdrawn };

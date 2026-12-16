@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { lookFor } from '../../game/looks.js';
-import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT } from './headShapes.js';
+import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT, TORSO, LIMB, HAND, LEG, SHOE } from './headShapes.js';
 
 // Low-poly people: Theo, the man in the grey coat, and the citizens on the street.
-// Every person is a handful of scaled unit boxes plus one squashed sphere for the head,
-// so all of them share three geometries and only own their materials.
+// Every person is a handful of scaled unit shapes (headShapes.js: a rounded torso, sleeves,
+// legs, hands, shoes, a head), so all of them share geometry and only own their materials.
 //
 // Facing: a person looks down -Z, their left is -X, origin on the floor between the feet.
 // Rotation signs (worked out once, used everywhere below):
@@ -16,6 +16,8 @@ import { HEAD, FACE, HAIR, HAIR_STYLES, BEARD, GLASSES, SKIRT } from './headShap
 // --- Shared geometry, kept for the lifetime of the page ---
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const LED_OFF = '#23282c';
+// For the shapes with shading baked into their vertex colours (headShapes.js).
+const shaded = (color) => new THREE.MeshLambertMaterial({ color, vertexColors: true });
 
 function num(v, def) {
   return typeof v === 'number' && Number.isFinite(v) ? v : def;
@@ -142,14 +144,14 @@ export function makePerson(opts = {}) {
   const style = HAIR_STYLES[o.hairStyle] || HAIR_STYLES.short;
 
   const mats = {
-    coat: new THREE.MeshLambertMaterial({ color: colour(o.coat, '#6b7178') }),
-    pants: new THREE.MeshLambertMaterial({ color: colour(o.pants, '#3e4146') }),
-    skin: new THREE.MeshLambertMaterial({ color: colour(o.skin, '#bfa594') }),
-    hair: new THREE.MeshLambertMaterial({ color: colour(o.hair, '#3a332e') }),
-    shoes: new THREE.MeshLambertMaterial({ color: colour(o.shoes, '#2b2d30') }),
-    eyes: new THREE.MeshLambertMaterial({ color: '#1c1e20' }),
+    coat: shaded(colour(o.coat, '#6b7178')),
+    pants: shaded(colour(o.pants, '#3e4146')),
+    skin: shaded(colour(o.skin, '#bfa594')),
+    hair: shaded(colour(o.hair, '#3a332e')),
+    shoes: shaded(colour(o.shoes, '#2b2d30')),
+    eyes: shaded('#ffffff'), // the face has its own colours
   };
-  if (skirt) mats.skirt = new THREE.MeshLambertMaterial({ color: skirt });
+  if (skirt) mats.skirt = shaded(skirt);
   if (isColour(o.glasses)) mats.glasses = new THREE.MeshLambertMaterial({ color: o.glasses });
   if (hasBand) {
     mats.band = new THREE.MeshLambertMaterial({ color: '#1f2326' });
@@ -157,8 +159,8 @@ export function makePerson(opts = {}) {
   }
 
   let meshCount = 0;
-  function box(mat, sx, sy, sz, x, y, z, parent) {
-    const m = new THREE.Mesh(BOX, mat);
+  function box(mat, sx, sy, sz, x, y, z, parent, geo = BOX) {
+    const m = new THREE.Mesh(geo, mat);
     m.scale.set(sx, sy, sz);
     m.position.set(x, y, z);
     m.castShadow = castShadow;
@@ -176,7 +178,7 @@ export function makePerson(opts = {}) {
   // The torso, leaning forward about the hips if they stoop; the head and shoulders go with it.
   const [tw, th, td, ty] = torsoBox(d, top);
   const [cy, cz] = leaned(d, ty);
-  const torso = box(mats.coat, tw, th, td, 0, cy, cz, body);
+  const torso = box(mats.coat, tw, th, td, 0, cy, cz, body, TORSO);
   torso.rotation.x = -d.lean;
   const sk = skirtBox(d, top, skirt);
   if (sk) box(skirt ? mats.skirt : mats.coat, sk[0], sk[1], sk[2], 0, sk[3], 0, body).geometry = SKIRT;
@@ -210,8 +212,8 @@ export function makePerson(opts = {}) {
     const [ay, az] = leaned(d, shoulderY);
     arm.position.set(side * shoulderX, ay, az);
     body.add(arm);
-    box(mats.coat, armT, armLen, armT * 1.05, 0, -armLen / 2, 0, arm);
-    box(mats.skin, armT * 0.8, handLen, armT * 0.9, 0, -armLen - handLen / 2, 0, arm);
+    box(mats.coat, armT, armLen, armT * 1.05, 0, -armLen / 2, 0, arm, LIMB);
+    box(mats.skin, armT * 0.8, handLen, armT * 0.9, 0, -armLen - handLen / 2, 0, arm, HAND);
     return arm;
   }
   const armL = makeArm(-1);
@@ -233,8 +235,8 @@ export function makePerson(opts = {}) {
     const leg = new THREE.Group();
     leg.position.set(side * hipX, hipY, 0);
     body.add(leg);
-    box(mats.pants, legW, legLen, legD, 0, -legLen / 2, 0, leg);
-    box(mats.shoes, legW * 0.95, shoeH, shoeL, 0, -legLen - shoeH / 2, -shoeL * 0.22, leg);
+    box(mats.pants, legW, legLen, legD, 0, -legLen / 2, 0, leg, LEG);
+    box(mats.shoes, legW * 0.95, shoeH, shoeL, 0, -legLen - shoeH / 2, -shoeL * 0.22, leg, SHOE);
     return leg;
   }
   const legL = makeLeg(-1);

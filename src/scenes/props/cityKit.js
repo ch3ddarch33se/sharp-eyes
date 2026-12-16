@@ -20,7 +20,7 @@ export const COLOURS = {
   trim: '#d6d4ce',
   roof: '#b8bbbe',
   door: '#8e9297',
-  glass: '#4a5560',
+  glass: '#4d5d6c',
   void: '#14171b',
   curtain: '#ece5d6',
   ground: '#d8d6cf',
@@ -306,15 +306,30 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
     }
 
     // --- House fronts ---
+    // A window as a builder would set it: a stone surround standing out of the wall, white
+    // glazing bars (planes, they are only seen from the front), curtains drawn back to the
+    // sides, a sill that throws a little shadow. The glass catches the sky (surfaces.js).
     function windowAt(m, x, y, curtains = true) {
-      box('trim', 1.26, 1.56, 0.06, x, y, 0.03, m);
-      plane(curtains ? 'glass' : 'void', 1.1, 1.4, x, y, 0.065, m);
+      const W = 1.1;
+      const H = 1.4;
+      box('trim', 1.34, 0.13, 0.09, x, y + 0.765, 0.045, m); // head
+      box('trim', 0.12, H, 0.08, x - 0.61, y, 0.04, m); // jambs
+      box('trim', 0.12, H, 0.08, x + 0.61, y, 0.04, m);
+      box('trim', 1.42, 0.08, 0.17, x, y - 0.74, 0.085, m); // sill
+      plane(curtains ? 'glass' : 'void', W, H, x, y, 0.012, m);
       if (curtains) {
-        plane('curtain', 0.36, 1.32, x - 0.37, y - 0.02, 0.07, m);
-        plane('curtain', 0.36, 1.32, x + 0.37, y - 0.02, 0.07, m);
-        plane('curtain', 1.1, 0.16, x, y + 0.62, 0.075, m);
+        plane('curtain', 0.24, 1.3, x - 0.42, y - 0.03, 0.016, m);
+        plane('curtain', 0.24, 1.3, x + 0.42, y - 0.03, 0.016, m);
+        plane('curtain', W, 0.1, x, y + 0.63, 0.017, m);
       }
-      box('trim', 1.36, 0.07, 0.16, x, y - 0.76, 0.08, m);
+      // The sash: an outer frame, one upright and one bar across, all alike.
+      const z = 0.022;
+      plane('signPlate', W, 0.06, x, y + H / 2 - 0.03, z, m);
+      plane('signPlate', W, 0.08, x, y - H / 2 + 0.04, z, m);
+      plane('signPlate', 0.06, H - 0.1, x - W / 2 + 0.03, y, z, m);
+      plane('signPlate', 0.06, H - 0.1, x + W / 2 - 0.03, y, z, m);
+      plane('signPlate', 0.045, H - 0.1, x, y, z + 0.002, m);
+      plane('signPlate', W - 0.1, 0.045, x, y + 0.27, z + 0.002, m);
     }
     // The frame of a front door, standing in an opening in the wall. The door itself is not
     // drawn here: every door in the city is listed in kit.doors and drawn, opened and shut
@@ -358,22 +373,51 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       const a = worldOf(m, -w / 2, 0, 0);
       const b = worldOf(m, w / 2, 0, -d);
       footprint(a.x, b.x, a.z, b.z);
-      // The skirting stops at the doorway.
+      // The plinth course stops at the doorway.
       const l = doorX - 0.62 + w / 2;
       const r = w / 2 - doorX - 0.62;
-      box('trim', l, 0.3, 0.04, -w / 2 + l / 2, 0.15, 0.02, m);
-      box('trim', r, 0.3, 0.04, w / 2 - r / 2, 0.15, 0.02, m);
-      box('trim', w + 0.04, 0.22, 0.18, 0, h - 0.11, 0.07, m);
+      box('trim', l, 0.45, 0.05, -w / 2 + l / 2, 0.225, 0.025, m);
+      box('trim', r, 0.45, 0.05, w / 2 - r / 2, 0.225, 0.025, m);
+      // Cornice in two steps, the gutter along it, a band at every floor.
+      box('trim', w + 0.04, 0.22, 0.2, 0, h - 0.11, 0.08, m);
+      box('trim', w + 0.04, 0.1, 0.1, 0, h - 0.27, 0.05, m);
+      box('metal', w, 0.09, 0.09, 0, h + 0.045, 0.14, m);
+      for (let f = 1; f < floors; f++) box('trim', w, 0.1, 0.05, 0, f * 3 - 0.05, 0.025, m);
+      // The joints between one house and the next.
       box('trim', 0.14, h, 0.05, -w / 2 + 0.07, h / 2, 0.025, m);
       box('trim', 0.14, h, 0.05, w / 2 - 0.07, h / 2, 0.025, m);
+      // A downpipe at the end away from the door, with a shoe at the bottom.
+      const pipeX = Math.abs(w / 2 - 0.24 - doorX) > 0.9 ? w / 2 - 0.24 : -w / 2 + 0.24;
+      box('metal', 0.08, h - 0.2, 0.08, pipeX, (h - 0.2) / 2 + 0.1, 0.1, m);
+      box('metal', 0.1, 0.08, 0.1, pipeX, 0.06, 0.1, m);
+      box('metal', 0.1, 0.1, 0.12, pipeX, h - 0.08, 0.1, m); // the hopper under the gutter
+      // The roof, with what stands on it against the sky: a chimney stack, an aerial, a vent.
       box('roof', w - 0.3, 0.25, d - 0.3, 0, h + 0.125, -d / 2, m);
+      const cx = -pipeX * 0.72;
+      box('wall', 0.7, 1.4, 0.55, cx, h + 0.95, -1.0, m);
+      box('trim', 0.82, 0.08, 0.66, cx, h + 1.69, -1.0, m);
+      for (const s of [-0.16, 0.16]) box('roof', 0.14, 0.32, 0.14, cx + s, h + 1.89, -1.0, m);
+      const ax = cx + (cx > 0 ? -1.2 : 1.2);
+      box('metal', 0.04, 1.6, 0.04, ax, h + 1.05, -2.4, m);
+      box('metal', 0.9, 0.03, 0.03, ax, h + 1.7, -2.4, m);
+      box('metal', 0.6, 0.03, 0.03, ax, h + 1.5, -2.4, m);
+      box('metal', 0.03, 0.03, 0.5, ax, h + 1.7, -2.4 - 0.25, m);
+      box('metal', 0.3, 0.35, 0.3, -cx * 0.4, h + 0.42, -3.4, m);
+      // A hood over the door on two brackets, and the same mat in front of every door.
+      box('trim', 1.6, 0.09, 0.42, doorX, DOOR.sill + DOOR.h + 0.3, 0.21, m);
+      for (const s of [-1, 1]) box('trim', 0.07, 0.26, 0.3, doorX + s * 0.72, DOOR.sill + DOOR.h + 0.13, 0.15, m);
+      push('asphalt', new THREE.PlaneGeometry(0.9, 0.55).rotateX(-Math.PI / 2).translate(doorX, 0.005, 0.66).applyMatrix4(m));
       const step = w >= 6.8 ? 2.2 : 1.9;
       const cols = w < 5 ? [-w / 4, w / 4] : [-step, 0, step];
       for (let f = 0; f < floors; f++) {
         const y = 1.5 + f * 3;
         for (const s of cols) {
           if (f === 0 && Math.abs(s - doorX) < 0.5) doorAt(m, doorX, { empty: !curtains, ...door });
-          else windowAt(m, s, y, curtains);
+          else {
+            windowAt(m, s, y, curtains);
+            // Houses of two floors keep a window box upstairs, with nothing in it.
+            if (f > 0 && floors === 2) box('trim', 1.1, 0.2, 0.2, s, y - 0.88, 0.18, m);
+          }
         }
       }
     }
@@ -419,6 +463,13 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
         const b = lo + i * (0.45 + gap);
         if (axis === 'z') flat('stripes', b, b + 0.45, a0, a1, 0.01);
         else flat('stripes', a0, a1, b, b + 0.45, 0.01);
+      }
+      // Blistered slabs on the pavement at both ends, for feet that cannot see the stripes.
+      const s0 = Math.min(a0, a1);
+      const s1 = Math.max(a0, a1);
+      for (const [p0, p1] of [[s0 - 1.05, s0 - 0.45], [s1 + 0.45, s1 + 1.05]]) {
+        if (axis === 'z') flat('kerb', lo, hi, p0, p1, 0.007);
+        else flat('kerb', p0, p1, lo, hi, 0.007);
       }
     }
 

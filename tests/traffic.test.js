@@ -336,10 +336,13 @@ test('the bus comes to the stop about every 80 s, its doors open 14 s, its door 
   const opened = [];
   let was = '';
   let openFor = 0;
+  const shut = []; // how long the doors stood open each time (the whole stops only)
   for (let f = 0; f < 20 * 400; f++) {
     t.update(0.05, p, { minutes: 600 });
     if (t.bus.state === 'open') openFor += 0.05;
     if (t.bus.state === 'open' && was !== 'open') opened.push(f * 0.05);
+    if (t.bus.state !== 'open' && was === 'open') shut.push(openFor);
+    if (t.bus.state !== 'open') openFor = 0;
     was = t.bus.state;
   }
   assert.ok(opened.length >= 4, `came ${opened.length} times`);
@@ -347,7 +350,7 @@ test('the bus comes to the stop about every 80 s, its doors open 14 s, its door 
     const gap = opened[i] - opened[i - 1];
     assert.ok(gap > 60 && gap < 110, `a gap of ${gap.toFixed(0)} s`);
   }
-  assert.ok(Math.abs(openFor / opened.length - 14) < 1.5);
+  for (const secs of shut) assert.ok(Math.abs(secs - 14) < 1.5, `doors open ${secs.toFixed(1)} s`);
   assert.ok(sounds.includes('hiss'));
   // Stopped beside the pole: the door spot is within a couple of metres of it.
   waitForBus(t, p);

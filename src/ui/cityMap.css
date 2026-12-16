@@ -1,54 +1,62 @@
 /* City map. Same layer as the reader (z-index 15): over the HUD, captions and
-   crosshair, under panels (30), the title screen (40), exit (50) and fault (60). */
+   crosshair, under panels (30), the title screen (40), exit (50) and fault (60).
+   The canvas fills the screen; beyond the wall the game shows through, darkened. */
 .cm-layer {
   position: absolute;
   inset: 0;
   z-index: 15;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.9em;
-  padding: 1em;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(12, 16, 20, 0.84);
   pointer-events: auto;
   cursor: default;
+  animation: cm-in 180ms ease-out;
 }
 
 .cm-sheet {
+  position: absolute;
+  inset: 0;
   display: block;
-  max-width: 100%;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-  animation: cm-up 160ms ease-out;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cm-sheet.cm-dragging {
+  cursor: grabbing;
 }
 
 .cm-keys {
-  flex: 0 0 auto;
-  font-size: 0.85em;
-  letter-spacing: 0.06em;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.7em;
+  width: max-content;
+  max-width: calc(100% - 2em);
+  margin: 0 auto;
+  padding: 0.3em 0.9em;
+  border-radius: 1em;
+  background: rgba(12, 16, 20, 0.78);
+  text-align: center;
+  font-size: 0.8em;
+  letter-spacing: 0.05em;
   color: rgba(241, 242, 242, 0.72);
+  pointer-events: none;
 }
 
-/* The controls line at the bottom waits while the map is up: its own key is written there. */
+/* The controls line at the bottom waits while the map is up: its own keys are written there. */
 #ui:has(> .cm-layer) .hint {
   visibility: hidden;
 }
 
-@keyframes cm-up {
+@keyframes cm-in {
   from {
     opacity: 0;
-    translate: 0 0.8em;
-    scale: 0.97;
   }
   to {
     opacity: 1;
-    translate: 0 0;
-    scale: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cm-sheet {
+  .cm-layer {
     animation: none;
   }
 }

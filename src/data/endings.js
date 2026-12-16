@@ -1,4 +1,4 @@
-// The twelve endings. Each is a short scene (src/scenes/endings.js) and then a card
+// The thirteen endings. Each is a short scene (src/scenes/endings.js) and then a card
 // (src/ui/endingScreen.js). Every line here was written for this version of the game and is
 // marked NEW so the author can check it against the world bible.
 //
@@ -25,6 +25,7 @@ export const ENDING_ORDER = [
   'doors',
   'under',
   'lookup',
+  'withdrawn',
 ];
 
 const say = (at, text) => ({ at, text, kind: 'narration' });
@@ -248,6 +249,36 @@ export const ENDINGS = {
     ],
     hint: 'Find five people who have noticed. Then look up.', // NEW
   },
+
+  withdrawn: {
+    title: 'WITHDRAWN', // NEW
+    kind: 'good',
+    lines: [
+      'You turned back on a clean loop.', // NEW
+      'So did somebody else. And somebody else.', // NEW
+      'One stripe, on one crossing. Nobody here had ever taken anything back.', // NEW
+    ],
+    captions: [
+      say(1, 'Nothing was wrong. You turned back anyway.'), // NEW
+      say(5.5, 'On the other side of the wall, somebody stopped too.'), // NEW
+      say(9, 'Then somebody else. Then three.'), // NEW
+      say(13.5, 'The screen takes a long time to find the right colour for that.'), // NEW
+      talk(18, 'A painter', 'White again. They rang this morning.'), // NEW
+      talk(21, 'The other painter', 'Can they do that?'), // NEW
+      say(24, 'It turns out they can.'), // NEW
+    ],
+    hint: 'One wrong turn is a mistake. Six is a number.', // NEW
+  },
+};
+
+// The exit screen in WITHDRAWN: the screen every walk ends with (Draft 3's words for trial 0417),
+// where the verdict usually is, a number that takes its time to settle.
+export const WITHDRAWN_SCREEN = {
+  trial: 'TRIAL 0417. SURFACE COLOUR.', // Draft 3 (the exit screen), cut before the verdict
+  rate: 'ERROR RATE', // Draft 3
+  settling: ['+0.3%', '+1.2%', '+2.4%', '+3.1%', '+4.6%', '+5.4%', '+4.8%', '+5.2%', '+4.9%'], // NEW
+  settled: '+5%', // NEW
+  verdict: 'WITHDRAWN.', // NEW
 };
 
 // The card's own words.

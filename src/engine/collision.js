@@ -5,20 +5,43 @@
 // refused: the player is moved to the nearest place they may stand, which is what makes
 // them slide along walls and round corners instead of sticking.
 //
-// Rectangles are { minX, maxX, minZ, maxZ } in metres.
+// Rectangles are { minX, maxX, minZ, maxZ } in metres. There may be thousands: they are sorted
+// into squares (rectGrid.js), and only those near the player are looked at.
+import { createRectGrid } from './rectGrid.js';
 
 const clampTo = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
+const SLACK = 0.6; // metres round the circle in which colliders are looked up
+const FEW = 400; // with so few, whether any has moved is looked at for every question
+const LOOK_EVERY = 64; // questions, with more (a person finding their way asks hundreds)
+
 export function createMover({ walkable = [], colliders = [], radius = 0.3, maxStep = 0.1 } = {}) {
-  const inWalkable = (x, z) => walkable.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+  const ground = createRectGrid(walkable);
+  const things = createRectGrid(colliders, 4);
+  const around = []; // the colliders near the place being looked at
+  const spots = [];
+  const inWalkable = (x, z) => {
+    const list = ground.at(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+    }
+    return false;
+  };
 
   // The nearest point of the walkable area (the point itself if it is already inside).
   function toWalkable(p) {
     if (!walkable.length || inWalkable(p.x, p.z)) return;
+    for (const reach of [1.5, 12, Infinity]) {
+      const list = reach === Infinity ? walkable : ground.near(p.x - reach, p.x + reach, p.z - reach, p.z + reach, spots);
+      if (nearestIn(list, p, reach)) return;
+    }
+  }
+  function nearestIn(list, p, reach) {
     let best = Infinity;
     let bx = p.x;
     let bz = p.z;
-    for (const r of walkable) {
+    for (const r of list) {
       const cx = clampTo(p.x, r.minX, r.maxX);
       const cz = clampTo(p.z, r.minZ, r.maxZ);
       const d = (cx - p.x) ** 2 + (cz - p.z) ** 2;
@@ -28,8 +51,10 @@ export function createMover({ walkable = [], colliders = [], radius = 0.3, maxSt
         bz = cz;
       }
     }
+    if (best > reach * reach) return false; // one further off, not in the list, may be nearer
     p.x = bx;
     p.z = bz;
+    return true;
   }
 
   // Push the circle out of one box. Returns true if it moved.
@@ -60,29 +85,56 @@ export function createMover({ walkable = [], colliders = [], radius = 0.3, maxSt
     return true;
   }
 
-  const blocked = (x, z) =>
-    colliders.some((c) => {
+  const blocked = (x, z) => {
+    const list = things.near(x - radius, x + radius, z - radius, z + radius, around);
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
       const dx = x - clampTo(x, c.minX, c.maxX);
       const dz = z - clampTo(z, c.minZ, c.maxZ);
-      return dx * dx + dz * dz < radius * radius - 1e-9;
-    });
-  const allowed = (x, z) => (!walkable.length || inWalkable(x, z)) && !blocked(x, z);
+      if (dx * dx + dz * dz < radius * radius - 1e-9) return true;
+    }
+    return false;
+  };
+  const open = (x, z) => (!walkable.length || inWalkable(x, z)) && !blocked(x, z);
+
+  // A door opens, a chair is somewhere else today: what has moved since the last look.
+  const few = walkable.length + colliders.length <= FEW;
+  let asked = 0;
+  function look() {
+    ground.refresh();
+    things.refresh();
+  }
+  const allowed = (x, z) => {
+    asked += 1;
+    if (few || asked % LOOK_EVERY === 0) look();
+    return open(x, z);
+  };
 
   // Make `p` a place the player may stand, moving it as little as possible.
   function resolve(p) {
-    for (let pass = 0; pass < 6; pass++) {
+    for (let pass = 0; pass < 8; pass++) {
       toWalkable(p);
       let moved = false;
-      for (const c of colliders) moved = outOfBox(p, c) || moved;
+      const x0 = p.x;
+      const z0 = p.z;
+      const r = radius + SLACK;
+      const list = things.near(x0 - r, x0 + r, z0 - r, z0 + r, around);
+      for (let i = 0; i < list.length; i++) {
+        if (!outOfBox(p, list[i])) continue;
+        moved = true;
+        // Pushed right out of what was looked up: look again from here.
+        if (Math.abs(p.x - x0) > SLACK || Math.abs(p.z - z0) > SLACK) break;
+      }
       if (!moved) return true;
     }
     toWalkable(p);
-    return allowed(p.x, p.z);
+    return open(p.x, p.z);
   }
 
   // Where the player ends up when they try to go from (px, pz) to (x, z).
   function constrain(x, z, px, pz) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return { x: px, z: pz };
+    look();
     const dx = x - px;
     const dz = z - pz;
     const steps = Math.max(1, Math.min(64, Math.ceil(Math.hypot(dx, dz) / maxStep)));
@@ -110,7 +162,7 @@ export function createMover({ walkable = [], colliders = [], radius = 0.3, maxSt
     return { x: lastX, z: lastZ };
   }
 
-  return { constrain, allowed };
+  return { constrain, allowed, look };
 }
 
 // People are soft. You never walk through one, and you never stop dead against one either:

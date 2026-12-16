@@ -154,3 +154,16 @@ test('the velocity picked is one that may be taken', () => {
   assert.ok(r.arrived);
   assert.ok(r.me.x > -0.05, 'never went left');
 });
+
+test('already too near and the side open: they step away rather than stand there', () => {
+  const s = createSteer();
+  s.clear();
+  s.add(0.15, -0.55, 0, 0, 1.25, 1.5, 0.9, true);
+  const out = { vx: 0, vz: 0, side: 0, dmin: 0, free: true };
+  s.solve({ x: 0, z: 0, vx: 0, vz: 0, gx: 0, gz: -1, speed: 1.2, side: 0, dt: 0.05, horizon: 3 }, () => true, out);
+  const v = Math.hypot(out.vx, out.vz);
+  assert.ok(v > 0.3, `stood still (${v.toFixed(2)} m/s)`);
+  const d0 = Math.hypot(0.15, -0.55);
+  const d1 = Math.hypot(0.15 - out.vx * 0.5, -0.55 - out.vz * 0.5);
+  assert.ok(d1 > d0, `and away: ${d0.toFixed(2)} -> ${d1.toFixed(2)}`);
+});

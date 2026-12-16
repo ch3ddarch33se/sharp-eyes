@@ -13,6 +13,13 @@
 // the hand-written engine's `fx` and `group` always count, so they work without a model; the
 // model's act is used only when the hand-written reply has none. onReply hears every reply at
 // once (apply `fx` there); onAct hears how it ended.
+//
+// Memory (optional, src/game/memory.js): with `memory`, the person's earlier words and what they
+// know or heard about the player are added to `about` when the box opens (the caller's own fields
+// win), the last lines of earlier conversations are shown faintly and carry on, and when the box
+// closes the person learns what this conversation taught them. onLearned(person, facts) hears it
+// either way. Earlier lines are marked `when` ('today' | 'yesterday' | 'before').
+import { EARLIER } from '../data/memory.js';
 
 const ACTS = new Set(['', 'leaves', 'reports', 'follows', 'waits', 'goes']);
 const ENDS = new Set(['leaves', 'reports', 'follows', 'waits', 'goes']);
@@ -22,7 +29,7 @@ const fxOf = (r) => (r && r.fx && typeof r.fx === 'object' ? r.fx : null);
 // agrees to something or walks off, tells you the one thing they know, the kiosk files a report,
 // or it is a plain fact that the model would only get wrong (the time, the bus, what is due,
 // what they have in their hands).
-const FACTS = new Set(['time', 'day', 'report', 'concern', 'due', 'bus', 'contribution', 'bag', 'baby']);
+const FACTS = new Set(['time', 'day', 'report', 'concern', 'due', 'bus', 'contribution', 'bag', 'baby', 'money', 'plan']);
 function settled(reply) {
   const fx = reply.fx || {};
   return !!(reply.act || fx.ally || fx.inform || fx.concern || FACTS.has(reply.group));
@@ -42,6 +49,8 @@ export function createTalk({
   onOpen,
   onClose,
   onAct,
+  onLearned = null,
+  memory = null,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (t) => clearTimeout(t),
 }) {
@@ -59,6 +68,7 @@ export function createTalk({
     hud.setPrompt(was.prompt); // the world stood still, so what was in front still is
     captureMouse();
     was.act = was.ending ? was.ending.act : ''; // so the game can skip the usual goodbye
+    learnt(was);
     if (onClose) onClose(was);
     if (was.ending && onAct) {
       try {
@@ -70,11 +80,34 @@ export function createTalk({
     }
   }
 
+  // What they now know about the player, kept and passed on.
+  function learnt(was) {
+    const who = (was.about && was.about.person) || was.id;
+    const facts = [...was.learned];
+    const when = { day: was.about && Number.isFinite(was.about.day) ? was.about.day : undefined, minutes: was.about && Number.isFinite(was.about.minutes) ? was.about.minutes : 0 };
+    try {
+      if (memory) {
+        for (const f of facts) memory.learn(who, f, when);
+        memory.keepHistory(who, was.history, when.day === undefined ? {} : { day: when.day });
+      }
+      if (facts.length && (was.onLearned || onLearned)) (was.onLearned || onLearned)(who, facts);
+    } catch (err) {
+      console.error('talk onLearned', err);
+    }
+  }
+
+  function suggest(mine) {
+    if (typeof talkBox.setSuggestions !== 'function') return;
+    const list = mine.ending || !dialogue.suggestions ? [] : dialogue.suggestions(mine.id, { about: mine.about || {}, history: mine.history, place: mine.place });
+    talkBox.setSuggestions(Array.isArray(list) ? list : []);
+  }
+
   // They have said their last word: no more typing, then the box closes by itself.
   function finish(mine, reply) {
     const { act, reason = '', where = '', text: last } = reply;
     mine.ending = { act, reason, where, fx: fxOf(reply) };
     if (typeof talkBox.setInputEnabled === 'function') talkBox.setInputEnabled(false);
+    if (typeof talkBox.setSuggestions === 'function') talkBox.setSuggestions([]);
     mine.timer = setTimer(() => {
       mine.timer = null;
       if (current !== mine) return;
@@ -87,7 +120,8 @@ export function createTalk({
   async function answer(mine, typed) {
     if (mine.ending || current !== mine) return; // they are already going
     const { id, place, history, unlocked, about } = mine;
-    const before = history.slice(); // the conversation so far, without this line
+    // The conversation so far, without this line; of earlier talks only today's count here.
+    const before = history.filter((h) => !h.when || h.when === 'today');
     history.push({ who: 'you', text: typed });
     const odd = dialogue.reaction ? dialogue.reaction(id, typed, { place, history: before, about }) : null;
     const fallback = odd ? null : handWritten(dialogue.reply(id, typed, { place, about, history: before }));
@@ -104,6 +138,14 @@ export function createTalk({
       talkBox.setBusy(false);
     }
     if (!reply) reply = fallback;
+    if (dialogue.learned) for (const f of dialogue.learned(id, typed, reply) || []) mine.learned.add(f);
+    const fxNow = fxOf(reply);
+    if (memory && fxNow && fxNow.asked) {
+      const who = (about && about.person) || id;
+      const day = about && Number.isFinite(about.day) ? about.day : undefined;
+      memory.askedMoney(who, day);
+      if (fxNow.credits > 0) memory.gave(who, day, fxNow.credits);
+    }
     history.push({ who: 'them', text: reply.text });
     talkBox.addLine({ who: 'them', text: reply.text });
     if (mine.onReply) {
@@ -114,6 +156,7 @@ export function createTalk({
       }
     }
     if (ENDS.has(reply.act) && current === mine) finish(mine, reply);
+    else if (current === mine) suggest(mine);
   }
 
   // The hand-written reply in the shape every reply has.
@@ -154,12 +197,27 @@ export function createTalk({
     },
     // Returns true if the conversation opened. `also` is something they say after the greeting.
     // `name` is who they are to the player, where one character speaks for many people.
-    open(id, { place = '', onReply = null, unlocked = [], also = '', about = null, name = '' } = {}) {
+    open(id, { place = '', onReply = null, unlocked = [], also = '', about = null, name = '', onLearned: learned = null } = {}) {
       if (current || talkBox.isOpen || !dialogue.has(id)) return false;
       session += 1;
+      // What memory has on them: earlier words, what they know, money asked today.
+      const person = (about && about.person) || '';
+      if (memory && person) {
+        try {
+          const mem = memory.about(person, about && Number.isFinite(about.day) ? { day: about.day } : {});
+          about = { ...mem, ...about };
+        } catch (err) {
+          console.error('talk memory', err);
+        }
+      }
+      const earlierLines = (about && Array.isArray(about.earlier) ? about.earlier : [])
+        .filter((l) => l && typeof l.text === 'string' && l.text)
+        .slice(-4)
+        .map((l) => ({ who: l.who === 'you' ? 'you' : 'them', text: l.text, when: EARLIER[l.when] ? l.when : 'before' }));
       const mine = {
-        id, place, history: [], unlocked, session, onReply, about, name: name || dialogue.name(id),
+        id, place, history: earlierLines.slice(), unlocked, session, onReply, about, name: name || dialogue.name(id),
         band: hud.bandVisible, prompt: hud.promptText, ending: null, timer: null, act: '', byItself: false,
+        learned: new Set(), onLearned: learned,
       };
       current = mine;
       hud.setPrompt('');
@@ -174,8 +232,16 @@ export function createTalk({
         closeLabel: text.leave,
         onSend: (typed) => answer(mine, typed),
         onClose: end,
+        suggestions: dialogue.suggestions ? dialogue.suggestions(id, { about: about || {}, history: [], place }) : [],
       });
-      for (const line of [dialogue.greeting(id, { place, about }), also]) {
+      // The last words of an earlier talk, faint, so it is plain they carry on.
+      let mark = '';
+      for (const l of earlierLines) {
+        const label = EARLIER[l.when] || '';
+        talkBox.addLine({ who: l.who, text: l.text, old: true, instant: true, label: label !== mark ? label : '' });
+        mark = label;
+      }
+      for (const line of [dialogue.greeting(id, { place, about: about || undefined }), also]) {
         if (!line) continue;
         mine.history.push({ who: 'them', text: line });
         talkBox.addLine({ who: 'them', text: line });
