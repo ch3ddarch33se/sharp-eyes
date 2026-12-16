@@ -84,7 +84,7 @@ export function createPauseMenu(root, options = {}) {
   function askLeave(actions, opener) {
     const before = [...actions.children];
     const ask = el('div', 'pm-ask');
-    ask.append(el('p', 'pm-ask-text', 'Leave this walk?'));
+    ask.append(el('p', 'pm-ask-text', 'Go back to the title screen? This game will end.'));
     const stay = button('ts-btn', 'STAY', () => {
       actions.replaceChildren(...before);
       opener.focus({ preventScroll: true });

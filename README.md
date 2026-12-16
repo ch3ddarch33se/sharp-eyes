@@ -7,7 +7,7 @@ back if something has changed and keep walking if nothing has. Eight right answe
 at EXIT 8, and there are stairs up into the daylight. Walk it or don't. Go home and sleep
 when you like, and the next day is different.
 
-Mild horror and flickering lights.
+Mild horror, some blood, sudden scares and flickering lights.
 
 **Play it:** https://sharp-eyes.vercel.app
 
@@ -70,14 +70,17 @@ not make things up.
 
 Nothing the player types is refused. People react to it the way people in this city would.
 `src/game/topicGuard.js` says what kind of line it is (homework, code, writing, a web search,
-a trick, something dangerous, something rude, or someone who is hurting), and the character
-is told how a real person takes it. The first odd question gets a puzzled laugh or a glance
-at a phone; the next one, an excuse and a walk away. Something dangerous gets you reported: people stare, and two officials in grey coats come
-looking for you.
-Rudeness ends the conversation. Someone who is hurting gets quiet kindness, never a report.
-The kiosk is a machine: it never walks away, but it logs and reports. The model ends its
-reply with `[leaves]` or `[reports]` when the person walks off or reports you; the server
-reads the tag, takes it off, and answers `{ ok: true, reply, act }`.
+a trick, something dangerous, something rude, or someone who is hurting). Those odd lines never
+reach the model, so they cost nothing: the game answers them itself with the reactions in
+`src/data/dialogue/reactions.js`. The first odd question gets a puzzled laugh or a glance at a
+phone; the next one, an excuse and a walk away. Something dangerous gets you reported: people
+stare, and two officials in grey coats come looking for you. Rudeness ends the conversation.
+Someone who is hurting gets quiet kindness, never a report. The kiosk is a machine: it never
+walks away, but it logs and reports.
+
+Only ordinary talk goes to the model. It ends its reply with `[leaves]` or `[reports]` when the
+person walks off or reports you; the server reads the tag, takes it off, and answers
+`{ ok: true, reply, act }`. A report only counts for a line that could frighten somebody.
 
 Nobody ever gives real help from outside the world. A reply with a sum, code, numbered steps,
 a recipe, a web address or a school fact in it is thrown away, and so is one the provider
@@ -100,8 +103,8 @@ OpenAI-compatible service need their own address next to them. If it is a privat
 keep it out of this repository like the key.
 
 With several keys, each request uses the next one in the list. When a key fails, the next
-one is tried at once: up to three keys a request, each given three seconds to answer, while
-there is still time inside the six-second limit. A key the provider refuses sits out for six
+one is tried at once, and when a key has said nothing for two seconds, another is asked as
+well and the first answer is used: up to three keys a request, inside a five-second limit. A key the provider refuses sits out for six
 hours, one that gets "too many requests" for a minute, and one that does not answer, cannot
 be reached or gets a provider error for thirty seconds. When every key fails, the game uses
 its hand-written line. Take refused keys out of the list: every new copy of the function has

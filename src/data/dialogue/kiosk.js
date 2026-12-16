@@ -3,6 +3,9 @@
 // capitals. Treats every question as a record request or a concern. Never "I feel".
 // Answers lore with records or RECORDS UNAVAILABLE. Logs every concern.
 
+// Asking the way somewhere, however it is put.
+const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'find', 'direction', 'how far'];
+
 export default {
   id: 'kiosk',
   name: 'Civic Kiosk',
@@ -22,6 +25,36 @@ export default {
     },
   },
   groups: [
+    // Directions, one line for each place. All NEW.
+    {
+      id: 'way_walk',
+      keywords: ['the walk', 'daily walk', 'hallway', 'exit', 'entrance', 'scanner'],
+      also: WAY,
+      lines: ['DIRECTIONS: the Daily Walk entrance is north of this square, past the bronze statue. Sharp eyes keep us safe.'],
+    },
+    {
+      id: 'way_school',
+      keywords: ['school', 'eastgate', 'elementary'],
+      also: WAY,
+      lines: ['DIRECTIONS: Eastgate Elementary is at the east end of the street.'],
+    },
+    {
+      id: 'way_station',
+      keywords: ['station', 'train'],
+      also: WAY,
+      lines: ['DIRECTIONS: the station is at the west end of the street. The station is CLOSED.'],
+    },
+    {
+      id: 'way_home',
+      keywords: ['my home', 'my house', 'my door', 'way home', 'residence', 'blue door'],
+      also: WAY,
+      lines: ['DIRECTIONS: residences are south of this square. Yours is the blue door.'],
+    },
+    {
+      id: 'way',
+      keywords: ['i am lost', 'im lost', 'i m lost', 'where am i', 'where do i go', 'where should i go', 'where to go', 'directions'],
+      lines: ['DIRECTIONS: the Daily Walk is north of this square, Eastgate Elementary is east, the station is west and CLOSED.'],
+    },
     {
       id: 'marr',
       keywords: ['marr', 'elias'],
@@ -184,7 +217,7 @@ export default {
       lines: [
         'THE DAILY WALK: everyone six and older, every morning, about eight minutes. Scan your wristband, leave your bag in a locker.',
         'Memorize loop zero. Something different: turn back. Same: keep walking. Eight right gets you out.',
-        'A wrong choice resets the counter to zero. The wristband dings on every turn. Watch the exit sign.',
+        'A wrong choice resets the counter to zero. The wristband dings for every right choice. Watch the exit sign.',
         'Standing still is noted as HESITATION. Every walk begins clean.',
       ],
     },

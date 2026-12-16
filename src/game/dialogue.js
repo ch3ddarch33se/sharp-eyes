@@ -4,6 +4,8 @@
 // A character file looks like:
 //   { id, name, hint, greeting: [...], groups: [{ id, keywords: [...], lines: [...] }],
 //     generic: [...], goodbye: [...], places: { kitchen: { greeting, generic, groups } } }
+// A group may also have `also: [...]`: then the line needs one of those words as well ("where"
+// and "walk"), so that asking the way to a place is told apart from asking about it.
 // or, for someone who only ever says one thing:  { id, name, only: '...' }
 //
 // reaction() is for lines that are not ordinary talk (homework, a search, something dangerous):
@@ -121,7 +123,9 @@ export function createDialogue(characters, { rng = Math.random, classify = offTo
       const clean = normalise(text);
       if (!clean) return null;
       for (const group of groupsFor(char, place)) {
-        if (list(group.keywords).some((k) => hasKeyword(clean, k))) return group.id;
+        if (!list(group.keywords).some((k) => hasKeyword(clean, k))) continue;
+        if (group.also && !list(group.also).some((k) => hasKeyword(clean, k))) continue;
+        return group.id;
       }
       return null;
     },

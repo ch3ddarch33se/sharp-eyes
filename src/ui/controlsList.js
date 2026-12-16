@@ -1,5 +1,5 @@
 import './controlsList.css';
-import { ACTIONS, keyLabel, isBindableCode } from '../game/bindings.js';
+import { ACTIONS, keyLabel, isBindableCode, isBrowserKey } from '../game/bindings.js';
 
 // The controls screen, like Minecraft's Key Binds: one row per action with its key on a
 // wide button. Click the button, then press a key or mouse button to put it there.
@@ -160,8 +160,9 @@ export function buildControlsList(bindings, { onBack } = {}) {
     if (e.repeat) return; // a key still held from before (Enter that opened this, say)
     if (e.code === 'Escape') finish(undefined);
     else if (CLEAR_KEYS.has(e.code)) finish('');
+    else if (isBrowserKey(e.code)) live.textContent = 'Ctrl and Alt belong to the browser (Ctrl+W would close the game). Pick another key.';
     else if (isBindableCode(e.code) && e.code !== '') finish(e.code);
-    // Unknown keys (some media keys report no code): keep waiting.
+    // Those, and unknown keys (some media keys report no code): keep waiting.
   }
 
   function onKeyUp(e) {

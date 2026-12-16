@@ -197,9 +197,9 @@ test('bindings: listeners get a copy; reset notifies only when they had changed'
   const s = createSettings(fakeStorage());
   const seen = [];
   s.onChange((k, v) => seen.push([k, v]));
-  s.set('bindings', { run: 'ControlLeft' });
+  s.set('bindings', { run: 'KeyR' });
   seen[0][1].run = 'KeyZ';
-  assert.deepEqual(s.get('bindings'), { run: 'ControlLeft' });
+  assert.deepEqual(s.get('bindings'), { run: 'KeyR' });
   s.reset();
   assert.deepEqual(seen.map(([k]) => k), ['bindings', 'bindings']);
   assert.deepEqual(seen[1][1], {});

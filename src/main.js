@@ -478,6 +478,7 @@ function switchTo(name, opts) {
   controls.canMove = true;
   controls.frozen = false;
   controls.canRun = name === 'city'; // not indoors, and never in the hallway
+  controls.eye = 1.6; // whatever the last place did with it (a bed, a bench, the stairs)
   view.camera.far = active.far || 80;
   view.camera.updateProjectionMatrix();
   for (const layer of ['hum', 'station', 'wind']) sound.setLayer?.(layer, 0);
@@ -566,6 +567,7 @@ function bill() {
 
 // Every day begins at home, in bed.
 function startDay({ rested = false } = {}) {
+  stopKnocks(); // whoever was at the door yesterday, or in the last player's game
   exitScreen.hide();
   hud.hidePanel('day');
   talk.close();
@@ -594,6 +596,7 @@ function nextDay(opts) {
 }
 
 scenes.home.on('leave', () => {
+  stopKnocks(); // nobody knocks at the door you just came out of
   go('city', { from: 'home', day: game.day, walked: game.walkedToday, fresh: !game.outToday, rested: game.rested });
   game.outToday = true;
 });
@@ -603,7 +606,7 @@ scenes.city.on('home', () => {
   // Somebody was on their way to you: they try the door.
   if (scenes.city.life.officials.state === 'coming') knockAt = 4;
   scenes.city.life.callOff();
-  go('home', { mode: 'home', day: game.day, bill: bill(), walked: game.walkedToday });
+  go('home', { mode: 'home', day: game.day, bill: bill(), walked: game.walkedToday, rested: game.rested });
 });
 scenes.city.on('walk', () => {
   decisions.length = 0;
@@ -613,6 +616,8 @@ scenes.city.on('walk', () => {
 });
 // The two in grey coats have caught up. Nothing is shown and nothing hurts. You feel better now.
 scenes.city.on('taken', () => {
+  talk.close(); // in the middle of a sentence, or of a page
+  closeTop();
   sound.hush?.(1.2);
   interlude({
     color: '#f4f3ef',
@@ -627,6 +632,10 @@ scenes.city.on('taken', () => {
 
 let knockAt = 0;
 let knocks = 0;
+function stopKnocks() {
+  knockAt = 0;
+  knocks = 0;
+}
 function updateKnock(dt) {
   if (!knockAt || active !== scenes.home || trans) return;
   knockAt -= dt;
@@ -714,6 +723,8 @@ function showTitle() {
   hud.setInGame(false);
   hud.resetWalkUi();
   clearTimeout(hintTimer);
+  clearTimeout(tellTimer);
+  stopKnocks();
   hud.setHint('');
   title.show();
 }
@@ -797,7 +808,10 @@ function tick(dt) {
       controls.update(dt, active.constrain);
       // Behind a card the next place waits: nothing starts until it can be seen.
       if (!(trans && trans.phase === 'hold')) active.update(dt);
-      if (active === scenes.hallway) hallSteps.update();
+      if (active === scenes.hallway) {
+        hallSteps.update();
+        captions.update(dt); // the other places do this themselves
+      }
       updateKnock(dt);
       tellStart();
     } else if (mode === 'title' && active.idle) active.idle(dt);

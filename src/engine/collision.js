@@ -112,3 +112,36 @@ export function createMover({ walkable = [], colliders = [], radius = 0.3, maxSt
 
   return { constrain, allowed };
 }
+
+// People are soft. You never walk through one, and you never stop dead against one either:
+// what a step loses going into somebody is spent going round them, on the side you were
+// already passing, or on the right if they are exactly in the way. `people` is [{ x, z }]
+// (hidden: true is nobody). Returns the new place, or null when nobody was near.
+export function slipPast(x, z, px, pz, people, room) {
+  const sx = x - px;
+  const sz = z - pz;
+  const step = Math.hypot(sx, sz);
+  let nx = x;
+  let nz = z;
+  let met = false;
+  for (const q of people) {
+    if (q.hidden) continue;
+    const dx = nx - q.x;
+    const dz = nz - q.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= room * room || d2 < 1e-8) continue;
+    met = true;
+    const d = Math.sqrt(d2);
+    const ux = dx / d;
+    const uz = dz / d;
+    nx = q.x + ux * room;
+    nz = q.z + uz * room;
+    const into = -(sx * ux + sz * uz);
+    if (into <= 0) continue;
+    const along = sz * ux - sx * uz; // how much of the step already goes past them
+    const slip = Math.min(into * 0.8, Math.max(0, step - Math.abs(along))) * (along > 1e-6 ? 1 : -1);
+    nx -= uz * slip;
+    nz += ux * slip;
+  }
+  return met ? { x: nx, z: nz } : null;
+}

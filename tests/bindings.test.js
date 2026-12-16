@@ -104,7 +104,8 @@ test('isBindableCode accepts real codes and refuses Esc and junk', () => {
   for (const ok of ['', 'KeyW', 'Space', 'F5', 'Mouse0', 'Mouse4', 'NumpadEnter', 'IntlBackslash', 'Tab', 'MetaLeft']) {
     assert.equal(isBindableCode(ok), true, ok);
   }
-  for (const bad of ['Escape', 'Unidentified', 'Mouse5', 'Mouse', 'Mouse-1', 'keyw', 'K', 'Key W', '<b>', 5, null, undefined, {}, 'X'.repeat(40)]) {
+  // Ctrl and Alt belong to the browser: Ctrl+W would close the game.
+  for (const bad of ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'Escape', 'Unidentified', 'Mouse5', 'Mouse', 'Mouse-1', 'keyw', 'K', 'Key W', '<b>', 5, null, undefined, {}, 'X'.repeat(40)]) {
     assert.equal(isBindableCode(bad), false, String(bad));
   }
 });

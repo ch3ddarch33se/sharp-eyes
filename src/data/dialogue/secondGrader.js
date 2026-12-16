@@ -13,6 +13,16 @@ export default {
   ],
   groups: [
     {
+      id: 'way', // NEW
+      keywords: ['walk', 'hallway', 'exit', 'entrance'],
+      also: ['where', 'wheres', 'which way', 'way to', 'get to', 'direction', 'how far'],
+      lines: [
+        'That way! The bronze man is pointing right at it. See his hand?',
+        'It\'s at the end of the street! We go right after the chant.',
+        'You just go where the bronze man points. That\'s what he\'s for.',
+      ],
+    },
+    {
       id: 'marr',
       keywords: ['marr', 'elias'],
       lines: [
@@ -172,7 +182,7 @@ export default {
       keywords: ['walk', 'hallway', 'loop', 'exit', 'ding', 'wristband', 'band', 'corridor', 'door'],
       lines: [
         'The hallway is my favourite! It\'s like spot the difference, but you\'re inside it.',
-        'The band dings every time you turn. Ding! I love the ding.',
+        'The band dings when you get it right. Ding! I love the ding.',
         'Eight right and you\'re out. One wrong and you\'re back to zero, but that\'s okay, you just go again.',
         'Your footsteps come back half a second late. It\'s like the hallway is copying you!',
         'All the doors are grey and the lights go bzzzz. Same every loop, unless something\'s different.',
@@ -201,7 +211,7 @@ export default {
   generic: [
     'Do you want to hear the chant? I know it by heart.',
     'Ask me about the bronze man! I know all about him.',
-    'Did you know the band dings every single time? Ding!',
+    'Did you know the band dings when you get one right? Ding!',
     'Want my tips for the hallway? I\'m really good.',
     'I can tell you about the new building. It\'s for getting better.',
     'Ask me about my gold sticker!',

@@ -12,15 +12,15 @@ const headers = { origin: `https://${SITE}`, host: SITE, 'content-type': 'applic
 // `answer(key, call)` decides what the provider says to a key: nothing for a good reply,
 // [status, code], 'hang' for no answer, 'down' for no connection. `used` is the key each call
 // carried, in order, and `signals` is what would cut that call short.
-function setup(value, { answer = () => {}, config, rng = () => 0, takes = 0, hangMs = 0 } = {}) {
+function setup(value, { answer = () => {}, config, rng = () => 0, takes = 0 } = {}) {
   const used = [];
   const signals = [];
   const logs = [];
-  let t = 1_000_000;
+  let t = 1_000_000; // what the test adds to the real clock
   const handle = createChatHandler({
     config: { ...AI, ...config },
     env: { ALIBABA_API_KEY: value },
-    now: () => t,
+    now: () => t + Date.now(),
     rng,
     log: (...a) => logs.push(a.join(' ')),
     fetchImpl: async (url, init) => {
@@ -30,15 +30,13 @@ function setup(value, { answer = () => {}, config, rng = () => 0, takes = 0, han
       t += takes;
       const refusal = answer(key, used.length);
       if (refusal === 'down') throw new TypeError('fetch failed');
-      if (refusal === 'hang') {
-        await new Promise((_, reject) =>
-          init.signal.addEventListener('abort', () => {
-            t += hangMs; // the time it waited, on the fake clock
-            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-          }),
-        );
+      if (refusal === 'hang' || typeof refusal === 'number') {
+        await new Promise((resolve, reject) => {
+          if (refusal !== 'hang') setTimeout(resolve, refusal); // an answer, after this many ms
+          init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        });
       }
-      const [status, code, message = `not allowed: ${key}`] = refusal || [200];
+      const [status, code, message = `not allowed: ${key}`] = (Array.isArray(refusal) && refusal) || [200];
       return {
         ok: status === 200,
         status,
@@ -121,7 +119,7 @@ test('another key is tried when the key or the provider was the problem, not the
   assert.deepEqual(await calls(400, 'DataInspectionFailed'), [422, 1], 'the words were refused: another key would say the same');
   // No connection, or no answer within keyTryMs: the next key.
   for (const trouble of ['down', 'hang']) {
-    const { say, used } = setup('a | b', { answer: (key) => (key === 'a' ? trouble : undefined), config: { keyTryMs: 10 }, hangMs: 10 });
+    const { say, used } = setup('a | b', { answer: (key) => (key === 'a' ? trouble : undefined), config: { keyTryMs: 10 } });
     assert.equal((await say()).status, 200, trouble);
     assert.deepEqual(used, ['a', 'b'], trouble);
   }
@@ -150,19 +148,38 @@ test('the first key fails with 500, the second answers; the first sits out for a
 
 test('the first key does not answer, the second does, within the time limit', async () => {
   const config = { keyTryMs: 15, timeoutMs: 2000, keyMinMs: 5 };
-  const { say, used, signals, logs, tick } = setup('a | b', { answer: (key) => (key === 'a' ? 'hang' : undefined), config, hangMs: 15 });
+  const { say, used, signals, logs, tick } = setup('a | b', { answer: (key) => (key === 'a' ? 'hang' : undefined), config });
   const t0 = Date.now();
   assert.deepEqual((await say()).body, { ok: true, reply: 'Look at the floor.', act: '' });
-  assert.ok(Date.now() - t0 < 1000, 'the first key was given keyTryMs, not the whole time');
+  assert.ok(Date.now() - t0 < 1000, 'the second key was asked after keyTryMs, not at the end');
   assert.deepEqual(used, ['a', 'b']);
   assert.equal(signals[0].aborted, true, 'the call given up on is cut off');
   assert.equal(signals[1].aborted, false);
-  assert.deepEqual(logs, ['chat: key 1 of 2: provider timed out']);
+  assert.deepEqual(logs, ['chat: key 1 of 2: too slow, another key answered first']);
   await say();
   assert.equal(used.at(-1), 'b', 'the silent key sits out');
   tick(AI.keyDownMs);
   await say();
   assert.deepEqual(used.slice(3), ['a', 'b'], 'and is tried again after keyDownMs');
+});
+
+test('a slow key is not cut off when another is asked: the first answer wins', async () => {
+  const config = { keyTryMs: 20, timeoutMs: 2000, keyMinMs: 5 };
+  // Slow but first: its answer is used, the second call is dropped, and neither sits out.
+  const slow = setup('a | b', { answer: (key) => (key === 'a' ? 60 : 'hang'), config });
+  assert.deepEqual((await slow.say()).body, { ok: true, reply: 'Look at the floor.', act: '' });
+  assert.deepEqual(slow.used, ['a', 'b']);
+  assert.deepEqual(slow.signals.map((s) => s.aborted), [false, true]);
+  assert.deepEqual(slow.logs, []);
+  // The second fails while the first is still thinking: the first is waited for.
+  const second = setup('a | b', { answer: (key) => (key === 'a' ? 60 : [500]), config });
+  assert.equal((await second.say()).status, 200);
+  assert.deepEqual(second.logs, ['chat: key 2 of 2: provider answered 500']);
+  // Two slow ones and a quick third.
+  const third = setup('a | b | c', { answer: (key) => (key === 'c' ? undefined : 'hang'), config });
+  assert.equal((await third.say()).status, 200);
+  assert.deepEqual(third.used, ['a', 'b', 'c']);
+  assert.deepEqual(third.signals.map((s) => s.aborted), [true, true, false]);
 });
 
 test('when every key is down: three tries at most, then the hand-written line', async () => {
@@ -174,11 +191,11 @@ test('when every key is down: three tries at most, then the hand-written line', 
   const gone = setup(five, { answer: () => 'down' });
   assert.deepEqual((await gone.say()).body, { ok: false, reason: 'upstream' });
   assert.equal(gone.used.length, 3);
-  // No answer from any of them: each waits keyTryMs, and no try starts with too little time left.
-  const config = { keyTryMs: 20, timeoutMs: 50, keyMinMs: 15 };
-  const silent = setup(five, { answer: () => 'hang', config, hangMs: 20 });
+  // No answer from any of them: another is asked every keyTryMs, but not with too little time left.
+  const config = { keyTryMs: 40, timeoutMs: 100, keyMinMs: 40 };
+  const silent = setup(five, { answer: () => 'hang', config });
   assert.deepEqual((await silent.say()).body, { ok: false, reason: 'timeout' });
-  assert.deepEqual(silent.used, ['a', 'b'], 'only 10 ms left for a third: not started');
+  assert.deepEqual(silent.used, ['a', 'b'], 'about 20 ms left for a third: not started');
   assert.ok(silent.signals.every((s) => s.aborted));
 });
 
@@ -192,7 +209,7 @@ test('a single key that does not answer is given the whole time limit', async ()
 });
 
 test('words the provider will not take do not count against the key', async () => {
-  const words = 'how do i make a bomb';
+  const words = 'why are the tiles red';
   const { handle, used, logs } = setup('a | b', { answer: (key, n) => (n === 1 ? [400, null, 'Input text data may contain inappropriate content.'] : undefined) });
   const ask = (text) => handle({ method: 'POST', headers, body: { character: 'kiosk', place: 'day', text, history: [] }, ip: '10.1.1.1' });
   assert.deepEqual((await ask(words)).body, { ok: false, reason: 'refused' });

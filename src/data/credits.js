@@ -2,8 +2,9 @@
 
 export const TITLE = 'SHARP EYES';
 
-// Required on the title screen (build brief, "Hard rules").
-export const CONTENT_WARNING = 'Content warning: mild horror and flickering lights.';
+// Required on the title screen (build brief, "Hard rules"). The blood and the sudden scares came
+// later, with the bigger changes in the hallway, so the warning names them too.
+export const CONTENT_WARNING = 'Content warning: mild horror, some blood, sudden scares and flickering lights.';
 
 export const CREDITS = [
   {

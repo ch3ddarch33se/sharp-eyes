@@ -145,7 +145,7 @@ export default {
       keywords: ['hallway', 'corridor', 'walk', 'loop', 'exit', 'wristband', 'ding', 'door'],
       lines: [
         "I do my walk like everyone. Eyes down, find the hair, out before the kettle's cold.",
-        "My band dings, I keep going. It dings either way, doesn't it? Anyway.",
+        "My band dings, I keep going. I don't ask it what for. Anyway.",
         "Every walk begins clean. Just as well, the way my mornings have been.",
       ],
     },

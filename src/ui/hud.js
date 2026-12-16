@@ -230,7 +230,7 @@ export function controlHint(bindings) {
     `${k('jump')} jump`,
     `${k('use')} or click to use and talk`,
     `${k('map')} map`,
-    `${k('notes')} noticed`,
+    `${k('notes')} things you noticed`,
     '<kbd>Esc</kbd> close or menu',
   ].join(' · ');
 }

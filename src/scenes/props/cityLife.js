@@ -33,7 +33,11 @@ const wrap = (a) => {
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const faceYaw = (dx, dz) => Math.atan2(-dx, -dz);
 
-export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], io = {}, rng = Math.random, day = 1 } = {}) {
+// `clear(ax, az, bx, bz)` says whether one can be seen from the other (no building in between);
+// `way` is how to get there on foot (src/engine/wayfinder.js).
+const OPEN_GROUND = { straight: () => true, path: (ax, az, x, z) => [{ x, z }] };
+
+export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1 } = {}) {
   const R = typeof rng === 'function' ? rng : Math.random;
   const rand = (a, b) => a + (b - a) * R();
   const pickOf = (list) => list[Math.floor(R() * list.length) % list.length];
@@ -1367,14 +1371,52 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], io
   const officials = { state: 'none', x: 0, z: 0, distance: Infinity };
   const off = { farT: 0, repath: 0, target: '' };
 
+  // The corner they walk to: the nearest one the player can be seen from, or simply the nearest
+  // in the few nooks that cannot be seen from any corner.
+  function cornerByPlayer() {
+    const nearest = routes.near(P.x, P.z);
+    if (clear(N[nearest].x, N[nearest].z, P.x, P.z)) return nearest;
+    let best = '';
+    let bestD = 25;
+    for (const id of nodeIds) {
+      const d = distP(N[id].x, N[id].z);
+      if (d >= bestD || !clear(N[id].x, N[id].z, P.x, P.z)) continue;
+      best = id;
+      bestD = d;
+    }
+    return best || nearest;
+  }
+
+  // Walks up to (x, z), round anything in between. -> true when there (or as near as can be).
+  function seek(a, x, z, dt) {
+    a.think -= dt;
+    if (a.think <= 0) {
+      a.think = 0.3;
+      if (way.straight(a.x, a.z, x, z, 0.7)) a.trail = [{ x, z }];
+      else if (!a.trail.length || Math.hypot(x - a.toX, z - a.toZ) > 0.8) a.trail = way.path(a.x, a.z, x, z) || [];
+      a.toX = x;
+      a.toZ = z;
+    }
+    if (!a.trail.length) {
+      a.v = 0;
+      return true;
+    }
+    if (moveTo(a, a.trail[0].x, a.trail[0].z, 2.0, dt, true)) a.trail.shift();
+    return false;
+  }
+
   function sendOfficials() {
     // Out of sight if possible; otherwise about 34 m off. Never the farthest point of town: from
     // there they could not arrive before off.farT gave up, and a player standing still was 'lost'.
     const n = hiddenNode(28, 60) || nodeAt(34);
-    const pn = routes.near(P.x, P.z);
+    const pn = cornerByPlayer();
     officers.forEach((a, i) => {
       show(a, N[n].x, N[n].z, 0);
       atNode(a, n);
+      a.free = false;
+      a.via = '';
+      a.trail = [];
+      a.think = 0;
       a.task = 'chase';
       a.speedWant = 2.0;
       a.lane = i ? 0.25 : -0.25;
@@ -1406,30 +1448,43 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], io
     officials.z = bz;
     if (officials.state === 'coming') {
       off.repath -= dt;
-      const pn = routes.near(P.x, P.z);
-      if (off.repath <= 0 && pn !== off.target) {
+      const to = cornerByPlayer();
+      if (off.repath <= 0 && to !== off.target) {
         off.repath = 1.5;
-        off.target = pn;
-        for (const a of officers) if (!a.free) goTo(a, pn);
+        off.target = to;
+        for (const a of officers) if (!a.free && !a.via) goTo(a, to);
       }
+      const pn = off.target;
       for (const a of officers) {
         a.mood = 'calm';
-        if (a.free || routeMove(a, 2.0, dt, true)) {
-          // At the end of the route: the last few metres straight to the player.
-          const d = distP(a.x, a.z);
-          if (endNode(a) === pn || a.free) {
-            a.free = true;
-            if (d > 1.0) moveTo(a, P.x, P.z, 2.0, dt, true);
-            if (d > 6 && routes.near(a.x, a.z) !== pn) {
-              a.free = false;
-              atNode(a, routes.near(a.x, a.z));
-              goTo(a, pn);
-            }
+        if (a.via) {
+          // Back to the nearest corner, on foot, and along the streets from there.
+          seek(a, N[a.via].x, N[a.via].z, dt);
+          if (Math.hypot(N[a.via].x - a.x, N[a.via].z - a.z) < 0.5) {
+            atNode(a, a.via);
+            a.via = '';
+            goTo(a, pn);
           }
+        } else if (a.free) {
+          // The last part, off the streets and up to the player.
+          const d = distP(a.x, a.z);
+          if (d > 6 && pn !== a.from) {
+            // The player has gone on to somewhere else.
+            a.free = false;
+            a.think = 0;
+            a.via = routes.near(a.x, a.z);
+          } else if (d > 1.0) seek(a, P.x, P.z, dt);
+          else a.v = 0;
+        } else if (routeMove(a, 2.0, dt, true) && endNode(a) === pn) {
+          a.free = true;
+          a.from = pn;
+          a.trail = [];
+          a.think = 0;
         }
         lookAtPlayer(a, false);
       }
-      if (best <= 1.2) {
+      // Near enough, and not through a wall.
+      if (best <= 1.2 && way.straight(bx, bz, P.x, P.z, 0.6)) {
         officials.state = 'caught';
         for (const a of officers) a.v = 0;
         emit('caught', { x: bx, z: bz });
@@ -1441,6 +1496,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], io
         emit('lost', {});
         for (const a of officers) {
           a.free = false;
+          a.via = '';
           atNode(a, routes.near(a.x, a.z));
           goTo(a, farthestFromPlayer(nodesNear(endNode(a), 50)));
           a.task = 'leave';
@@ -1468,6 +1524,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], io
     for (const a of officers) {
       hide(a);
       a.free = false;
+      a.via = '';
     }
     officials.state = 'none';
     officials.distance = Infinity;

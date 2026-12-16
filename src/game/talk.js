@@ -1,6 +1,7 @@
 // A conversation with one character: opens the text box, shows their greeting, and answers
-// what the player types. `respond` asks the model (a promise); when it fails or returns nothing
-// the hand-written line is used at once: a reaction for an odd line, otherwise the usual reply.
+// what the player types. An odd line (homework, an insult, something dangerous or sad) gets a
+// hand-written reaction at once and never reaches the model. For ordinary talk `respond` asks
+// the model (a promise); when it fails or returns nothing, the hand-written reply is used.
 //
 // A reply can end the conversation: the person walks off ('leaves') or reports the player
 // ('reports'). Then the line stays up long enough to read, the box closes by itself, and onAct
@@ -66,11 +67,11 @@ export function createTalk({
     if (mine.ending || current !== mine) return; // they are already going
     const { id, place, history, unlocked } = mine;
     const before = history.slice(); // the conversation so far, without this line
-    const reason = dialogue.reason ? dialogue.reason(typed) : '';
     history.push({ who: 'you', text: typed });
-    const fallback = dialogue.reply(id, typed, { place });
-    let reply = null;
-    if (respond) {
+    const odd = dialogue.reaction ? dialogue.reaction(id, typed, { place, history: before }) : null;
+    const fallback = odd ? null : dialogue.reply(id, typed, { place });
+    let reply = odd ? { text: odd.text, group: null, act: odd.act, reason: odd.reason } : null;
+    if (!odd && respond) {
       talkBox.setBusy(true);
       try {
         const got = await respond({ id, place, text: typed, history: history.slice(), unlocked, fallback });
@@ -78,7 +79,7 @@ export function createTalk({
           let act = ACTS.has(got.act) ? got.act : '';
           if (act === 'leaves' && dialogue.canLeave && !dialogue.canLeave(id)) act = '';
           // The topic (for lore) is still the one the hand-written lines would have matched.
-          reply = { text: got.text.trim(), group: fallback.group, ai: true, act, reason: act ? reason : '' };
+          reply = { text: got.text.trim(), group: fallback.group, ai: true, act, reason: '' };
         }
       } catch {
         reply = null;
@@ -86,10 +87,7 @@ export function createTalk({
       if (session !== mine.session) return; // the player left while we waited
       talkBox.setBusy(false);
     }
-    if (!reply) {
-      const r = dialogue.reaction ? dialogue.reaction(id, typed, { place, history: before }) : null;
-      reply = r ? { text: r.text, group: null, act: r.act, reason: r.reason } : { ...fallback, act: '', reason: '' };
-    }
+    if (!reply) reply = { ...fallback, act: '', reason: '' };
     history.push({ who: 'them', text: reply.text });
     talkBox.addLine({ who: 'them', text: reply.text });
     if (mine.onReply) mine.onReply(reply);
@@ -100,8 +98,8 @@ export function createTalk({
     get current() {
       return current;
     },
-    // Returns true if the conversation opened.
-    open(id, { place = '', onReply = null, unlocked = [] } = {}) {
+    // Returns true if the conversation opened. `also` is something they say after the greeting.
+    open(id, { place = '', onReply = null, unlocked = [], also = '' } = {}) {
       if (current || talkBox.isOpen || !dialogue.has(id)) return false;
       session += 1;
       const mine = {
@@ -122,10 +120,10 @@ export function createTalk({
         onSend: (typed) => answer(mine, typed),
         onClose: end,
       });
-      const hello = dialogue.greeting(id, { place });
-      if (hello) {
-        mine.history.push({ who: 'them', text: hello });
-        talkBox.addLine({ who: 'them', text: hello });
+      for (const line of [dialogue.greeting(id, { place }), also]) {
+        if (!line) continue;
+        mine.history.push({ who: 'them', text: line });
+        talkBox.addLine({ who: 'them', text: line });
       }
       return true;
     },

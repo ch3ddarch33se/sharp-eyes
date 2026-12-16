@@ -177,7 +177,7 @@ test('the person may walk off or report the player; anything else the server say
   assert.deepEqual(await ai.respond(q), { text: 'Hm.', act: '' });
 });
 
-test('odd text is sent like any other, and a reply thrown away for its content is not a failure', async () => {
+test('a line or a reply thrown away for its content is not a failure', async () => {
   const thrown = (reason) => jsonRes({ ok: false, reason }, 422);
   const { ai, calls } = client([ON(), thrown('helped'), thrown('refused'), thrown('helped'), thrown('refused'), thrown('helped'), jsonRes({ ok: true, reply: 'Still here.', act: '' })]);
   await ai.probe();

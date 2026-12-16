@@ -36,14 +36,15 @@ export const AI = {
   keyRefusedMs: 6 * 60 * 60_000,
   // And after no answer, no connection or a provider error (5xx): short, it may pass.
   keyDownMs: 30_000,
-  // One rule for moving on: the next key is tried when this one is at fault or does not
-  // answer, up to keysPerRequest keys, while at least keyMinMs of timeoutMs is left. Each key
-  // gets keyTryMs to answer, or all the time left when it is the last that could be tried.
-  keyTryMs: 3000,
-  keyMinMs: 1500,
+  // One rule for moving on: another key is asked when this one is at fault, or has said nothing
+  // for keyTryMs, up to keysPerRequest keys, while at least keyMinMs of timeoutMs is left. A slow
+  // key is not cut off: whichever answers first is used.
+  // Measured with the real keys: 0.9 to 2.5 s for a reply, now and then one that takes 4.
+  keyTryMs: 2000,
+  keyMinMs: 1200,
   keysPerRequest: 3,
 
-  timeoutMs: 6000, // then the hand-written line is used
+  timeoutMs: 5000, // then the hand-written line is used
   maxTokens: 90, // fixed here; a request cannot ask for more
   temperature: 0.8,
   // Provider-specific options, sent as they are. This model thinks before it answers unless
@@ -57,10 +58,10 @@ export const AI = {
   maxBodyBytes: 4000,
 
   // Abuse limits. Classmates at school share one public address, so the per-address numbers
-  // are generous enough for several laptops at once; the global numbers cap everyone
+  // are generous enough for a class at once; the global numbers cap everyone
   // together. They slow abuse down; the hard ceiling on spending is set on the key itself,
   // in the provider's console.
-  rateLimit: { perMinute: 30, perHour: 400, globalPerMinute: 90, globalPerHour: 1200 },
+  rateLimit: { perMinute: 60, perHour: 800, globalPerMinute: 120, globalPerHour: 1600 },
   maxCallsPerSession: 60, // per browser session, enforced by the game
 
   // Requests must come from the page this function is deployed with. Other sites that may

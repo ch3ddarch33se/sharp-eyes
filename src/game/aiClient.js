@@ -9,16 +9,16 @@
 //     refusal gives the hand-written line. Two failed or slow replies in a row, or four
 //     failures in all, switch the model off for the session.
 //   - "Too many requests" is not a failure: the model is skipped until the wait is over.
-//   - A reply the server threw away for its content (422: it gave real outside help, or the
-//     provider would not take the words) is not a failure either: the hand-written line is
-//     used, and the model stays on.
-//   - Odd lines (homework, insults...) are sent like any other: the character reacts to them.
+//   - A line or a reply the server threw away for its content (422: an odd line, real outside
+//     help, or words the provider would not take) is not a failure either: the hand-written
+//     line is used, and the model stays on.
+//   - Odd lines (homework, insults...) are never sent: src/game/talk.js answers them itself.
 //     The answer says whether the person walks off ('leaves') or reports the player ('reports').
 
 const PROBE_TIMEOUT_MS = 4000; // never blocks the player
 const PROBE_RETRY_MS = 15000;
 const PROBE_RETRIES = 3;
-const GRACE_MS = 1000; // on top of the server's own timeout
+const GRACE_MS = 700; // on top of the server's own timeout
 const SLOW_MS = 3500; // a reply slower than this is used, but counts against the model
 const MAX_FAILURES = 4;
 const MAX_PAUSE_MS = 120000;
@@ -34,7 +34,7 @@ export function createAiClient({
   let streak = 0; // failed or slow replies in a row
   let failures = 0; // failed replies this session
   let calls = 0;
-  let timeoutMs = 6000;
+  let timeoutMs = 5000;
   let maxCalls = 60;
   let probing = null;
   let retryAt = Infinity; // when a probe that got no answer may be tried again

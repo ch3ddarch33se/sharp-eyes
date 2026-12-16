@@ -41,13 +41,47 @@ test('keywords match at the start of a word, with ordinary endings', () => {
   assert.ok(hasKeyword(normalise('Who is the man in the grey coat?'), 'grey coat'));
 });
 
+test('asking the way gets the way, and asking about a place does not', () => {
+  const d = createDialogue(CHARACTERS, { rng: () => 0 });
+  for (const [typed, group] of [
+    ['where is the walk', 'way_walk'],
+    ['how do i get to the hallway', 'way_walk'],
+    ['which way is the exit', 'way_walk'],
+    ['where is the kiosk', 'way_kiosk'],
+    ['where is my house', 'way_home'],
+    ['how do i find my home', 'way_home'],
+    ['where is the school', 'way_school'],
+    ['how do i get to the station', 'way_station'],
+    ['im lost', 'way'],
+    ["I'm lost", 'way'],
+    ['i am lost', 'way'],
+    ['where am i', 'way'],
+    ['what do i do', 'help'],
+    ['what do i do in the hallway', 'hallway'],
+    ['where is everyone', 'lost'],
+    ['who are the lost', 'lost'],
+    ['where do you live', 'who'],
+    ['where is the moon', 'help'],
+    ['tell me about the hallway', 'hallway'],
+    ['tell me about the walk', 'walk'],
+    ['what is the kiosk for', 'kiosk'],
+  ]) assert.equal(d.match('citizen', typed), group, typed);
+  assert.equal(d.match('secondGrader', 'where is the walk'), 'way');
+  for (const [typed, group] of [['where is the school', 'way_school'], ['where is my house', 'way_home'], ['how do i get to the walk', 'way_walk'], ['where is the station', 'way_station'], ['where do i go', 'way'], ['im lost', 'way']]) {
+    assert.equal(d.match('kiosk', typed), group, typed);
+  }
+  // The kiosk and the child still answer questions about the walk itself.
+  assert.equal(d.match('kiosk', 'what is the walk'), 'walk');
+  assert.notEqual(d.match('secondGrader', 'is the walk fun'), 'way');
+});
+
 test('every character has the groups the brief asks for, with three or more lines each', () => {
   for (const char of Object.values(CHARACTERS)) {
     if (char.only) continue;
     const ids = new Set(char.groups.map((g) => g.id));
     for (const need of REQUIRED_GROUPS) assert.ok(ids.has(need), `${char.id} has no "${need}" group`);
     for (const g of char.groups) {
-      assert.ok(g.lines.length >= 3, `${char.id}/${g.id} has ${g.lines.length} lines`);
+      assert.ok(g.lines.length >= (g.id.startsWith('way') ? 1 : 3), `${char.id}/${g.id} has ${g.lines.length} lines`);
       assert.ok(g.keywords.length >= 1, `${char.id}/${g.id} has no keywords`);
       assert.equal(new Set(g.lines).size, g.lines.length, `${char.id}/${g.id} repeats a line`);
     }
@@ -139,7 +173,8 @@ test('the citizen on the street: places, directions and the subject changed', ()
   for (const need of ['walk', 'score', 'hallway', 'cameras', 'taxes', 'wellness', 'okafor', 'statue', 'lost', 'tiles', 'kiosk', 'observers', 'smalltalk', 'who', 'help']) {
     assert.ok(ids.includes(need), `citizen has no "${need}" group`);
   }
-  for (const g of c.groups) assert.ok(g.lines.length >= 3 && g.lines.length <= 5, `citizen/${g.id}`);
+  // A plain answer to "where is the school" needs no second version.
+  for (const g of c.groups) assert.ok(g.lines.length >= (g.id.startsWith('way') ? 1 : 3) && g.lines.length <= 5, `citizen/${g.id}`);
   for (const place of ['nervous', 'proud', 'cheerful']) {
     const p = c.places[place];
     assert.equal(p.greeting.length, 3, `${place} greeting`);
@@ -151,8 +186,6 @@ test('the citizen on the street: places, directions and the subject changed', ()
     assert.ok(!/\b(I was|I went|I've been|I have been|they took)\b/i.test(text), `cheerful says too much: ${text}`);
   }
   const d = createDialogue(CHARACTERS, { rng: () => 0 });
-  assert.equal(d.match('citizen', 'where is the school'), 'help');
-  assert.equal(d.match('citizen', 'how do i get to the station'), 'help');
   assert.equal(d.match('citizen', 'nice weather today'), 'smalltalk');
   assert.equal(d.match('citizen', 'are you an observer'), 'observers');
   assert.equal(d.match('citizen', 'what happened to people who went missing'), 'lost');

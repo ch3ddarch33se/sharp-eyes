@@ -31,11 +31,16 @@ export function isAction(id) {
   return typeof id === 'string' && BY_ID.has(id);
 }
 
-// True for '' (not set) and for anything shaped like a key or mouse button code, Esc aside.
-// Shape rather than a fixed list: keyboards differ, and any real key should be usable.
+// Ctrl and Alt belong to the browser: with one of them held, W closes the tab, and no page can
+// stop that. So they cannot be given to anything.
+export const isBrowserKey = (code) => /^(Control|Alt)(Left|Right)$/.test(code);
+
+// True for '' (not set) and for anything shaped like a key or mouse button code, Esc and the
+// two above aside. Shape rather than a fixed list: keyboards differ, and any other real key
+// should be usable.
 export function isBindableCode(code) {
   if (code === '') return true;
-  if (typeof code !== 'string' || code === MENU_KEY || code === 'Unidentified') return false;
+  if (typeof code !== 'string' || code === MENU_KEY || code === 'Unidentified' || isBrowserKey(code)) return false;
   if (code.startsWith('Mouse')) return /^Mouse[0-4]$/.test(code);
   return /^[A-Z][A-Za-z0-9]{1,31}$/.test(code);
 }

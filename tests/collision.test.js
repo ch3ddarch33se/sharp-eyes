@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMover } from '../src/engine/collision.js';
+import { createMover, slipPast } from '../src/engine/collision.js';
 
 const room = { minX: -3, maxX: 3, minZ: -3, maxZ: 3 };
 const R = 0.3;
@@ -124,4 +124,48 @@ test('bad input and bad starting places are survived', () => {
   assert.ok(p.z > 0.5 && pinch.allowed(p.x, p.z), `did not squeeze through (z = ${p.z.toFixed(2)})`);
   // No walkable list at all means "anywhere", limited only by the obstacles.
   assert.deepEqual(createMover({ radius: R }).constrain(40, 40, 0, 0), { x: 40, z: 40 });
+});
+
+// --- People ---
+// Walk south to north at `v` with people in the way, one 60 Hz step at a time.
+function among(people, x, v = 2.6, seconds = 2) {
+  const room = 0.6;
+  let z = 2;
+  let nearest = Infinity;
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const n = slipPast(x, z - v / 60, x, z, people, room) || { x, z: z - v / 60 };
+    x = n.x;
+    z = n.z;
+    for (const q of people) if (!q.hidden) nearest = Math.min(nearest, Math.hypot(x - q.x, z - q.z));
+  }
+  return { x, z, nearest };
+}
+
+test('walking straight at somebody takes you round them, not to a stop', () => {
+  const end = among([{ x: 0, z: 0 }], 0);
+  assert.ok(end.z < -1, `got past (z = ${end.z})`);
+  assert.ok(end.x > 0.5, 'round the right-hand side when they are exactly in the way');
+  assert.ok(end.nearest > 0.599, `never through them (${end.nearest})`);
+});
+
+test('you go round the side you were already passing', () => {
+  assert.ok(among([{ x: 0, z: 0 }], -0.05).x < -0.5, 'left');
+  assert.ok(among([{ x: 0, z: 0 }], 0.05).x > 0.5, 'right');
+});
+
+test('slipping past is never faster than walking', () => {
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const px = Math.cos(a) * 0.6;
+    const pz = Math.sin(a) * 0.6;
+    const n = slipPast(px, pz - 0.04, px, pz, [{ x: 0, z: 0 }], 0.6);
+    if (n) assert.ok(Math.hypot(n.x - px, n.z - pz) < 0.0405, `at ${i}: ${Math.hypot(n.x - px, n.z - pz)}`);
+  }
+});
+
+test('standing still, or with nobody near, nothing is pushed about', () => {
+  assert.equal(slipPast(0, 2, 0, 2.04, [{ x: 0, z: 0 }], 0.6), null);
+  assert.equal(slipPast(0, 0.3, 0, 0.34, [{ x: 0, z: 0, hidden: true }], 0.6), null);
+  const n = slipPast(0, 0.5, 0, 0.5, [{ x: 0, z: 0 }], 0.6); // somebody came too near: a step back, no slide
+  assert.ok(Math.abs(n.x) < 1e-9 && Math.abs(n.z - 0.6) < 1e-9);
 });

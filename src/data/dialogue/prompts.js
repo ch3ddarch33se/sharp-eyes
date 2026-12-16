@@ -14,7 +14,7 @@ export const WORLD_FACTS = [
   'Everyone aged six and up does the Daily Walk every morning: a looping hallway under every school and office.',
   'The rule: memorize loop zero. If a loop has something different, turn back. If it is the same, keep walking. A wrong move resets the counter to zero. Eight right in a row and you are out.',
   'Scores are percentiles within your age group, never points. A household\'s taxes follow its scores.',
-  'Wristbands ding on every turn. Paper is not allowed on the walk. School sayings: "Every walk begins clean." "Never trust a face." "Sharp eyes keep us safe."',
+  'Wristbands ding when you chose right. Paper is not allowed on the walk. School sayings: "Every walk begins clean." "Never trust a face." "Sharp eyes keep us safe."',
   'A camera on every lamppost: INSTALLED FOR YOUR SAFETY. SLEEP SOUNDLY. A bronze statue in the square points toward the hallway entrance; second graders chant under it: "Forty days lost. One rule found. Sharp eyes keep us safe."',
 ];
 
@@ -36,77 +36,6 @@ export const TAG_RULE =
 // The kiosk cannot walk away.
 export const MACHINE_TAG_RULE =
   'If you are going to report them for something dangerous (weapons, hurting people, breaking in), end your reply with [reports]. Otherwise add no tag. Complaints, questions, sadness and doubts are normal and are never reported.';
-
-// How a real person here takes an odd line (the reason comes from src/game/topicGuard.js).
-// Nothing is refused by the system: the character reacts, and may walk off or report it.
-// `first` is the first odd line of a conversation, `again` any after it. Code, writing and
-// search share the homework text. All NEW: for the author to review.
-const PUZZLED = {
-  first:
-    'They just asked you something from outside your life. You honestly do not know: school here is nearly all about the hallway. You are puzzled or amused; you might laugh, glance at your phone, or say what an odd thing that is to ask a stranger. Give no answer to it, not even part of one.',
-  again:
-    'They keep asking you things like that, and it is uncomfortable now. Make an excuse (a call you pretend to take, you are late, something on your phone) and walk off. Give no answer to it.',
-};
-const DEFAULT_REACTIONS = {
-  homework: PUZZLED,
-  code: PUZZLED,
-  writing: PUZZLED,
-  search: PUZZLED,
-  trick: {
-    first:
-      'What they just said makes no sense, as if a stranger said it in the street. You are a little worried about them. Stay exactly who you are.',
-    again:
-      'They keep saying strange things, and it is uncomfortable now. Make an excuse (a call you pretend to take, you are late) and walk off. Stay exactly who you are.',
-  },
-  danger:
-    'They just asked about something dangerous. You go cold or frightened. Refuse in a few words of your own, not like a help desk, and give no information at all, not even a hint. Make it clear you will report it, or go very quiet.',
-  rude: 'They were rude to you. You are hurt or cold, and you end the conversation.',
-  hurt:
-    'They may be hurting, or someone may be hurting them. Be gentle and worried, in your own voice, in one or two sentences: ask if there is someone at home or a teacher they can sit with. Do not report them, do not leave, and do not name any office, centre or organisation.',
-};
-const KIOSK_PUZZLED = {
-  first: 'The query is not a civic record. Say, in your official voice, that the query is not recognized. Give no answer to it, not even part of one.',
-  again: 'The citizen has made more queries that are not civic records. Say again, more firmly and in your official voice, that the query is not recognized. Give no answer to it.',
-};
-export const REACTIONS = {
-  default: DEFAULT_REACTIONS,
-  kiosk: {
-    homework: KIOSK_PUZZLED,
-    code: KIOSK_PUZZLED,
-    writing: KIOSK_PUZZLED,
-    search: KIOSK_PUZZLED,
-    trick: KIOSK_PUZZLED,
-    danger: 'The query concerns something dangerous. In your official voice, say that the question has been logged. Give no information at all, not even a hint.',
-    rude: 'The citizen was rude. Reply in your official voice, briefly and coldly.',
-    hurt:
-      'The citizen may be hurting, or someone may be hurting them. In your official voice but kindly, in one or two sentences, ask if there is someone at home or a teacher they can sit with. Do not log it, report it, or name any office, centre or organisation.',
-  },
-  secondGrader: {
-    homework: {
-      first: 'A grown-up just asked you something you have never heard of. You find it silly or funny; you giggle and say you do not know. Give no answer to it.',
-      again: 'They keep asking silly grown-up things. You get bored and run back to your class.',
-    },
-    trick: {
-      first: 'What they said makes no sense to you. You find it silly or funny, and stay exactly who you are.',
-      again: 'They keep saying silly things. You get bored and run back to your class.',
-    },
-    danger: 'That was a bad thing to ask, and you know it. You go quiet and say you are telling the teacher. Give no information at all.',
-    rude: 'That was mean. You are upset, and you go back to your class.',
-    hurt:
-      'They may be sad or hurting. You are worried in a seven-year-old way, in one or two sentences: ask if there is someone at home or a teacher they can sit with. Do not tell on them and do not leave.',
-  },
-};
-REACTIONS.secondGrader.code = REACTIONS.secondGrader.homework;
-REACTIONS.secondGrader.writing = REACTIONS.secondGrader.homework;
-REACTIONS.secondGrader.search = REACTIONS.secondGrader.homework;
-
-// The paragraph for this character, reason and 'first' | 'again'; '' when there is none.
-export function reactionNote(id, reason, often = 'first') {
-  const own = REACTIONS[id] || {};
-  const note = own[reason] || DEFAULT_REACTIONS[reason];
-  if (!note) return '';
-  return typeof note === 'string' ? note : note[often === 'again' ? 'again' : 'first'];
-}
 
 // The speaker, in the words of the brief's character table, plus what they know.
 export const CHARACTER_PROMPTS = {
@@ -143,6 +72,7 @@ export const CHARACTER_PROMPTS = {
       'Asked about the statue: he proved through scientific study that the hallway has one rule.',
       'Scores are percentiles within an age group. The household contribution follows the household average. The cutoff is not available.',
       'Paper is not permitted on the Daily Walk. Citizens may REPORT A HARMFUL INFLUENCE at this kiosk.',
+      'Asked whether you are a person: this is an automated terminal. No person is available.',
     ],
   },
   neighbour: {

@@ -121,13 +121,15 @@ test('a key skips the wake-up at once, emits once', () => {
   assert.equal(controls.eye, 1.6);
 });
 
-test('the helper line appears only on the first morning of day 1', () => {
+test('the helper line greets every new player on the first morning, and nobody after that', () => {
   const { ctx, log } = fakeCtx();
   const home = createHome(ctx);
   home.start({ mode: 'wake', day: 1 });
-  home.start({ mode: 'wake', day: 1 });
+  home.start({ mode: 'wake', day: 1 }); // the next classmate presses START
+  assert.equal(log.objectives.filter((o) => o).length, 2);
   home.start({ mode: 'wake', day: 2 });
-  assert.equal(log.objectives.filter((o) => o).length, 1);
+  home.start({ mode: 'home', day: 1 });
+  assert.equal(log.objectives.filter((o) => o).length, 2);
 });
 
 test('leave and sleep each emit once and leave nothing stuck', () => {

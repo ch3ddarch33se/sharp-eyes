@@ -8,17 +8,52 @@
 // places.cheerful: back from the Wellness Centre. Bright, rested, word-perfect. They never say
 // where they have been.
 
+// Asking the way somewhere, however it is put.
+const WAY = ['where', 'wheres', 'which way', 'way to', 'get to', 'go to', 'find', 'direction', 'how far'];
+
 export default {
   id: 'citizen',
   name: 'Citizen',
   hint: 'Ask about the walk, the way, the square…',
   greeting: [
-    'Morning. Sorry, I\'m in a bit of a hurry.',
+    'Sorry, I\'m in a bit of a hurry. What is it?',
     'Yes? Quickly, please.',
     'Oh. Hello. Do I know you?',
-    'Morning. Sharp eyes keep us safe.',
+    'Hello. Sharp eyes keep us safe.',
   ],
   groups: [
+    // Directions come first, and each place has its own answer.
+    {
+      id: 'way_walk',
+      keywords: ['the walk', 'daily walk', 'hallway', 'corridor', 'exit', 'entrance', 'scanner'],
+      also: WAY,
+      lines: [
+        'The Daily Walk? End of the street, past the square.',
+        'Straight up the street, past the bronze man. He\'s pointing at it.',
+      ],
+    },
+    {
+      id: 'way_kiosk',
+      keywords: ['kiosk', 'terminal'],
+      also: WAY,
+      lines: ['The kiosk is in the square. It\'s the one that talks.'],
+    },
+    {
+      id: 'way_home',
+      keywords: ['my home', 'my house', 'my door', 'my street', 'i live', 'way home', 'blue door'],
+      also: WAY,
+      lines: ['Yours is the blue door, isn\'t it? Bottom of the street. Everyone else\'s is grey.'],
+    },
+    {
+      id: 'way_school',
+      keywords: ['school', 'eastgate', 'elementary'],
+      lines: ['Eastgate Elementary is at the east end of the street.'],
+    },
+    {
+      id: 'way_station',
+      keywords: ['station', 'train'],
+      lines: ['The old station is at the west end. It\'s closed. Nothing down there.'],
+    },
     {
       id: 'marr',
       keywords: ['marr', 'elias'],
@@ -33,7 +68,7 @@ export default {
       keywords: ['okafor', 'curtain', 'across the way', 'across the street', 'his house'],
       lines: [
         'Okafor? I don\'t really know the street. Have you done your walk yet?',
-        'The house without curtains? I wouldn\'t know. Lovely morning, isn\'t it?',
+        'The house without curtains? I wouldn\'t know. Lovely day, isn\'t it?',
         'I don\'t know anything about that. Is it going to rain, do you think?',
         'I keep my eyes down. Speaking of which, I\'m late.',
       ],
@@ -48,8 +83,16 @@ export default {
       ],
     },
     {
+      id: 'way',
+      keywords: ['i am lost', 'im lost', 'i m lost', 'we are lost', 'where am i', 'where do i go', 'where should i go', 'where to go'],
+      lines: [
+        'The Daily Walk? End of the street, past the square.',
+        'Help? Do your walk and get to work on time. That\'s all anyone needs.',
+      ],
+    },
+    {
       id: 'lost',
-      keywords: ['lost', 'missing', 'disappear', 'gone', 'taken', 'never came back', 'vanish'],
+      keywords: ['lost', 'missing', 'disappear', 'gone', 'taken', 'never came back', 'vanish', 'where is everyone', 'where is everybody', 'where are all the people'],
       lines: [
         'Missing? I don\'t think so. People are just busy.',
         'People move away. For work, I expect. I should get on.',
@@ -65,17 +108,6 @@ export default {
         'COMING SOON, the fence said. Now it\'s here. Very clean building.',
         'I hear people come back so rested. Not that I know anyone.',
         'For your peace of mind. It says so.',
-      ],
-    },
-    {
-      id: 'help',
-      keywords: ['help', 'where', 'direction', 'which way', 'way to', 'get to', 'school', 'eastgate', 'elementary', 'station', 'east', 'west'],
-      lines: [
-        'The Daily Walk? End of the street, past the square.',
-        'The kiosk is in the square. It\'s the one that talks.',
-        'Eastgate Elementary is at the east end of the street.',
-        'The old station is at the west end. It\'s closed. Nothing down there.',
-        'Help? Do your walk and get to work on time. That\'s all anyone needs.',
       ],
     },
     {
@@ -171,7 +203,7 @@ export default {
     },
     {
       id: 'who',
-      keywords: ['who are you', 'your name', 'yourself', 'about you', 'live here', 'how are you'],
+      keywords: ['who are you', 'your name', 'yourself', 'about you', 'live here', 'how are you', 'where do you live', 'where are you from'],
       lines: [
         'Nobody. Just on my way to work.',
         'Just someone on the street. Like you.',
@@ -179,17 +211,27 @@ export default {
         'I\'d rather not give my name out here. Nothing personal.',
       ],
     },
+    {
+      id: 'help',
+      keywords: ['help', 'what do i do', 'what should i do', 'supposed to do', 'where', 'direction', 'which way', 'way to', 'get to', 'east', 'west'],
+      lines: [
+        'The Daily Walk? End of the street, past the square.',
+        'School to the east, the old station to the west, the walk straight ahead. That\'s all there is.',
+        'Help? Do your walk and get to work on time. That\'s all anyone needs.',
+      ],
+    },
   ],
   generic: [
-    'Sorry, I\'m in a bit of a hurry.',
-    'Mm. Yes. Sharp eyes keep us safe.',
+    // None of these may sound like a yes: nobody knows what was just said to them.
+    'I can\'t stop long. Somebody will wonder where I am.',
+    'Sorry, I only heard half of that. Sharp eyes keep us safe.',
     'I don\'t really talk on the street. No offence.',
     'Sorry? I wasn\'t listening. Long night.',
-    'I should get on. Lots to do before the walk.',
-    'That\'s nice. I\'m sure it\'s fine.',
+    'I should get on. There\'s always something to do.',
+    'I wouldn\'t know about that. I really wouldn\'t.',
   ],
   goodbye: [
-    'Have a good walk.',
+    'Eyes down. Take care.',
     'Sharp eyes.',
     'Right. Mind how you go.',
     'Off I go, then.',
@@ -197,9 +239,9 @@ export default {
   places: {
     nervous: {
       greeting: [
-        'Oh! You startled me. Morning.',
+        'Oh! You startled me.',
         'Is something wrong? Did I do something?',
-        'Morning. Don\'t stand so close. The camera... never mind.',
+        'Don\'t stand so close. The camera... never mind.',
       ],
       generic: [
         'Sorry. I\'m not supposed to... I mean, I\'m busy.',
@@ -230,8 +272,8 @@ export default {
     },
     proud: {
       greeting: [
-        'Morning! Lovely day for a clean walk.',
-        'Morning. Eyes sharp? Mine always are.',
+        'Lovely day for a clean walk, isn\'t it?',
+        'Eyes sharp? Mine always are.',
         'Hello! Our household got public praise again. Not that I\'m counting.',
       ],
       generic: [
@@ -263,14 +305,14 @@ export default {
     },
     cheerful: {
       greeting: [
-        'Good morning! Isn\'t it a beautiful, tidy street?',
+        'Hello! Isn\'t it a beautiful, tidy street?',
         'Hello! I slept so well. Sharp eyes keep us safe!',
-        'Good morning! Have you done your walk? Mine was perfect.',
+        'Hello there! Have you done your walk? Mine was perfect.',
       ],
       generic: [
         'Everything\'s just as it should be.',
         'I feel wonderful. Rested. Really rested.',
-        'Sharp eyes keep us safe. I love saying it.',
+        'I didn\'t quite catch that. I don\'t catch much lately. It\'s lovely.',
         'Isn\'t it nice how everything matches?',
       ],
       groups: [

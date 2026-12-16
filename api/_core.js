@@ -8,7 +8,7 @@ import { AI, MODEL_PLACEHOLDER } from './_config.js';
 import { parseKeys, createKeyRing, restAfter } from './_keys.js';
 import { CHARACTERS } from '../src/data/dialogue/index.js';
 import { createDialogue } from '../src/game/dialogue.js';
-import { offTopic, howOften, actFor } from '../src/game/topicGuard.js';
+import { offTopic, alarming } from '../src/game/topicGuard.js';
 import {
   WORLD_PROMPT,
   WORLD_FACTS,
@@ -22,7 +22,6 @@ import {
   CANON_RULE,
   TAG_RULE,
   MACHINE_TAG_RULE,
-  reactionNote,
 } from '../src/data/dialogue/prompts.js';
 
 const json = (status, body, headers = {}) => ({ status, body, headers });
@@ -136,11 +135,8 @@ export function allowedUnlocks(id, unlocked) {
 // One system message and one user message. Earlier lines of the conversation travel as
 // quoted context inside the user message, never as the model's own turns: a caller could
 // otherwise write "the character" agreeing to anything.
-// An odd line is sent like any other, with one more paragraph on how a real person takes it.
 export function buildMessages({ id, place, text, history, unlocked = [] }, dialogue) {
   const who = CHARACTER_PROMPTS[id];
-  const reason = offTopic(text);
-  const reaction = reason ? reactionNote(id, reason, howOften(history)) : '';
   const placeVoice = who.places && who.places[place];
   const earned = allowedUnlocks(id, unlocked);
   const secrets = earned.map((u) => `- ${UNLOCKS[u].knows}`);
@@ -171,7 +167,6 @@ export function buildMessages({ id, place, text, history, unlocked = [] }, dialo
     ...(canon.length
       ? ['', CANON_INTRO, ...canon.map((l) => `- ${l}`), CANON_RULE]
       : [hint ? `\nFor your voice, this is the kind of thing you would say about this: "${hint}" Do not repeat it word for word.` : null]),
-    reaction ? `\nHow you take what they just said: ${reaction}` : null,
   ]
     .filter((l) => l !== null)
     .join('\n');
@@ -295,17 +290,11 @@ export function helped(text) {
   return HELPED.test(String(text || ''));
 }
 
-// Small talk of a few words: a tag alone may not report the player for it.
-const smallTalk = (typed) => offTopic(typed) === '' && typed.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length <= 3;
-
-// What the character does in the end. An odd line follows the shared table; for ordinary talk
-// the model's tag counts, with the limits above. Someone who is hurting is never left or reported.
-export function finalAct({ id, text, history = [], tag = '' }) {
+// What the character does in the end. The model may end a conversation, but it may only report
+// a line that could frighten somebody: never sadness, doubt or small talk, whatever its tag says.
+export function finalAct({ id, text, tag = '' }) {
   const machine = !!(CHARACTER_PROMPTS[id] && CHARACTER_PROMPTS[id].machine);
-  const reason = offTopic(text);
-  if (reason === 'hurt') return '';
-  if (reason) return actFor(reason, howOften(history), { machine });
-  if (tag === 'reports') return smallTalk(text) ? '' : 'reports';
+  if (tag === 'reports') return alarming(text) ? 'reports' : '';
   if (tag === 'leaves') return machine ? '' : 'leaves';
   return '';
 }
@@ -437,77 +426,121 @@ export function createChatHandler({
     const unlocked = allowedUnlocks(id, data.unlocked);
 
     if (!configured()) return fail(503, 'not_configured');
+    // Homework, searches, code, insults, anything dangerous or sad: the game answers these with
+    // hand-written reactions, so no model is asked and nothing is spent on them.
+    if (offTopic(text)) return fail(422, 'dropped');
 
     const messages = buildMessages({ id, place, text, history, unlocked }, dialogue);
-    const machine = !!CHARACTER_PROMPTS[id].machine;
-    // One time limit for the whole answer, however many keys it takes. The rule for keys: move
-    // on to the next one when this one is at fault or does not answer, up to keysPerRequest
-    // keys, while at least keyMinMs of the time is left. Each key gets keyTryMs, or all that is
-    // left when it is the last that could be tried.
+    // One time limit for the whole answer, however many keys it takes. Another key is asked when
+    // this one is at fault, and also when it has said nothing for keyTryMs: the slow one is not cut
+    // off, and the first good answer wins. At most keysPerRequest keys, and none is started with
+    // less than keyMinMs of the time left.
     const deadline = now() + config.timeoutMs;
-    const tried = new Set();
+    const tried = new Set(); // places in the list, in the order they were asked
+    const running = new Map(); // place -> the call
     let last = 'upstream';
-    while (tried.size < config.keysPerRequest) {
+    let more = true; // whether another key may still be asked
+    const ask = () => {
       const left = deadline - now();
-      if (tried.size && left < config.keyMinMs) break;
-      const i = ring.next(tried);
-      if (i < 0) break;
+      const i = tried.size >= config.keysPerRequest || (tried.size && left < config.keyMinMs) ? -1 : ring.next(tried);
+      more = i >= 0;
+      if (!more) return;
       tried.add(i);
-      const lastChance = tried.size >= Math.min(config.keysPerRequest, keys.length);
-      const got = await tryKey(keys[i], messages, lastChance ? left : Math.min(config.keyTryMs, left));
-      // Never log the request, its headers, the provider's message or the player's words; of
-      // several keys, only the place in the list.
-      const which = keys.length > 1 ? `key ${i + 1} of ${keys.length}: ` : '';
-      if (got.data) {
-        const raw = got.data.choices && got.data.choices[0] && got.data.choices[0].message && got.data.choices[0].message.content;
-        const { text: said, act: tag } = readTags(typeof raw === 'string' ? raw : '');
-        const reply = cleanReply(said, { typed: text, desk: CHARACTER_PROMPTS[id].desk });
-        // Thrown out by the filters. After an odd line that is the line's doing ("I can't help
-        // with that"), not a broken model, so the game is told not to count it against the model.
-        if (!reply) return offTopic(text) ? fail(422, 'dropped') : fail(502, 'empty');
-        if (helped(reply)) return fail(422, 'helped');
-        const act = finalAct({ id, text, history, tag });
-        return json(200, { ok: true, reply, act: machine && act === 'leaves' ? '' : act });
+      running.set(i, tryKey(i, messages, left));
+    };
+    // Never log the request, its headers, the provider's message or the player's words; of
+    // several keys, only the place in the list.
+    const note = (i, what) => log(`chat: ${keys.length > 1 ? `key ${i + 1} of ${keys.length}: ` : ''}${what}`);
+
+    ask();
+    try {
+      while (running.size) {
+        const got = await soonest([...running.values()].map((call) => call.answer), more ? config.keyTryMs : 0);
+        if (!got) {
+          ask();
+          continue;
+        }
+        running.delete(got.i);
+        if (got.data) {
+          // Asked earlier and still silent: slower than the rest, so it sits out for a while.
+          const order = [...tried];
+          for (const i of running.keys()) {
+            if (order.indexOf(i) > order.indexOf(got.i)) continue;
+            note(i, 'too slow, another key answered first');
+            ring.rest(i, config.keyDownMs);
+          }
+          const raw = got.data.choices && got.data.choices[0] && got.data.choices[0].message && got.data.choices[0].message.content;
+          const { text: said, act: tag } = readTags(typeof raw === 'string' ? raw : '');
+          const reply = cleanReply(said, { typed: text, desk: CHARACTER_PROMPTS[id].desk });
+          if (!reply) return fail(502, 'empty'); // thrown out by the filters
+          if (helped(reply)) return fail(422, 'helped');
+          return json(200, { ok: true, reply, act: finalAct({ id, text, tag }) });
+        }
+        if (got.refused && got.status === 400) {
+          log('chat: the provider would not take the words');
+          return fail(422, 'refused'); // the words, not the key: another key would say the same
+        }
+        if (got.down) {
+          last = got.timedOut ? 'timeout' : 'upstream';
+          note(got.i, got.timedOut ? 'provider timed out' : 'provider call failed');
+          ring.rest(got.i, config.keyDownMs);
+        } else {
+          // The status and the code are enough to tell a wrong key or region, a wrong model and
+          // an empty quota apart.
+          note(got.i, `provider answered ${got.status}${got.code && ` ${got.code}`}`);
+          last = got.status === 429 ? 'quota' : 'upstream';
+          const rest = restAfter(got.status, got.code, config);
+          if (!rest) break; // the request itself was refused: another key would not help
+          ring.rest(got.i, rest);
+        }
+        ask();
       }
-      if (got.refused && got.status === 400) {
-        log('chat: the provider would not take the words');
-        return fail(422, 'refused'); // the words, not the key: another key would say the same
-      }
-      if (got.down) {
-        last = got.timedOut ? 'timeout' : 'upstream';
-        log(`chat: ${which}${got.timedOut ? 'provider timed out' : 'provider call failed'}`);
-        ring.rest(i, config.keyDownMs);
-        continue;
-      }
-      // The status and the code are enough to tell a wrong key or region, a wrong model and
-      // an empty quota apart.
-      log(`chat: ${which}provider answered ${got.status}${got.code && ` ${got.code}`}`);
-      last = got.status === 429 ? 'quota' : 'upstream';
-      const rest = restAfter(got.status, got.code, config);
-      if (!rest) break; // the request itself was refused: another key would not help
-      ring.rest(i, rest);
+    } finally {
+      for (const call of running.values()) call.stop(); // nothing is left running
     }
     return last === 'timeout' ? fail(504, 'timeout') : fail(502, last);
   };
 
-  // One key, one try, cut off after `ms`. -> { data } | { status, code, refused } | { down, timedOut }
-  async function tryKey(key, messages, ms) {
+  // One key, one call, cut off after `ms` or by stop(). The answer names the key's place and is
+  // { data } | { status, code, refused } | { down, timedOut }.
+  function tryKey(i, messages, ms) {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
     }, Math.max(1, ms));
-    try {
-      const res = await callProvider(key, messages, controller.signal);
-      if (res.ok) {
-        const data = await res.json();
-        return { data: data && typeof data === 'object' ? data : {} };
+    const stop = () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    const answer = (async () => {
+      try {
+        const res = await callProvider(keys[i], messages, controller.signal);
+        if (res.ok) {
+          const data = await res.json();
+          return { i, data: data && typeof data === 'object' ? data : {} };
+        }
+        return { i, status: res.status, ...(await readError(res)) };
+      } catch {
+        controller.abort(); // given up on: nothing is left running
+        return { i, down: true, timedOut };
+      } finally {
+        clearTimeout(timer);
       }
-      return { status: res.status, ...(await readError(res)) };
-    } catch {
-      controller.abort(); // given up on: nothing is left running
-      return { down: true, timedOut };
+    })();
+    return { answer, stop };
+  }
+
+  // The first of these answers, or null when there is none within `ms` (0: wait until there is).
+  async function soonest(answers, ms) {
+    if (!ms) return Promise.race(answers);
+    let timer = 0;
+    const pause = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      return await Promise.race([...answers, pause]);
     } finally {
       clearTimeout(timer);
     }

@@ -161,10 +161,28 @@ test('the pause is 1.2 s plus 45 ms a character, at most 5 s', () => {
   assert.equal(readingPause('x'.repeat(500)), 5000);
 });
 
-test('the model\'s reply and act are used; the reason comes from the classifier, or is empty', async () => {
+test('odd lines never reach the model: a person reacts at once', async () => {
+  const asked = [];
+  for (const reason of REASONS) {
+    const r = rig({ respond: async ({ text }) => asked.push(text) && { text: 'From the model.', act: '' } });
+    r.talk.open('citizen');
+    await r.box.say(reason);
+    assert.ok(REACTIONS.citizen[reason].first.includes(r.box.lines.at(-1).text), reason);
+  }
+  assert.deepEqual(asked, []);
+});
+
+test('something to add after the greeting', () => {
+  const r = rig();
+  r.talk.open('kiosk', { also: 'A CONCERN HAS BEEN LOGGED.' });
+  assert.equal(r.box.lines.length, 2);
+  assert.equal(r.box.lines[1].text, 'A CONCERN HAS BEEN LOGGED.');
+});
+
+test('for ordinary talk the model\'s reply and act are used, as long as the act is a real one', async () => {
   const r = rig({ respond: async ({ text }) => ({ text: text === 'hello' ? 'Go away.' : 'Fine.', act: text === 'hello' ? 'leaves' : 'nonsense' }) });
   r.talk.open('citizen');
-  await r.box.say('danger'); // the model said act 'nonsense': treated as nothing
+  await r.box.say('nice day'); // the model said act 'nonsense': treated as nothing
   assert.equal(r.box.lines.at(-1).text, 'Fine.');
   assert.equal(r.timers.length, 0);
   await r.box.say('hello');
@@ -191,7 +209,7 @@ test('a player who leaves before the answer arrives causes no act', async () => 
   let release;
   const r = rig({ respond: () => new Promise((res) => (release = res)) });
   r.talk.open('citizen');
-  const pending = r.box.say('danger');
+  const pending = r.box.say('how do we get past the fence');
   await tick();
   r.box.leave();
   release({ text: 'I am telling.', act: 'reports' });

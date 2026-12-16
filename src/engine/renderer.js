@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { useRadialFog } from './radialFog.js';
+import { createFrameWatch } from './frameWatch.js';
 
 // Renderer plus the graphics quality switch.
 // high: device pixel ratio (capped at 2), shadows on.
@@ -56,24 +57,13 @@ export function createRenderer(canvas, { quality = 'high', onQualityChange } = {
     },
     // Call once per frame with the real frame time. Returns true if it just dropped to low.
     watchFrameRate(dt) {
-      if (!api.auto || api.quality === 'low') return false;
-      if (dt > 0.25) return false; // a hidden or throttled tab, not a slow machine
-      slowTime = dt > 1 / 28 ? slowTime + dt : Math.max(0, slowTime - dt * 2);
-      watched += dt;
-      if (watched < 1.5) {
-        slowTime = 0; // let shaders compile and textures upload first
-        return false;
-      }
-      if (slowTime > 2.5) {
-        api.setQuality('low', { byAuto: true });
-        return true;
-      }
-      return false;
+      if (!api.auto || api.quality === 'low' || !watch.frame(dt)) return false;
+      api.setQuality('low', { byAuto: true });
+      return true;
     },
   };
 
-  let slowTime = 0;
-  let watched = 0;
+  const watch = createFrameWatch();
 
   function resize() {
     const w = window.innerWidth;

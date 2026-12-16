@@ -85,7 +85,6 @@ export function createHome(ctx) {
   let peek = -1;
   const uses = { wardrobe: 0, underBed: 0 };
   let tick = 0;
-  let objectiveShown = false;
   let objectiveUp = false;
   let bill = null;
   let rested = false;
@@ -346,8 +345,7 @@ export function createHome(ctx) {
       hold(true);
       pose(A.lie);
       hud.setFade('#000', 1);
-      if (day === 1 && !objectiveShown) {
-        objectiveShown = true;
+      if (day === 1) {
         objectiveUp = true;
         hud.setObjective(HOME_OBJECTIVE);
       }

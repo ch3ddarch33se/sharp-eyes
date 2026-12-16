@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createMover } from '../engine/collision.js';
+import { createMover, slipPast } from '../engine/collision.js';
+import { createWayfinder } from '../engine/wayfinder.js';
 import { createCityKit, createCameras } from './props/cityKit.js';
 import { buildCentre, buildBlocks, CITY } from './props/city.js';
 import { buildEast } from './props/eastSide.js';
@@ -137,30 +138,39 @@ export function createCity(ctx) {
   const cameras = createCameras(kit.lampHeads);
   scene.add(cameras.group);
 
-  // --- The people ---
-  const crowd = createCrowd({ max: 72 });
-  scene.add(crowd.group);
-  const life = createCityLife({ crowd, routes: cityRoutes(), anchors: A, lampHeads: kit.lampHeads, io, rng, day: 1 });
-
   // --- Where the player may walk ---
   const walkable = parts.flatMap((p) => p.walkable);
   const colliders = parts.flatMap((p) => p.colliders);
   const mover = createMover({ walkable, colliders, radius: 0.3 });
 
+  // --- The people ---
+  const crowd = createCrowd({ max: 72 });
+  scene.add(crowd.group);
+  const life = createCityLife({
+    crowd,
+    routes: cityRoutes(),
+    anchors: A,
+    lampHeads: kit.lampHeads,
+    clear: (ax, az, bx, bz) => !throughBuilding(ax, az, bx, bz, kit.blocks),
+    way: createWayfinder({ open: mover.allowed }),
+    io,
+    rng,
+    day: 1,
+  });
+
   function constrain(x, z, px, pz) {
     const p = mover.constrain(x, z, px, pz);
-    let pushed = false;
+    const round = slipPast(p.x, p.z, px, pz, shown(), PERSON_ROOM);
+    return round ? mover.constrain(round.x, round.z, px, pz) : p;
+  }
+  // Everybody who can be bumped into.
+  const nearby = [];
+  function shown() {
+    nearby.length = 0;
     for (const q of life.people) {
-      const dx = p.x - q.x;
-      const dz = p.z - q.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= PERSON_ROOM * PERSON_ROOM || d2 < 1e-8 || !q.person.group.visible) continue;
-      const d = Math.sqrt(d2);
-      p.x = q.x + (dx / d) * PERSON_ROOM;
-      p.z = q.z + (dz / d) * PERSON_ROOM;
-      pushed = true;
+      if (q.person.group.visible && Math.abs(q.x - controls.x) < 2 && Math.abs(q.z - controls.z) < 2) nearby.push(q);
     }
-    return pushed ? mover.constrain(p.x, p.z, px, pz) : p;
+    return nearby;
   }
 
   // --- Things to use -----------------------------------------------------------------------------
@@ -282,16 +292,19 @@ export function createCity(ctx) {
     minDot: 0.75,
     label: CITY_HINTS.kiosk,
     use() {
-      if (ctx.reports() > 0 && !kioskTold) {
-        kioskTold = true;
-        io.say(REPORTED.kiosk.replace('{number}', CITIZEN.number), CITY_HINTS.kioskName);
-      }
-      if (ctx.talkTo('kiosk', { place: talkPlace({ character: 'kiosk', walked }) })) talkingTo = 'kiosk';
+      // The first time after somebody reported you, it has something to add.
+      const also = ctx.reports() > 0 && !kioskTold ? REPORTED.kiosk.replace('{number}', CITIZEN.number) : '';
+      if (!ctx.talkTo('kiosk', { place: talkPlace({ character: 'kiosk', walked }), also })) return;
+      talkingTo = 'kiosk';
+      if (also) kioskTold = true;
     },
   });
   let kioskTold = false;
 
   for (const spot of [...east.spots, ...west.spots, ...toys.spots, ...doors.spots]) items.add(spot);
+  // Nobody sits down on top of somebody.
+  const taken = (at) => life.people.some((p) => p.sitting && p.person.group.visible && Math.hypot(p.x - at.x, p.z - at.z) < 0.7);
+  for (const spot of toys.spots) if (spot.id.startsWith('bench')) spot.enabled = () => !taken(spot.pos);
 
   // Everybody can be spoken to.
   for (const p of life.people) {
@@ -399,6 +412,8 @@ export function createCity(ctx) {
     leaving = false;
     talkingTo = null;
     seat.on = false;
+    report = null; // whatever was said before you went indoors is over
+    alert = 0;
     doorTarget = 0;
     doorOpen = 0;
     centre.setDoorOpen('students', 0);
@@ -406,8 +421,6 @@ export function createCity(ctx) {
     kit.setCrosswalkColor(walked || day > 1 ? RED : '#f2f2ee');
     if (fresh) {
       t = 0;
-      report = null;
-      alert = 0;
       kioskTold = false;
       lookUpSeen = false;
       restedLine = r ? 3 : 0;
@@ -592,7 +605,7 @@ export function createCity(ctx) {
   return {
     name: 'city',
     scene,
-    far: 320,
+    far: 200, // the haze has hidden everything by 190
     start,
     update,
     constrain,
