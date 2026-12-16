@@ -23,6 +23,7 @@ export function createLoopLogic({
   rng = Math.random,
   anomalyChance = 0.6,
   allow = () => true, // can the scene show this anomaly on the coming lap?
+  weigh = null, // (id, exit) => how likely it is beside the others at that EXIT number
 } = {}) {
   const state = {
     counter: 0, // what the EXIT sign says
@@ -36,6 +37,14 @@ export function createLoopLogic({
     cleanStreak: 0,
     queued: null, // an anomaly the walk rules want on the next lap
   };
+
+  function draw(list) {
+    if (!weigh) return list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+    const weights = list.map((a) => Math.max(0, weigh(a.id, Math.max(1, state.counter)) || 0));
+    let at = rng() * weights.reduce((sum, w) => sum + w, 0);
+    const i = weights.findIndex((w) => (at -= w) < 0);
+    return list[i < 0 ? list.length - 1 : i];
+  }
 
   function pickRandom(needAnomaly = false, needClean = false) {
     if (needClean && !needAnomaly) {
@@ -57,7 +66,7 @@ export function createLoopLogic({
     // Never more than two clean laps in a row, so resets do not drag.
     const forceAnomaly = needAnomaly || state.cleanStreak >= 2;
     if (usable.length && (forceAnomaly || rng() < anomalyChance)) {
-      const pick = usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))];
+      const pick = draw(usable);
       state.lastRandom = pick.id;
       state.cleanStreak = 0;
       return pick.id;

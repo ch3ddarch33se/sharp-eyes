@@ -14,6 +14,10 @@
 // that many metres.
 //
 // `story: true` entries are never drawn at random.
+//
+// Some can kill (src/scenes/walk.js): the hand at the door if you come within its reach, the
+// hole if you step in it, the thing on the ceiling if you walk under it, the steps behind you
+// if you let them catch up, and the man if you are in his way.
 
 export const ANOMALIES = [
   {
@@ -113,6 +117,29 @@ export const ANOMALIES = [
   { id: 'lightOut4', type: 'lightOut', light: 4, trigger: 8, label: 'A ceiling light that goes dark as you come near', missed: 'a light going out' },
   { id: 'cameraDroop4', type: 'cameraDroop', camera: 4, label: 'A camera hanging loose, pointing at the floor', missed: 'a camera pointing at the floor' },
   { id: 'cameraDroop5', type: 'cameraDroop', camera: 5, label: 'Another camera hanging loose', missed: 'a camera pointing at the floor' },
+
+  // Things you only find by comparing it with EXIT 0: nothing is added to the corridor, or
+  // only something small, or nothing you can see.
+  { id: 'handleGone3', type: 'handleGone', door: 3, label: 'No handle on the third door', missed: 'a door with no handle' }, // NEW
+  { id: 'handleGone5', type: 'handleGone', door: 5, label: 'No handle on the fifth door', missed: 'a door with no handle' }, // NEW
+  { id: 'handleOther4', type: 'handleOther', door: 4, label: 'The handle is on the other side of the fourth door', missed: 'a door handle on the wrong side' }, // NEW
+  { id: 'handleOther6', type: 'handleOther', door: 6, label: 'The handle is on the other side of the sixth door', missed: 'a door handle on the wrong side' }, // NEW
+  { id: 'posterFlip3', type: 'posterFlip', poster: 3, label: 'A poster hung upside down', missed: 'an upside down poster' }, // NEW
+  { id: 'posterFlip5', type: 'posterFlip', poster: 5, label: 'Another poster hung upside down', missed: 'an upside down poster' }, // NEW
+  { id: 'posterEmpty4', type: 'posterEmpty', poster: 4, label: 'A frame with nothing in it', missed: 'an empty frame' }, // NEW
+  { id: 'frameLow3', type: 'frameLow', poster: 3, drop: 0.45, label: 'A frame hung far too low', missed: 'a frame hung too low' }, // NEW
+  { id: 'frameLow5', type: 'frameLow', poster: 5, drop: 0.45, label: 'Another frame hung far too low', missed: 'a frame hung too low' }, // NEW
+  { id: 'cameraWall3', type: 'cameraWall', camera: 3, label: 'A camera turned to the wall', missed: 'a camera facing the wall' }, // NEW
+  { id: 'cameraWall4', type: 'cameraWall', camera: 4, label: 'Another camera turned to the wall', missed: 'a camera facing the wall' }, // NEW
+  { id: 'cameraGone4', type: 'cameraGone', camera: 4, label: 'One camera fewer', missed: 'a missing camera' }, // NEW
+  { id: 'manLeft', type: 'walker', variant: 'left', label: 'The man keeps to the other side', missed: 'a man on the wrong side' }, // NEW
+  { id: 'manBag', type: 'walker', variant: 'bag', label: 'The man is carrying a bag', missed: 'a man with a bag' }, // NEW
+  { id: 'manShoes', type: 'walker', variant: 'shoes', label: 'The man is wearing red shoes', missed: 'a man in red shoes' }, // NEW
+  { id: 'manBand', type: 'walker', variant: 'band', label: 'The man is wearing a band', missed: 'a man with a band' }, // NEW
+  // Not one to look at: to listen to. They stop when you turn round.
+  { id: 'stepsBehind', type: 'stepsBehind', from: 5, s: 13, label: 'Somebody else\'s footsteps, just after yours', missed: 'footsteps that were not yours' }, // NEW
+  // Flat against the ceiling, above eye level, until somebody is under it.
+  { id: 'crawler', type: 'crawler', s: 14.4, x: -0.35, label: 'Something long and thin holding on to the ceiling', missed: 'something on the ceiling' }, // NEW
 ];
 
 // (Tile colour is not an anomaly. It is built in, so it copies on every loop.)

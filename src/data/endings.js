@@ -1,4 +1,4 @@
-// The fourteen endings. Each is a short scene (src/scenes/endings.js) and then a card
+// The nineteen endings. Each is a short scene (src/scenes/endings.js) and then a card
 // (src/ui/endingScreen.js). Every line here was written for this version of the game and is
 // marked NEW so the author can check it against the world bible.
 //
@@ -16,6 +16,11 @@ export const ENDING_ORDER = [
   'walker',
   'forfeit',
   'slow',
+  'underfoot',
+  'handed',
+  'fell',
+  'instep',
+  'overhead',
   'centre',
   'driver',
   'evicted',
@@ -84,6 +89,88 @@ export const ENDINGS = {
       talk(14, 'A painter', "Lovely colour, isn't it? Hold still."), // NEW
     ],
     hint: 'Hesitate in the hallway. Then hesitate again.', // NEW
+  },
+
+  // --- The hallway's own: src/scenes/walk.js says how each happens. Nobody is hurt on screen;
+  // each scene is the hallway afterwards, from where you are now. ---
+  underfoot: {
+    title: 'UNDERFOOT', // NEW
+    kind: 'bad',
+    lines: [
+      'He looks at the floor all day.', // NEW
+      'He saw you perfectly well.', // NEW
+      'There is a new tile where you stood.', // NEW
+    ],
+    captions: [
+      say(1, 'You are very low down. The floor is warm.'), // NEW
+      say(6, 'Grey shoes go by. They do not go round.'), // NEW
+      talk(11, 'Somebody', 'Was that one always a different pink?'), // NEW
+    ],
+    hint: "Stand in somebody's way.", // NEW
+  },
+
+  handed: {
+    title: 'COME IN', // NEW
+    kind: 'bad',
+    lines: [
+      'The door was never locked.', // NEW
+      'It opens from your side now.', // NEW
+      'Your hand is on the edge of it. Somebody is coming.', // NEW
+    ],
+    captions: [
+      say(1, 'It is dark in here. There is more room than you would think.'), // NEW
+      say(6.5, 'Somebody is walking past. They have not seen your fingers.'), // NEW
+      say(12, 'You only want to ask them the time.'), // NEW
+    ],
+    hint: 'Get close enough to shake hands.', // NEW
+  },
+
+  fell: {
+    title: 'NO BOTTOM', // NEW
+    kind: 'bad',
+    lines: [
+      'It had no bottom. You checked.', // NEW
+      'They tiled it over before lunch.', // NEW
+      '{laps} laps, and one step to the left.', // NEW
+    ],
+    captions: [
+      say(1, 'There is a small square of light. It is a long way up.'), // NEW
+      talk(6, 'A painter', 'Does this one go anywhere?'), // NEW
+      talk(9.5, 'Another painter', 'Not any more.'), // NEW
+    ],
+    hint: 'Keep your eyes on the walls.', // NEW
+  },
+
+  instep: {
+    title: 'IN STEP', // NEW
+    kind: 'bad',
+    lines: [
+      'There was nobody behind you.', // NEW
+      'There is somebody in front of you now.', // NEW
+      'You walk when they walk.', // NEW
+    ],
+    captions: [
+      say(1, 'You are walking again. You do not remember starting.'), // NEW
+      say(6, 'When they stop, you stop. One step later.'), // NEW
+      say(12.5, 'They look round. There is nobody there.'), // NEW
+    ],
+    hint: 'Let somebody catch up with you.', // NEW
+  },
+
+  overhead: {
+    title: 'HEAD ROOM', // NEW
+    kind: 'bad',
+    lines: [
+      'It is quite comfortable, once you let go of the floor.', // NEW
+      'Nobody has looked up yet.', // NEW
+      'Somebody is coming. Keep very still.', // NEW
+    ],
+    captions: [
+      say(1, 'The ceiling is cool against your back.'), // NEW
+      say(6, 'From up here they all have the same hair.'), // NEW
+      say(12, 'This one walks slowly. This one is counting doors.'), // NEW
+    ],
+    hint: 'Walk under it.', // NEW
   },
 
   centre: {

@@ -18,6 +18,7 @@ import {
   cues,
 } from './endingKit.js';
 import { SETS_TWO } from './endingSets2.js';
+import { SETS_HALL } from './endingSets3.js';
 
 // The little worlds the endings happen in, one builder per ending id. src/scenes/endings.js
 // plays them. A builder is handed `k`:
@@ -602,7 +603,7 @@ function curtains(k) {
 }
 
 const SETS_ONE = { walker, forfeit, slow, centre, evicted, curtains };
-export const ENDING_SETS = { ...SETS_ONE, ...SETS_TWO };
+export const ENDING_SETS = { ...SETS_ONE, ...SETS_TWO, ...SETS_HALL };
 
 // Build the set for one ending, or null for an id that has none.
 export function buildEndingSet(id, k) {
