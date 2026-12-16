@@ -20,9 +20,10 @@ export const AI = {
   // Used when ALIBABA_BASE_URL is not set. A key from another plan, region or service gets 401.
   baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
 
-  // A small, fast text model. Not a secret, so it may be written here; the optional
-  // environment variable ALIBABA_MODEL overrides it without a new commit.
-  model: 'qwen3.8-flash',
+  // A small, fast text model: DeepSeek, the one the keys are allowed to use. (They answer 403 to
+  // any other.) Not a secret, so it may be written here; the optional environment variable
+  // ALIBABA_MODEL overrides it without a new commit.
+  model: 'qwen/deepseek-v4.1-flash-1214',
 
   keyEnv: 'ALIBABA_API_KEY', // the NAME of the environment variable that holds the key
   modelEnv: 'ALIBABA_MODEL',
