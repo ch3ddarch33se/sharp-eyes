@@ -261,7 +261,8 @@ function slow(k) {
   const L = k.person({ ...PAINTER, ...pick(PEOPLE.adult(3)), coat: PAINTER.coat });
   const R = k.person({ ...PAINTER, ...pick(PEOPLE.adult(8)), coat: PAINTER.coat });
   const F = k.person({ ...PAINTER, ...pick(PEOPLE.adult(13)), coat: PAINTER.coat });
-  for (const p of [L, R, F]) p.setCarry('roller');
+  for (const p of [L, R]) p.setCarry('rollerUp'); // these two paint the walls
+  F.setCarry('roller');
   L.group.rotation.y = Math.PI / 2; // facing their wall
   R.group.rotation.y = -Math.PI / 2;
   F.group.rotation.y = Math.PI; // walking towards you, painting the floor behind
@@ -496,7 +497,7 @@ function evicted(k) {
   grey.scale.y = 0.001;
   root.add(blue, grey);
   const painter = k.person({ ...PAINTER, ...pick(PEOPLE.adult(6)), coat: '#cfcdc6' });
-  painter.setCarry('roller');
+  painter.setCarry('rollerUp');
   painter.group.position.set(doorX - 0.8, 0, -10.3);
   painter.group.rotation.y = -0.7; // beside the door, so you can watch it change
   const doorYaw = Math.atan2(-(doorX + 0.1), 11.2); // from the bench to the door

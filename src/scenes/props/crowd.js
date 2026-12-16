@@ -63,9 +63,17 @@ const THING = {
   bloomA: new THREE.Color('#d9c35a'),
   bloomB: new THREE.Color('#e8e4da'),
   bloomC: new THREE.Color('#9a8fb8'),
+  tin: new THREE.Color('#9a9c9a'),
+  cone: new THREE.Color('#d8642c'),
+  coneBand: new THREE.Color('#ecebe6'),
 };
 // Everything a person can carry. Old ones first; the rest came with the bigger city.
 export const CARRIES = ['phone', 'box', 'broom', 'roller', 'sheet', 'bag', 'bags', 'briefcase', 'backpack', 'stroller', 'cup', 'umbrella', 'cane', 'clipboard', 'book', 'flowers', 'toolbox', 'lunchbox', 'ball', 'suitcase'];
+// Things only given by hand (the painters, the ending scenes), never by a look on the street.
+export const WORK_CARRIES = ['rollerUp', 'bucket', 'cone'];
+const canCarry = (k) => CARRIES.includes(k) || WORK_CARRIES.includes(k);
+// How far ahead of the feet a roller on the ground is, at work phase 0 and 1 (metres).
+export const ROLLER_REACH = [0.55, 1.15];
 const HAT_STYLES = ['hat', 'cap', 'beanie'];
 
 function num(v, def) {
@@ -199,7 +207,7 @@ export function createCrowd({ max = 72 } = {}) {
 // --- One person: joints, pieces and posing ---------------------------------------------------------
 
 function makeCrowdPerson(o) {
-  const st = { band: !!o.band, carry: null, sitting: false };
+  const st = { band: !!o.band, carry: null, sitting: false, work: -1 };
   const pal = {
     coat: new THREE.Color(),
     pants: new THREE.Color(),
@@ -216,6 +224,7 @@ function makeCrowdPerson(o) {
     glasses: new THREE.Color(),
     badge: new THREE.Color(),
     gear: new THREE.Color(),
+    paint: new THREE.Color(),
   };
   const setCol = (k, v, def) => pal[k].set(isColour(v) ? v : def);
 
@@ -242,6 +251,7 @@ function makeCrowdPerson(o) {
     setCol('glasses', v.glasses, '#1f2124');
     setCol('badge', v.badge, '#3f6fa0');
     setCol('gear', v.gear, '#5a5650');
+    setCol('paint', v.paint, '#ebeae4');
     if ('band' in v) st.band = !!v.band;
   }
   apply(o);
@@ -472,7 +482,10 @@ function makeCrowdPerson(o) {
   // The arms a carried thing holds still, so clearArm can give them back to it.
   const held = { L: null, R: null };
   function raise(side, forward, out) {
-    held[side] = [forward, out];
+    if (held[side]) {
+      held[side][0] = forward;
+      held[side][1] = out;
+    } else held[side] = [forward, out];
     person.setArmRaise(side, forward, out);
   }
   // The right arm bent at the elbow, the hand at a point in body space.
@@ -523,9 +536,41 @@ function makeCrowdPerson(o) {
     return y + h / 2; // the top of it
   }
 
+  // The roller pushed along the ground: its head on the ground ahead of the feet, the pole
+  // up through the left hand (straight arm) and the right (bent, higher up the pole). `work`
+  // 0..1 moves the head from ROLLER_REACH[0] to [1] ahead and leans the body into it; below 0
+  // it is just carried along, at the middle. Drawn from the feet, so the head stays down.
+  let rollPole = null;
+  let rollHead = null;
+  function poseRoller() {
+    const { H, armT } = d;
+    const w = st.work;
+    const k = w < 0 ? 0.5 : clamp(w, 0, 1);
+    const reach = ROLLER_REACH[0] + (ROLLER_REACH[1] - ROLLER_REACH[0]) * k;
+    body.rotation.x = -(w < 0 ? 0.03 : 0.05 + 0.1 * k);
+    body.updateMatrix();
+    const fL = 0.42 + 0.55 * k;
+    raise('L', fL, -0.36);
+    const r = H * 0.026; // the roller's radius
+    // The left hand, in the person's own (feet) space, and the head ahead of it on the ground.
+    const lh = handAt(_h, 'L', fL, -0.36).applyMatrix4(body.matrix);
+    const tip = _o.set(lh.x * 0.6, r, -reach);
+    const dir = _e2.subVectors(lh, tip).normalize();
+    // The right hand further up the same pole, then the top of the pole.
+    const rh = _r2.copy(lh).addScaledVector(dir, H * 0.2);
+    segment(rollPole, tip, _t2.copy(rh).addScaledVector(dir, H * 0.08), H * 0.016, H * 0.016);
+    boxAt(rollHead, H * 0.15, r * 2, r * 2, tip.x, tip.y, tip.z);
+    // The bent right arm reaches it: the hand in body space, the elbow out and down.
+    rh.applyMatrix4(_mi.copy(body.matrix).invert());
+    const elbow = _t2.set(d.shoulderX + armT * 0.6, (armR.position.y + rh.y) / 2 - armT, (armR.position.z + rh.z) / 2 + armT * 0.6);
+    bend(elbow, rh);
+  }
+
   function layoutCarry() {
     for (const list of [P.carry, P.round, P.wheel]) for (const pc of list) pc.on = false;
     P.bentUpper.on = P.bentFore.on = P.bentHand.on = false;
+    body.rotation.x = 0;
+    rollPole = rollHead = null;
     P.upperR.on = P.handR.on = true;
     nc = nr = nw = 0;
     for (const side of ['L', 'R']) {
@@ -597,13 +642,38 @@ function makeCrowdPerson(o) {
         break;
       }
       case 'roller': {
+        rollPole = thing(THING.pole, group);
+        rollHead = thing(pal.paint, group);
+        poseRoller();
+        break;
+      }
+      case 'bucket': {
+        // A paint tin by its handle, the paint showing at the top.
+        const top = hang('R', THING.tin, H * 0.11, H * 0.12, H * 0.11, 0.13);
+        handAt(hand, 'R', 0.04, 0.13);
+        boxAt(thing(pal.paint), H * 0.1, H * 0.006, H * 0.1, hand.x + H * 0.006, top - H * 0.004, hand.z);
+        break;
+      }
+      case 'cone': {
+        // A traffic cone carried by its top: base, two tapering pieces and a white band.
+        raise('R', 0.06, 0.16);
+        handAt(hand, 'R', 0.06, 0.16);
+        const x = hand.x + H * 0.01;
+        const top = hand.y - d.handLen * 0.2;
+        boxAt(thing(THING.cone), H * 0.045, H * 0.07, H * 0.045, x, top - H * 0.035, hand.z);
+        boxAt(thing(THING.coneBand), H * 0.07, H * 0.04, H * 0.07, x, top - H * 0.09, hand.z);
+        boxAt(thing(THING.cone), H * 0.095, H * 0.09, H * 0.095, x, top - H * 0.155, hand.z);
+        boxAt(thing(THING.cone), H * 0.16, H * 0.016, H * 0.16, x, top - H * 0.208, hand.z);
+        break;
+      }
+      case 'rollerUp': {
         // Held up, ready for a wall: the roller at the top of the pole.
         raise('R', 0.9, 0.05);
         handAt(hand, 'R', 0.9, 0.05);
         const low = _e2.set(hand.x, hand.y - H * 0.1, hand.z + H * 0.04);
         const top = other.set(hand.x, hand.y + H * 0.5, hand.z - H * 0.3);
         segment(thing(THING.pole), low, top, H * 0.016, H * 0.016);
-        boxAt(thing(THING.paint), H * 0.15, H * 0.045, H * 0.045, top.x, top.y, top.z);
+        boxAt(thing(pal.paint), H * 0.15, H * 0.045, H * 0.045, top.x, top.y, top.z);
         break;
       }
       case 'sheet': {
@@ -779,11 +849,23 @@ function makeCrowdPerson(o) {
     },
     // One of CARRIES, or null. It takes the arms it needs and gives them back on null.
     setCarry(kind) {
-      st.carry = CARRIES.includes(kind) ? kind : null;
+      st.carry = canCarry(kind) ? kind : null;
       layout();
     },
     get carry() {
       return st.carry;
+    },
+    // Painting with the 'roller': phase 0..1 is how far ahead the roller is (ROLLER_REACH);
+    // anything else (or null) is carrying it. Cheap enough for every frame: no colours change.
+    setWork(phase) {
+      st.work = typeof phase === 'number' && Number.isFinite(phase) ? clamp(phase, -1, 1) : -1;
+      if (st.carry === 'roller' && rollPole) poseRoller();
+    },
+    // How far ahead of the feet the roller is now (metres), 0 without one on the ground.
+    get workReach() {
+      if (st.carry !== 'roller') return 0;
+      const k = st.work < 0 ? 0.5 : clamp(st.work, 0, 1);
+      return ROLLER_REACH[0] + (ROLLER_REACH[1] - ROLLER_REACH[0]) * k;
     },
     sit(on) {
       st.sitting = !!on;
@@ -801,12 +883,12 @@ function makeCrowdPerson(o) {
       const v = opts && typeof opts === 'object' ? opts : {};
       apply(v);
       person.height = st.H;
-      if ('carry' in v) st.carry = CARRIES.includes(v.carry) ? v.carry : null;
+      if ('carry' in v) st.carry = canCarry(v.carry) ? v.carry : null;
       layout();
     },
     setColours(c = {}) {
       if (!c || typeof c !== 'object') return;
-      for (const k of ['coat', 'pants', 'hair', 'skin', 'shoes', 'scarf', 'hat', 'bag', 'skirt', 'glasses', 'badge', 'gear']) {
+      for (const k of ['coat', 'pants', 'hair', 'skin', 'shoes', 'scarf', 'hat', 'bag', 'skirt', 'glasses', 'badge', 'gear', 'paint']) {
         if (!(k in c)) continue;
         if (isColour(c[k])) pal[k].set(c[k]);
         if (k in st && typeof st[k] === 'boolean' && k !== 'band') st[k] = isColour(c[k]); // null takes it off
@@ -823,7 +905,7 @@ function makeCrowdPerson(o) {
   };
 
   layout();
-  if (CARRIES.includes(o.carry)) person.setCarry(o.carry);
+  if (canCarry(o.carry)) person.setCarry(o.carry);
   return person;
 }
 
@@ -832,3 +914,6 @@ const _h = new THREE.Vector3();
 const _o = new THREE.Vector3();
 const _e2 = new THREE.Vector3();
 const _b2 = new THREE.Vector3();
+const _t2 = new THREE.Vector3();
+const _r2 = new THREE.Vector3();
+const _mi = new THREE.Matrix4();

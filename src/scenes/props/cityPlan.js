@@ -12,6 +12,7 @@
 
 export const CITY = {
   PAVE_HALF: 3.5, // pavement x from -3.5 to 3.5 on both middle streets
+  PAVE: 2.5, // how wide the pavement is beside every road
   HOUSE_LEN: 6,
   HOUSE_H: 6.4,
   HOUSE_D: 8,

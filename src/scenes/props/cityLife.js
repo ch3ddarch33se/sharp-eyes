@@ -5,6 +5,7 @@ import { ROLES } from '../../data/routines.js';
 import { lookFor } from '../../game/looks.js';
 import { MINUTES_PER_SECOND } from '../../game/week.js';
 import { makeCast, planDay, observersFor, whereAt, present, nightPatrol, groupCount, TRAVEL, NEAR, mix } from '../../game/schedule.js';
+import { createSteer, smooth, TURN } from '../../game/steer.js';
 
 // Everybody in the street: what they are doing, and what they do about the player.
 // Nothing here is a story. People walk the pavements, stand and chat, sit, queue, paint, play
@@ -15,15 +16,23 @@ import { makeCast, planDay, observersFor, whereAt, present, nightPatrol, groupCo
 //
 // Cost: no allocation in update(); path searches only when someone sets off, at most two a frame.
 //
+// Walking (src/game/steer.js): everybody looks a few seconds ahead and bends their way early round
+// the player and each other, keeping to the side they chose. Routed people follow a point a few
+// metres on along their footpath and may leave the line by up to LEAVE metres where it is open.
+//
 // The townspeople (kind 'walker') live by src/game/schedule.js: each has a role, a house and a
 // plan for the day, comes out of a front door, walks the footpaths to school, work, the walk, the
 // cartons or the square, and goes in through another door. They appear and vanish only in a
 // doorway or where the player cannot see. The clock is io.minutes() (08:00 if there is none).
 
 const TAU = Math.PI * 2;
-const PLAYER_GAP = 0.75; // player radius 0.3 + person 0.35 + a little air
-const ROUND = 0.8; // how wide they go round the player standing in their way
-const PEER_GAP = 0.55;
+const PLAYER_GAP = 1.25; // how far they pass the player, middle to middle, where there is room
+const PLAYER_RUN_GAP = 1.4;
+const PLAYER_HARD = 0.9; // never nearer than this by their own step
+const PEER_GAP = 0.68;
+const PEER_HARD = 0.45;
+const LEAVE = 1.6; // how far off their footpath line people may go round somebody
+const FULL = 25; // full steering this near the player (or in view); cheaper further off
 const HEAR = 7; // overheard lines only within this distance
 const SAY_GAP = 5; // never more than one overheard line every 5 s
 const SIDE = 0.3; // largest side offset from a route line
@@ -62,7 +71,16 @@ const NOW_DEFAULT = 480;
 // `doors`: the city's front doors (kit.doors: { x, z, rotY, id, empty }); the townspeople live
 // behind the ordinary ones. `townSeed` fixes who lives where (the same every day).
 export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], clear = () => true, solid = () => 0, road = () => false, swept = () => false, way = OPEN_GROUND, io = {}, rng = Math.random, day = 1, doors = DEFAULT_DOORS, townSeed = 7, residents = 52 } = {}) {
-  const R = typeof rng === 'function' ? rng : Math.random;
+  // A stream of chances of its own, seeded once from `rng`: however many this file uses, the
+  // chances everybody else draws from `rng` stay the same.
+  let seedS = Math.floor((typeof rng === 'function' ? rng : Math.random)() * 4294967296) >>> 0;
+  const R = () => {
+    seedS = (seedS + 0x6d2b79f5) >>> 0;
+    let t = seedS;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   const rand = (a, b) => a + (b - a) * R();
   const pickOf = (list) => list[Math.floor(R() * list.length) % list.length];
   const N = routes.nodes;
@@ -85,7 +103,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
 
   // --- The player, as last seen ------------------------------------------------------------------
-  const P = { x: 0, z: 0, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  // (vx, vz: how fast they really go, worked out from where they were last frame)
+  const P = { x: 0, z: 0, yaw: 0, eyeY: 1.6, moving: false, speed: 0, vx: 0, vz: 0, seen: false };
   let time = 0;
   let lastSay = -99;
 
@@ -165,6 +184,18 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       resume: null, // turned back from somebody in the way: { dest, skip }
       blockedByPlayer: false,
       speedWant: rand(1.0, 1.5),
+      vx: 0, // velocity on the ground (m/s), as really moved
+      vz: 0,
+      stepped: false, // moved this frame
+      pass: 0, // the side the player is being passed on (steer.js), 0 while nobody is in the way
+      yld: 0, // standing about and the player walks at them: 1 a step aside, 2 back again
+      yldT: 0,
+      yx: 0, // where they stood before the step aside, and where they step to
+      yz: 0,
+      ytx: 0,
+      ytz: 0,
+      carW: false, // kept waiting by a car: may go wider round it
+      narrow: false, // no room beside the footpath line just ahead
       free: false, // on a short straight leg off the route lines (out of a door)
       // head
       hy: 0,
@@ -239,83 +270,247 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   }
 
   // --- Moving ------------------------------------------------------------------------------------
-  // May a step to (nx, nz) be taken? Never closer into the player, never into someone else
-  // (unless squeezing past after a long wait).
-  function canStep(a, nx, nz, ignoreOthers) {
-    const pd = (nx - P.x) ** 2 + (nz - P.z) ** 2;
-    if (pd < PLAYER_GAP * PLAYER_GAP && pd <= (a.x - P.x) ** 2 + (a.z - P.z) ** 2) {
-      a.blockedByPlayer = true;
-      return false;
+  const steer = createSteer();
+  const ME = { x: 0, z: 0, vx: 0, vz: 0, gx: 0, gz: -1, speed: 0, side: 0, dt: 0.05, horizon: 3 };
+  const PICK = { vx: 0, vz: 0, side: 0, dmin: Infinity, free: true };
+  const SM = { vx: 0, vz: 0 };
+  // What okMove() checks for the person being moved: set before each steer.solve().
+  const MV = { a: null, dt: 0.05, route: false, ground: true, straight: false, here: 0, inRoad: false, lat: 0, car: false, far: Infinity };
+  let LX = 0; // the nearest point of the route line, left by lineDist()
+  let LZ = 0;
+  // Can somebody stand here (no wall, bench, fence or lamppost)?
+  const openAt = (x, z) => way.straight(x - 0.001, z, x, z);
+  const chasing = () => officials.state === 'coming' || officials.state === 'caught';
+
+  // How far round the player somebody goes (middle to middle); 0: they come right up to them.
+  function playerGap(a) {
+    if (a.kind === 'official') return chasing() || patrol.on ? 0 : PLAYER_GAP;
+    if (a.doing === 'follow') return 1.0; // a step behind and to the side, never under their feet
+    return P.speed > 3.7 ? PLAYER_RUN_GAP : PLAYER_GAP;
+  }
+
+  // Distance from (x, z) to the route line near where `a` is: this stretch, the next and the last.
+  function lineDist(a, x, z) {
+    const u = clamp((x - a.ax) * a.dx + (z - a.az) * a.dz, 0, a.len);
+    LX = a.ax + a.dx * u;
+    LZ = a.az + a.dz * u;
+    let best = Math.hypot(x - LX, z - LZ);
+    for (let k = -1; k <= 1; k += 2) {
+      const A = N[a.path[a.seg + (k < 0 ? -1 : 1)]];
+      const B = N[a.path[a.seg + (k < 0 ? 0 : 2)]];
+      if (!A || !B) continue;
+      const ex = B.x - A.x;
+      const ez = B.z - A.z;
+      const t = clamp(((x - A.x) * ex + (z - A.z) * ez) / (ex * ex + ez * ez || 1e-9), 0, 1);
+      const qx = A.x + ex * t;
+      const qz = A.z + ez * t;
+      const d = Math.hypot(x - qx, z - qz);
+      if (d < best) {
+        best = d;
+        LX = qx;
+        LZ = qz;
+      }
     }
-    // Nor into the side of a car or the bus; out of its way always. (After a good while of
-    // waiting, anything is better than a street that never moves again.)
+    return best;
+  }
+
+  // May the person in MV take velocity (vx, vz)? Looks half a metre or so ahead.
+  function okMove(vx, vz) {
+    const a = MV.a;
+    const sp = Math.hypot(vx, vz);
+    if (sp < 1e-6) return true;
+    // In a doorway, or squeezed somewhere that is not open ground: straight on or not at all.
+    if (MV.straight && (vx * ME.gx + vz * ME.gz) / sp < 0.97) return false;
+    const look = Math.max(0.05, Math.min(Math.max(0.55, sp * 0.5), MV.far)); // (not past the end of their way)
+    const px = a.x + (vx / sp) * look;
+    const pz = a.z + (vz / sp) * look;
+    // Nor into the side of a car or the bus. (After a good while of waiting, anything is better
+    // than a street that never moves again.)
     if (a.byCar < (a.kind === 'official' ? 2 : 20)) {
-      const deep = solid(nx, nz);
-      if (deep > 0 && deep > solid(a.x, a.z) + 1e-4) {
-        a.blockedByCar = true;
+      if (solid(px, pz) > MV.here + 1e-4 || solid(a.x + vx * MV.dt, a.z + vz * MV.dt) > MV.here + 1e-4) {
+        MV.car = true;
         return false;
       }
     }
-    if (ignoreOthers) return true;
-    for (let i = 0; i < people.length; i++) {
-      const o = people[i];
-      if (o === a || o.hidden || o === a.mateA || o.mateA === a) continue; // side by side with their own
-      const d = (nx - o.x) ** 2 + (nz - o.z) ** 2;
-      if (d < PEER_GAP * PEER_GAP && d < (a.x - o.x) ** 2 + (a.z - o.z) ** 2) {
-        a.behind = o;
-        return false;
+    let lat = 0;
+    if (MV.route) {
+      lat = lineDist(a, px, pz);
+      if (lat > (a.carW ? 2 * LEAVE : LEAVE) && lat > MV.lat) return false;
+      // Into the road only where the footpath itself crosses it, close to the line.
+      if (road(px, pz)) {
+        const lineInRoad = road(LX, LZ);
+        const room = a.carW ? 0.9 + Math.abs(a.dodge) : 0.6; // round a car that stays, no wider
+        if (lat > room && lat > MV.lat + 0.01) return false;
+        if (!MV.inRoad) {
+          if (!lineInRoad && !a.carW) return false;
+          if (a.kind !== 'official' && !a.carW && a.byCar < 20 && !clearAcross(a, a.u)) {
+            MV.car = true;
+            return false;
+          }
+        }
       }
-      if (d < 0.2 && i < a.n) a.tight = true; // on top of each other: this one drops back
     }
+    if (MV.ground && !(MV.route && lat < 0.3) && !openAt(px, pz)) return false;
     return true;
   }
 
-  // Straight to a point (for people who keep to their own patch of pavement).
-  function moveTo(a, tx, tz, speed, dt, ignoreOthers = false) {
-    const dx = tx - a.x;
-    const dz = tz - a.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.06) {
-      a.v = 0;
-      return true;
+  // Everybody near `a`, for steer.js.
+  function gatherPeers(a) {
+    for (let i = 0; i < people.length; i++) {
+      const o = people[i];
+      if (o === a || o.hidden) continue;
+      const dx = o.x - a.x;
+      const dz = o.z - a.z;
+      if (dx * dx + dz * dz > 36) continue;
+      if (o === a.mateA || o.mateA === a) steer.add(o.x, o.z, o.vx, o.vz, 0.5, 0.3, 0.35);
+      else steer.add(o.x, o.z, o.vx, o.vz, o.sitting ? 0.6 : PEER_GAP, o.v > 0.1 ? 0.6 : 0.8, PEER_HARD);
     }
-    const s = Math.min(d, speed * dt);
-    let nx = a.x + (dx / d) * s;
-    let nz = a.z + (dz / d) * s;
+  }
+
+  // One step for `a`, wanting to go in unit direction (gx, gz) at `speed`, round the player (pg:
+  // the gap to keep, 0 none) and, if `peers`, everybody else. MV must be set. Moves them, and
+  // sets their velocity, speed (legs) and the way they face.
+  function steerStep(a, gx, gz, speed, dt, pg, peers) {
+    const dP = distP(a.x, a.z);
+    ME.x = a.x;
+    ME.z = a.z;
+    ME.vx = a.vx;
+    ME.vz = a.vz;
+    ME.gx = gx;
+    ME.gz = gz;
+    ME.speed = speed;
+    ME.dt = dt;
+    // The side chosen holds while the player is near and ahead; then it is forgotten.
+    if (dP > 8 || (P.x - a.x) * gx + (P.z - a.z) * gz < -1.5) a.pass = 0;
+    ME.side = a.pass;
+    MV.car = false;
+    if (MV.here > 0.02 && escapeCar(a)) {
+      // Caught inside a car's outline (it stopped on them, or they were put there): out the
+      // shortest way first, whatever the footpath says.
+      PICK.vx = EX * 0.9;
+      PICK.vz = EZ * 0.9;
+    } else if (dP < FULL || inView(a.x, a.z, 0.2)) {
+      steer.clear();
+      if (pg > 0 && P.seen) steer.add(P.x, P.z, P.vx, P.vz, pg, 1.5, Math.min(PLAYER_HARD, pg), true);
+      if (peers) gatherPeers(a);
+      steer.solve(ME, okMove, PICK);
+      a.pass = PICK.side;
+    } else {
+      // Far off and out of sight: straight on, if that may be taken; nobody else is looked at.
+      PICK.vx = gx * speed;
+      PICK.vz = gz * speed;
+      if (!okMove(PICK.vx, PICK.vz)) {
+        steer.clear();
+        steer.solve(ME, okMove, PICK);
+      }
+    }
+    smooth(a.vx, a.vz, PICK.vx, PICK.vz, dt, SM);
+    let vx = SM.vx;
+    let vz = SM.vz;
+    // Whatever the smoothing left: never nearer the player than PLAYER_HARD by their own step...
+    if (pg > 0 && dP < PLAYER_HARD + 0.5) {
+      const nd = Math.hypot(a.x + vx * dt - P.x, a.z + vz * dt - P.z);
+      if (nd < Math.min(PLAYER_HARD, pg) && nd < dP) {
+        const ux = (P.x - a.x) / (dP || 1);
+        const uz = (P.z - a.z) / (dP || 1);
+        const toward = vx * ux + vz * uz;
+        if (toward > 0) {
+          vx -= ux * toward;
+          vz -= uz * toward;
+        }
+      }
+    }
+    // ... and never into a car.
+    if ((vx || vz) && a.byCar < (a.kind === 'official' ? 2 : 20) && solid(a.x + vx * dt, a.z + vz * dt) > MV.here + 1e-4) {
+      // Along its side, then, or not at all.
+      if (!(solid(a.x + vx * dt, a.z) > MV.here + 1e-4)) vz = 0;
+      else if (!(solid(a.x, a.z + vz * dt) > MV.here + 1e-4)) vx = 0;
+      else vx = vz = 0;
+    }
+    // ... nor into a wall (the footpath line itself is always good ground).
+    if ((vx || vz) && MV.ground && !openAt(a.x + vx * dt, a.z + vz * dt) && openAt(a.x, a.z) && !(MV.route && lineDist(a, a.x + vx * dt, a.z + vz * dt) < 0.3)) {
+      if (openAt(a.x + vx * dt, a.z)) vz = 0;
+      else if (openAt(a.x, a.z + vz * dt)) vx = 0;
+      else vx = vz = 0;
+    }
+    let nx = a.x + vx * dt;
+    let nz = a.z + vz * dt;
     if (a.box) {
       nx = clamp(nx, a.box.minX, a.box.maxX);
       nz = clamp(nz, a.box.minZ, a.box.maxZ);
     }
-    a.blockedByPlayer = a.blockedByCar = false;
-    a.behind = null;
-    if (canStep(a, nx, nz, ignoreOthers || a.squeeze > 0)) {
-      a.x = nx;
-      a.z = nz;
-      a.v = speed;
+    // The slides along walls and cars and the box may have turned the step toward the player:
+    // checked once more on the step as it will be taken.
+    if (pg > 0 && dP < PLAYER_HARD + 0.5) {
+      const hp = Math.min(PLAYER_HARD, pg);
+      const nd = Math.hypot(nx - P.x, nz - P.z);
+      if (nd < hp && nd < dP) {
+        nx = a.x;
+        nz = a.z;
+      }
+    }
+    a.vx = (nx - a.x) / (dt || 1);
+    a.vz = (nz - a.z) / (dt || 1);
+    a.x = nx;
+    a.z = nz;
+    a.v = Math.hypot(a.vx, a.vz);
+    a.stepped = true;
+    if (a.v > 0.25) {
+      // Facing the way they go; a slow step back or aside is taken without turning round.
+      const fw = (-Math.sin(a.yaw) * a.vx - Math.cos(a.yaw) * a.vz) / a.v;
+      if (a.v > 0.6 || fw > 0.5) a.yawT = faceYaw(a.vx, a.vz);
+      a.turnRate = TURN;
+    }
+  }
+
+  // The shortest way out of a car's outline, on open ground: left in EX, EZ (unit). false: none.
+  let EX = 0;
+  let EZ = 0;
+  function escapeCar(a) {
+    let best = MV.here;
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * TAU;
+      const ux = Math.sin(ang);
+      const uz = Math.cos(ang);
+      const d = solid(a.x + ux * 0.4, a.z + uz * 0.4);
+      if (d < best - 1e-3 && openAt(a.x + ux * 0.4, a.z + uz * 0.4)) {
+        best = d;
+        EX = ux;
+        EZ = uz;
+      }
+    }
+    return best < MV.here;
+  }
+
+  // Straight to a point (for people who keep to their own patch of pavement), round the player
+  // and others. true once there. `pass`: a point on the way, not slowed down for.
+  function moveTo(a, tx, tz, speed, dt, ignoreOthers = false, pass = false) {
+    const dx = tx - a.x;
+    const dz = tz - a.z;
+    const d = Math.hypot(dx, dz);
+    if (d < (pass ? 0.2 : 0.06)) {
+      if (!pass) a.v = 0;
+      return true;
+    }
+    MV.a = a;
+    MV.dt = dt;
+    MV.route = false;
+    MV.far = d;
+    MV.here = solid(a.x, a.z);
+    MV.inRoad = false;
+    MV.ground = !a.box && openAt(a.x, a.z) && openAt(tx, tz);
+    MV.straight = !a.box && !MV.ground;
+    const want = pass ? speed : Math.min(speed, 0.15 + 1.8 * d);
+    steerStep(a, dx / d, dz / d, want, dt, playerGap(a), !ignoreOthers && a.squeeze <= 0 && !a.box);
+    a.blockedByCar = MV.car;
+    if (a.v < 0.05 && d > 0.1) {
+      a.wait += dt;
+      if (MV.car) a.byCar += dt;
+    } else if (a.v > 0.2) {
       a.wait = 0;
       if (a.byCar > 0) a.byCar -= dt * 0.5;
-      a.yawT = faceYaw(dx, dz);
-    } else {
-      a.v = 0;
-      a.wait += dt;
-      if (a.blockedByCar) a.byCar += dt;
-      squeezeAfterWait(a);
     }
     return false;
-  }
-  // Stuck behind somebody (not the player) for a while: squeeze past for a moment.
-  function squeezeAfterWait(a) {
-    // Behind somebody who is themselves kept waiting by the player or a car: wait with them.
-    const o = a.behind;
-    const sameWay = o && onRoute(o) && onRoute(a) && (a.path[a.seg + 1] === o.path[o.seg + 1] || a.path[a.seg + 2] === o.path[o.seg + 1]);
-    if (sameWay && !a.blockedByPlayer && !a.blockedByCar && o.wait > 0.3 && (o.blockedByPlayer || o.blockedByCar)) {
-      a.blockedByPlayer = o.blockedByPlayer;
-      a.blockedByCar = o.blockedByCar;
-    }
-    if (a.wait > (o && !sameWay ? 0.8 : 2.5) && !a.blockedByPlayer && !a.blockedByCar) {
-      a.squeeze = 1.5;
-      a.wait = 0;
-    }
   }
 
   function setSeg(a) {
@@ -362,8 +557,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     a.seg = 0;
     a.u = 0;
     a.len = 1;
-    a.x = N[id].x;
-    a.z = N[id].z;
+    // Somebody in sight who has just walked up to it stays where their feet are (no hop).
+    if (a.hidden || Math.hypot(a.x - N[id].x, a.z - N[id].z) > 0.1) {
+      a.x = N[id].x;
+      a.z = N[id].z;
+    }
   }
   function endNode(a) {
     return a.path.length ? a.path[a.path.length - 1] : routes.near(a.x, a.z);
@@ -408,92 +606,127 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     return a.path.length >= 2 && a.seg < a.path.length - 1;
   }
 
+  // Where along their stretch they are now, and on to the next stretch once they are round the
+  // corner (or nearly at its end).
+  function track(a) {
+    for (;;) {
+      const u = (a.x - a.ax) * a.dx + (a.z - a.az) * a.dz;
+      a.u = clamp(u, 0, a.len);
+      if (a.seg >= a.path.length - 2) return;
+      let next = u >= a.len - 0.3;
+      if (!next && u > a.len - 3) {
+        const B = N[a.path[a.seg + 1]];
+        const C = N[a.path[a.seg + 2]];
+        const ex = C.x - B.x;
+        const ez = C.z - B.z;
+        const l = Math.hypot(ex, ez) || 1e-6;
+        const u2 = ((a.x - B.x) * ex + (a.z - B.z) * ez) / l;
+        const l2 = Math.abs((a.x - B.x) * ez - (a.z - B.z) * ex) / l;
+        next = u2 > 0 && l2 <= Math.abs((a.x - a.ax) * a.dz - (a.z - a.az) * a.dx);
+      }
+      if (!next) return;
+      a.seg++;
+      a.e0 = a.e1;
+      a.e1 = 0;
+      setSeg(a);
+    }
+  }
+  let CX = 0;
+  let CZ = 0;
+  // The point s metres on from the start of their present stretch, off the line by `off` to their
+  // right (less at corners and at the end, so turns stay smooth). Leaves it in CX, CZ.
+  function wayPoint(a, s, off) {
+    let seg = a.seg;
+    let A = N[a.path[seg]];
+    let B = N[a.path[seg + 1]];
+    let len = a.len;
+    let dx = a.dx;
+    let dz = a.dz;
+    while (s > len && seg < a.path.length - 2) {
+      s -= len;
+      seg++;
+      A = B;
+      B = N[a.path[seg + 1]];
+      len = Math.hypot(B.x - A.x, B.z - A.z) || 1e-6;
+      dx = (B.x - A.x) / len;
+      dz = (B.z - A.z) / len;
+    }
+    s = clamp(s, 0, len);
+    if (off) {
+      let f = 1;
+      if (seg >= a.path.length - 2 || !straightOn(a.path, seg + 1)) f = Math.min(f, (len - s) / FADE);
+      if (seg > 0 && !straightOn(a.path, seg)) f = Math.min(f, s / FADE);
+      off *= clamp(f, 0, 1);
+    }
+    CX = A.x + dx * s - dz * off;
+    CZ = A.z + dz * s + dx * off;
+  }
+  // How far on along their way the road begins (Infinity: not within `far` metres).
+  function roadAhead(a, far) {
+    for (let s = 0.25; s <= far; s += 0.25) {
+      wayPoint(a, a.u + s, 0);
+      if (road(CX, CZ)) return s;
+    }
+    return Infinity;
+  }
+
+  // Is somebody just ahead of `a` (going (gx, gz)) waiting too?
+  function waitingAhead(a, gx, gz) {
+    for (const o of people) {
+      if (o === a || o.hidden) continue;
+      const dx = o.x - a.x;
+      const dz = o.z - a.z;
+      if (dx * dx + dz * dz < 2.25 && dx * gx + dz * gz > 0 && o.v < 0.1 && (o.wait > 0.3 || o.sitting || !o.routed)) return true;
+    }
+    return false;
+  }
+  // A car that is not going anywhere stands on their way: how far to the side (their right, metres)
+  // a way runs past it, the nearer side first; 0: none.
+  function carDetour(a) {
+    for (let k = 1; k <= 6; k++) {
+      for (let side = -1; side <= 1; side += 2) {
+        const off = a.lane + side * k * 0.5;
+        let open = true;
+        for (let s = 0; s <= 6 && open; s += 0.4) {
+          wayPoint(a, a.u + s, off);
+          open = solid(CX, CZ) <= 0 && openAt(CX, CZ);
+          // with room for a person either side
+          for (let e = -0.45; e <= 0.45 && open; e += 0.9) {
+            wayPoint(a, a.u + s, off + e);
+            open = solid(CX, CZ) <= 0;
+          }
+        }
+        if (open) return off - a.lane || 0.01;
+      }
+    }
+    return 0;
+  }
+
+  // Is their own line clear of cars for the next few metres?
+  function lineFree(a) {
+    for (let s = 0; s <= 4; s += 0.4) {
+      wayPoint(a, a.u + s, a.lane);
+      if (solid(CX, CZ) > 0) return false;
+    }
+    return true;
+  }
+
   // One step along the route. Returns true once the end of the path is reached.
   function routeMove(a, speed, dt, ignoreOthers = false) {
     if (!onRoute(a)) {
       a.v = 0;
       return true;
     }
-    if (a.tight) speed *= 0.5;
-    a.tight = false;
-    a.e0 += clamp(a.k0 - a.e0, -1.5 * dt, 1.5 * dt);
-    a.e1 += clamp(a.k1 - a.e1, -1.5 * dt, 1.5 * dt);
-    const off0 = a.off;
-    if (a.dodge && pastIt(a)) a.dodge = 0;
-    if (a.look > 0) a.look -= dt;
-    else if (!a.dodge && !ignoreOthers && playerAhead(a)) {
-      a.look = 0.4;
-      a.dodge = wayRound(a); // round them, without stopping
-    }
-    const want = a.dodge || (a.aside > 0 ? SIDE : a.lane);
-    const glide = a.dodge ? speed * dt * 0.8 : 0.5 * dt;
-    a.off += clamp(want - a.off, -glide, glide);
-    if (a.aside > 0) a.aside -= dt;
-    const seg0 = a.seg;
-    const u0 = a.u;
-    const s0 = a.e0;
-    const s1 = a.e1;
-    let u = a.u + speed * dt * (a.dodge && Math.abs(a.off - a.dodge) > 0.05 ? 0.5 : 1);
-    while (u >= a.len && a.seg < a.path.length - 2) {
-      u -= a.len;
-      a.seg++;
-      a.e0 = a.e1;
-      a.e1 = 0;
-      setSeg(a);
-    }
-    if (u > a.len) u = a.len;
-    const free = ignoreOthers || a.squeeze > 0;
-    let ok = stepOk(a, u, free);
-    if (!ok && a.seg === seg0 && a.off !== off0) {
-      // Round something, or on the way back from it: to the side first, then on.
-      const off1 = a.off;
-      const u1 = u;
-      if (a.dodge || Math.abs(off0) > SIDE + 0.05) {
-        u = u0;
-        ok = stepOk(a, u, free);
-      }
-      // Or it may only be the drift to the side that is blocked: straight on, then.
-      if (!ok) {
-        a.off = off0;
-        u = u1;
-        ok = stepOk(a, u, free);
-      } else a.off = off1;
-    }
-    if (ok) {
-      a.u = u;
-      a.yawT = faceYaw(RX - a.x, RZ - a.z);
-      a.x = RX;
-      a.z = RZ;
-      a.v = speed;
-      a.wait = 0;
-      if (a.byCar > 0) a.byCar -= dt * 0.5;
-    } else {
-      if (a.seg !== seg0) {
-        a.seg = seg0;
-        a.e0 = s0;
-        a.e1 = s1;
-        setSeg(a);
-      }
-      a.off = off0;
-      a.u = u0;
-      a.v = 0;
-      a.wait += dt;
-      a.aside = 2; // step to their own right; someone coming the other way does the same
-      if (a.blockedByCar) a.byCar += dt;
-      // The player, or a car that is not going anywhere: round it.
-      if (a.look <= 0 && ((a.blockedByPlayer && a.wait > 0.5) || (a.blockedByCar && a.wait > (a.kind === 'official' ? 0.3 : 2.5)))) {
-        a.look = 0.4;
-        a.dodge = wayRound(a);
-      }
-      squeezeAfterWait(a);
-      // No way round, for long: back the way they came.
-      if ((a.blockedByPlayer && a.wait > 4) || (a.blockedByCar && a.wait > (road(a.x, a.z) ? 4 : 10))) turnBack(a);
-    }
-    if (a.seg >= a.path.length - 2 && a.u >= a.len - 1e-4) {
+    track(a);
+    const last = a.seg >= a.path.length - 2;
+    const E = N[a.path[a.seg + 1]];
+    const toEnd = last ? Math.hypot(E.x - a.x, E.z - a.z) : Infinity;
+    if (last && (toEnd < 0.1 || (a.u >= a.len - 0.02 && toEnd < 0.8))) {
       a.path = [a.path[a.path.length - 1]];
       a.seg = 0;
       a.u = 0;
       a.dodge = 0;
+      a.carW = false;
       // Back at the last corner only because the way was blocked: round by another way if there
       // is one, else the same way again. This is not where they were going.
       if (a.resume) {
@@ -503,34 +736,83 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       }
       return true;
     }
-    return false;
-  }
-  // May they be at `u` along their stretch next? Leaves the spot in RX, RZ.
-  function stepOk(a, u, free) {
-    routePos(a, u);
-    a.blockedByPlayer = a.blockedByCar = false;
-    a.behind = null;
-    if (!canStep(a, RX, RZ, free)) return false;
+    if (a.aside > 0) a.aside -= dt;
+    if (!a.carW) a.dodge = 0;
+    else if ((a.look -= dt) <= 0) {
+      a.look = 0.5;
+      if (!a.dodge) a.dodge = carDetour(a);
+      else if (lineFree(a)) {
+        // Past it: back to their own side of the footpath.
+        a.dodge = 0;
+        a.carW = false;
+        a.byCar = 0;
+      }
+    }
+    // Aim for a point a little way on along their own side of the footpath (on the line itself
+    // where there is no room beside it, or the one they walk with has found none).
+    const ahead = a.u + clamp(speed * 1.3, 1.2, 2.2);
+    const side = a.lane + (a.aside > 0 ? SIDE : 0);
+    wayPoint(a, ahead, side + a.dodge);
+    a.narrow = side !== 0 && !openAt(CX, CZ);
+    if (a.narrow || (a.mateA && a.mateA.narrow)) wayPoint(a, ahead, a.dodge);
+    let gx = CX - a.x;
+    let gz = CZ - a.z;
+    const gd = Math.hypot(gx, gz);
+    if (gd < 1e-6) {
+      gx = a.dx;
+      gz = a.dz;
+    } else {
+      gx /= gd;
+      gz /= gd;
+    }
+    let sp = last ? Math.min(speed, 0.2 + 1.6 * toEnd) : speed;
+    // Running, and the way bends: slower round the corner, not wide of it.
+    if (a.v > 1.6) {
+      const c = (a.vx * gx + a.vz * gz) / a.v;
+      if (c < 0.95) sp = Math.min(sp, Math.max(1.4, a.v * (0.4 + 0.6 * c)));
+    }
+    MV.a = a;
+    MV.dt = dt;
+    MV.route = true;
+    MV.far = toEnd;
+    MV.here = solid(a.x, a.z);
+    MV.inRoad = road(a.x, a.z);
+    MV.lat = lineDist(a, a.x, a.z);
+    MV.ground = true;
+    MV.straight = false;
     // At the kerb, until the car on the line across has gone by.
-    if (a.kind !== 'official' && road(RX, RZ) && !road(a.x, a.z) && !clearAcross(a, u)) {
-      a.blockedByCar = true;
-      return false;
+    let kerb = false;
+    if (a.kind !== 'official' && !MV.inRoad && a.byCar < 20 && !a.carW) {
+      const k = roadAhead(a, 1.5);
+      if (k < Infinity && !clearAcross(a, a.u)) {
+        kerb = true;
+        sp = Math.min(sp, Math.max(0, (k - 0.4) * 1.5));
+        if (sp < 0.15) sp = 0;
+      }
     }
-    // Well off the footpath, round something, and a wall or a bench is there.
-    if (Math.abs(a.off) > 0.35 && !way.straight(a.x, a.z, RX, RZ)) {
-      a.blockedByCar = true;
-      a.dodge = 0;
-      return false;
+    const pg = playerGap(a);
+    steerStep(a, gx, gz, sp, dt, pg, !ignoreOthers && a.squeeze <= 0);
+    if (a.v < 0.05 && speed > 0.1) {
+      a.wait += dt;
+      a.blockedByCar = MV.car || kerb;
+      const pd = distP(a.x, a.z);
+      a.blockedByPlayer = pg > 0 && pd < 3 && (P.x - a.x) * gx + (P.z - a.z) * gz > 0;
+      if (a.blockedByCar) a.byCar += dt;
+      if (a.byCar > 3) a.carW = true; // a car that is not going anywhere: round it
+      // Behind somebody else for long: squeeze past for a moment (but wait with somebody who is
+      // waiting themselves, at the kerb or for the player, unless it goes on and on).
+      if (!a.blockedByCar && !a.blockedByPlayer && a.wait > 2.5 && (a.wait > 10 || !waitingAhead(a, gx, gz))) {
+        a.squeeze = 1.5;
+        a.wait = 0;
+      }
+      // No way round, for long: back the way they came.
+      if ((a.blockedByPlayer && !P.moving && a.wait > 4) || (a.blockedByCar && !kerb && a.wait > (MV.inRoad ? 4 : 10))) turnBack(a);
+    } else if (a.v > 0.3) {
+      a.wait = 0;
+      if (a.byCar > 0) a.byCar -= dt * 0.5;
+      else a.carW = false;
     }
-    return true;
-  }
-  // Is the player standing still in their way, a few steps on?
-  function playerAhead(a) {
-    if (P.moving) return false;
-    const px = P.x - a.x;
-    const pz = P.z - a.z;
-    const on = px * a.dx + pz * a.dz;
-    return on > 0.4 && on < 2.6 && Math.abs(pz * a.dx - px * a.dz) < ROUND;
+    return false;
   }
   // About to step off the kerb: is there no car on their way, as far as it is in the road?
   function clearAcross(a, u) {
@@ -566,53 +848,6 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     return true;
   }
   const distTo = (a, p) => Math.hypot(a.x - p.x, a.z - p.z);
-  const atPlayer = (x, z) => (x - P.x) ** 2 + (z - P.z) ** 2;
-  // How far to the side there is a way past whatever is in front, the nearer side first; 0: none.
-  function wayRound(a) {
-    const off = a.off;
-    const here = solid(a.x, a.z);
-    const near = atPlayer(a.x, a.z);
-    let found = 0;
-    for (let k = 1; k <= 8 && !found; k++) {
-      for (const side of off < 0 ? [-1, 1] : [1, -1]) {
-        let open = true;
-        // Sideways to there, then past it.
-        for (let j = 1; j <= k && open; j++) {
-          a.off = off + side * j * 0.45;
-          routePos(a, a.u);
-          const p = atPlayer(RX, RZ);
-          open = !(solid(RX, RZ) > here) && !(p < PLAYER_GAP * PLAYER_GAP && p <= near);
-        }
-        const sx = RX;
-        const sz = RZ;
-        for (let u = a.u + 0.25; open && u < Math.min(a.len, a.u + 5); u += 0.25) {
-          routePos(a, u);
-          open = !solid(RX, RZ) && atPlayer(RX, RZ) > ROUND * ROUND;
-        }
-        // And nothing else there: a wall, a bench, a lamp.
-        open = open && way.straight(a.x, a.z, sx, sz) && way.straight(sx, sz, RX, RZ);
-        if (open) {
-          found = a.off || 0.01;
-          break;
-        }
-      }
-    }
-    a.off = off;
-    return found;
-  }
-  // Past it: may they come back to their own side of the way?
-  function pastIt(a) {
-    if (Math.abs(a.off - a.dodge) > 0.05) return false;
-    const off = a.off;
-    let open = true;
-    for (let j = 1; j <= 8 && open; j++) {
-      a.off = off + ((a.lane - off) * j) / 8;
-      routePos(a, Math.min(a.len, a.u + 0.3 + j * 0.1));
-      open = !solid(RX, RZ) && atPlayer(RX, RZ) > ROUND * ROUND;
-    }
-    a.off = off;
-    return open;
-  }
   function turnBack(a) {
     const from = a.path[a.seg];
     const next = a.path[a.seg + 1];
@@ -856,16 +1091,10 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   const queue = [];
   for (let i = 0; i < 4; i++) queue.push(add('queue', PEOPLE.adult(i + 60), { box: QUEUE_BOX }));
 
-  // On the south road's zebra, along the middle line, where the cars and the bus can just pass;
-  // the broom between the kiosk row and the square's middle row, off every route line.
-  const ROLL_A = { minX: -2.4, maxX: -1.3, minZ: -27.05, maxZ: -26.95 };
-  const ROLL_B = { minX: 1.3, maxX: 2.4, minZ: -27.05, maxZ: -26.95 };
+  // The man with the broom, between the kiosk row and the square's middle row, off every route
+  // line. (The painters are somebody else's: they come through adopt().)
   const SWEEP = { minX: 1.6, maxX: 3.8, minZ: -41.3, maxZ: -40.7 };
-  const workers = [
-    add('worker', { ...PEOPLE.adult(70), ...PALE }, { box: ROLL_A, carry: 'roller' }),
-    add('worker', { ...PEOPLE.adult(71), ...PALE }, { box: ROLL_B, carry: 'roller' }),
-    add('worker', { ...PEOPLE.adult(72), ...PALE }, { box: SWEEP, carry: 'broom' }),
-  ];
+  const workers = [add('worker', { ...PEOPLE.adult(72), ...PALE }, { box: SWEEP, carry: 'broom' })];
 
   const YARD = { minX: 46.5, maxX: 59.5, minZ: -35.5, maxZ: -16.5 };
   const yard = [];
@@ -1030,6 +1259,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     const d = Math.hypot(P.x - S.x, P.z - (S.z + 4));
     const want = chanting ? clamp(1 - (d - 3) / 32, 0, 1) : 0;
     cls.out += (want - cls.out) * Math.min(1, dt * 3);
+    if (cls.out < 1e-4) cls.out = 0;
   }
 
   function updateKid(k, dt) {
@@ -1211,7 +1441,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       const out = a.stepsBack;
       if (out ? a.si < -1 : a.si >= a.steps.length) return true;
       const p = out && a.si === -1 ? N[a.path[0]] : a.steps[a.si];
-      if (!moveTo(a, p.x, p.z, speed, dt, true)) return false;
+      if (!moveTo(a, p.x, p.z, speed, dt, true, out || a.si < a.steps.length - 1)) return false;
       a.si += out ? -1 : 1;
       dt = 0;
     }
@@ -1352,7 +1582,9 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       return sp;
     }
     const ahead = dx * -Math.sin(a.yaw) + dz * -Math.cos(a.yaw);
-    return clamp(m.v + ahead * 0.8, 0, Math.max(sp, m.speedWant) * 1.4);
+    // Too narrow for two side by side: one behind the other.
+    const behind = a.narrow || m.narrow ? 1.0 : 0;
+    return clamp(m.v + (ahead - behind) * 0.8, 0, Math.max(sp, m.speedWant) * 1.4);
   }
 
   function updateWalker(a, dt) {
@@ -1374,7 +1606,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         break;
       case 'go':
       case 'back':
-        if (routeMove(a, besideSpeed(a, sp), dt) || (a.doing === 'go' && reachedLine(a))) arrive(a);
+        if (routeMove(a, besideSpeed(a, sp), dt) || (a.doing === 'go' && reachedLine(a))) {
+          arrive(a);
+          // Straight on into the doorway, without a stop on the corner first.
+          if (a.doing === 'enter' && walkSteps(a, dt, Math.min(sp, 1.1))) goneIn(a);
+        }
         glance(a);
         break;
       case 'homeSoon':
@@ -1443,11 +1679,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       return;
     }
     if (pl === PLACE.loop) {
-      if (!onRoute(a)) {
-        const i = LOOP.indexOf(endNode(a));
-        search(a, LOOP[(i + 1) % LOOP.length]);
+      // On to the next corner of the lap (no search needed), without a stop at this one.
+      for (let k = 0; k < 2; k++) {
+        if (!onRoute(a)) goTo(a, LOOP[(LOOP.indexOf(endNode(a)) + 1) % LOOP.length]);
+        if (!routeMove(a, a.speedWant, dt)) break;
       }
-      routeMove(a, a.speedWant, dt);
       a.hpT = 0.45; // eyes on the stroller
       return;
     }
@@ -1553,8 +1789,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     // A step behind the player and to one side.
     const fx = -Math.sin(P.yaw);
     const fz = -Math.cos(P.yaw);
-    const tx = P.x - fx * 1.3 - fz * 0.8 * a.side;
-    const tz = P.z - fz * 1.3 + fx * 0.8 * a.side;
+    const tx = P.x - fx * 1.4 - fz * 0.8 * a.side;
+    const tz = P.z - fz * 1.4 + fx * 0.8 * a.side;
     if (Math.hypot(tx - a.x, tz - a.z) < 0.5) {
       a.v = 0;
       a.yawT = P.yaw;
@@ -1654,7 +1890,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
     for (let i = 0; i < g.members.length; i++) {
       const a = g.members[i];
-      if (a.talking || a.freeze > 0 || a.stare > 0 || a.reportT > 0 || a.turnAway > 0) continue;
+      if (heldUp(a) || a.yld) continue;
       a.mood = g.quiet ? 'quiet' : 'chatting';
       moveTo(a, a.tx, a.tz, 0.8, dt);
       if (a.v > 0) continue;
@@ -1751,7 +1987,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     for (let i = 0; i < queue.length; i++) {
       const a = queue[i];
       if (a.hidden || a === q.inside) continue;
-      if (a.talking || a.freeze > 0 || a.stare > 0 || a.reportT > 0 || a.turnAway > 0) continue;
+      if (heldUp(a) || a.yld) continue;
       a.mood = 'queueing';
       // Shuffling forward one by one: the ones further back start a little later.
       if (q.since > 1 + i * 0.6 || a.task === 'join') moveTo(a, QX, QZ + i * 0.8, 0.6, dt);
@@ -1765,21 +2001,18 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
   }
 
+  // Sweeping: a step on with each stroke, the broom swung side to side over the ground in front
+  // (the whole body turns a little with it; the broom is held in the right hand, the left lower down).
   function updateWorker(a, dt) {
     a.mood = 'working';
     const b = a.box;
-    if (a.carryK === 'broom') {
-      if (moveTo(a, a.tx, a.tz, 0.35, dt)) a.tx = a.tx < (b.minX + b.maxX) / 2 ? b.maxX : b.minX;
-      raise(a, 'L', 0.7 + Math.sin(time * 3) * 0.25, 0.1);
-      raise(a, 'R', 0.6 + Math.sin(time * 3) * 0.25, -0.1);
-      a.hpT = 0.6;
-    } else {
-      // Rolling paint over the crossing, back and forth, bent over it.
-      if (moveTo(a, a.tx, a.tz, 0.3, dt)) a.tx = a.tx < (b.minX + b.maxX) / 2 ? b.maxX : b.minX;
-      raise(a, 'L', 0.9, 0.05);
-      raise(a, 'R', 0.9, 0.05);
-      a.hpT = 0.85;
-    }
+    const stroke = time * 2.4 + a.phaseW;
+    const push = Math.sin(stroke);
+    if (moveTo(a, a.tx, a.tz, 0.2 + 0.35 * Math.max(0, push), dt)) a.tx = a.tx < (b.minX + b.maxX) / 2 ? b.maxX : b.minX;
+    a.yawT = faceYaw(a.tx - a.x || 1e-3, 0) + Math.cos(stroke) * 0.32;
+    a.turnRate = TURN;
+    raise(a, 'L', 0.5, -0.25);
+    a.hpT = 0.6;
     a.hyT = 0;
     a.taskT -= dt;
     if (a.taskT <= 0) {
@@ -1794,7 +2027,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     const it = yard[tag.it];
     for (let i = 0; i < yard.length; i++) {
       const k = yard[i];
-      if (k.talking || k.freeze > 0 || k.stare > 0 || k.reportT > 0 || k.turnAway > 0) continue;
+      if (heldUp(k)) continue;
       k.mood = 'playing';
       if (k === it) {
         if (tag.freeze > 0) {
@@ -2240,7 +2473,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.v = 0;
       return true;
     }
-    if (moveTo(a, a.trail[0].x, a.trail[0].z, speed, dt, true)) a.trail.shift();
+    if (moveTo(a, a.trail[0].x, a.trail[0].z, speed, dt, true, a.trail.length > 1)) a.trail.shift();
     return false;
   }
 
@@ -2372,6 +2605,176 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     off.farT = 0;
   }
 
+  // --- Making way ---------------------------------------------------------------------------------
+  // Talking, frozen, staring, reporting or turned away: their own business waits.
+  const heldUp = (a) => a.talking || a.freeze > 0 || a.stare > 0 || a.reportT > 0 || a.turnAway > 0;
+  // Somebody standing about who would step out of the player's way (sitting people stay put).
+  function standsAbout(a) {
+    if (a.sitting || a.v > 0.1) return false;
+    if (a.kind === 'walker') return (a.doing === 'there' && !onRoute(a) && a.task !== 'toNode' && a.task !== 'toSpot') || a.doing === 'wait';
+    return a.kind === 'group' || a.kind === 'queue' || a.kind === 'neighbour' || a.kind === 'kid' || a.kind === 'teacher';
+  }
+  // Is anybody but `a` within sqrt(r2) metres of (x, z)?
+  function someoneAt(x, z, a, r2 = 0.36) {
+    for (const o of people) if (o !== a && !o.hidden && (o.x - x) ** 2 + (o.z - z) ** 2 < r2) return true;
+    return false;
+  }
+  // Is the player about to walk into `a`? 1: walking at them; 2: standing much too close.
+  function playerComing(a) {
+    const rx = a.x - P.x;
+    const rz = a.z - P.z;
+    const d = Math.hypot(rx, rz);
+    if (d > 4.5) return 0;
+    const vv = P.vx * P.vx + P.vz * P.vz;
+    if (vv < 0.16) return d < 0.85 ? 2 : 0;
+    let t = (rx * P.vx + rz * P.vz) / vv;
+    if (t <= 0) return 0;
+    if (t > 1.5) t = 1.5;
+    return Math.hypot(rx - P.vx * t, rz - P.vz * t) < 0.95 ? 1 : 0;
+  }
+  // The player walks at somebody standing about: a small step aside (or back), a look at them,
+  // and back to their place once the player has gone by. true while this has them.
+  function updateYield(a, dt) {
+    if (!a.yld) {
+      if (!standsAbout(a)) return false;
+      const c = playerComing(a);
+      if (!c) return false;
+      let sx;
+      let sz;
+      if (c === 1) {
+        // Aside, off the player's line, on the side they are already on.
+        const s = Math.hypot(P.vx, P.vz);
+        sx = -P.vz / s;
+        sz = P.vx / s;
+        if ((a.x - P.x) * sx + (a.z - P.z) * sz < 0) {
+          sx = -sx;
+          sz = -sz;
+        }
+        sx *= 0.65;
+        sz *= 0.65;
+      } else {
+        const d = distP(a.x, a.z) || 1;
+        sx = ((a.x - P.x) / d) * (1.15 - d);
+        sz = ((a.z - P.z) / d) * (1.15 - d);
+      }
+      let found = false;
+      for (let k = 0; k < 2 && !found; k++) {
+        const f = k ? -1 : 1;
+        let tx = a.x + sx * f;
+        let tz = a.z + sz * f;
+        if (a.box) {
+          tx = clamp(tx, a.box.minX, a.box.maxX);
+          tz = clamp(tz, a.box.minZ, a.box.maxZ);
+        }
+        if (Math.hypot(tx - a.x, tz - a.z) < 0.2 || !openAt(tx, tz) || solid(tx, tz) > 0 || road(tx, tz) !== road(a.x, a.z) || someoneAt(tx, tz, a)) continue;
+        if (c === 1 && distP(tx, tz) < distP(a.x, a.z) - 0.05 && k) continue;
+        a.ytx = tx;
+        a.ytz = tz;
+        found = true;
+      }
+      if (!found) return false;
+      a.yx = a.x;
+      a.yz = a.z;
+      a.yld = 1;
+      a.yldT = 0;
+    }
+    a.yldT += dt;
+    // The player has come to a stop right beside them: a step back from where they stand now.
+    if (a.yldT > 0.5 && distP(a.x, a.z) < 0.85 && playerComing(a) === 2) {
+      const d = distP(a.x, a.z) || 1;
+      let tx = a.x + ((a.x - P.x) / d) * (1.15 - d);
+      let tz = a.z + ((a.z - P.z) / d) * (1.15 - d);
+      if (a.box) {
+        tx = clamp(tx, a.box.minX, a.box.maxX);
+        tz = clamp(tz, a.box.minZ, a.box.maxZ);
+      }
+      if (openAt(tx, tz) && solid(tx, tz) <= 0) {
+        a.ytx = tx;
+        a.ytz = tz;
+        a.yld = 1;
+        a.yldT = 0;
+      }
+    }
+    if (a.yld === 1) {
+      moveTo(a, a.ytx, a.ytz, 1.1, dt);
+      lookAtPlayer(a, a.v < 0.1);
+      const d = distP(a.x, a.z);
+      const going = (a.x - P.x) * P.vx + (a.z - P.z) * P.vz < 0;
+      if ((a.yldT > 1.2 && (d > 2 || (going && d > 1.4))) || a.yldT > 12) {
+        a.yld = 2;
+        a.yldT = 0;
+      }
+    } else {
+      if (moveTo(a, a.yx, a.yz, 0.8, dt) || a.yldT > 15) a.yld = 0;
+      if (distP(a.x, a.z) < 4) lookAtPlayer(a, false);
+    }
+    return true;
+  }
+
+  // --- Other people's people ------------------------------------------------------------------------
+  // adopt(): somebody whose day another module writes (`drive`), who otherwise is like everybody
+  // else here: talked to, frozen by the chime, staring, reporting, walking off.
+  const adopted = [];
+  const tools = {
+    player: P,
+    time: 0,
+    minutes: NOW_DEFAULT,
+    day,
+    moveTo: (a, x, z, speed, dt) => moveTo(a, x, z, speed, dt),
+    seek: (a, x, z, dt, speed = 2.0) => seek(a, x, z, dt, speed),
+    lookAt,
+    lookAtPlayer,
+    raise,
+    setCarry,
+    say: (a, text, speaker) => overhear(a, text, speaker),
+    show,
+    hide,
+    inView,
+    distP,
+    clear,
+  };
+  function adopt({ kind = 'guest', opts = {}, character = 'citizen', role = 'adult', place = '', errand = '', talk = true, box = null, carry = null, drive = null, start: begin = null } = {}) {
+    const a = add(kind, opts || {}, { character, place, talk, box, carry });
+    a.role = role;
+    a.errand = errand;
+    a.adopted = { drive, start: begin };
+    a.trail = [];
+    a.think = 0;
+    hide(a);
+    adopted.push(a);
+    return a;
+  }
+  // Told to go away: they walk off, away from the player, and are gone once out of sight.
+  function walkOff(a, dt) {
+    a.mood = 'away';
+    if (!a.offSet) {
+      a.offSet = true;
+      const d = distP(a.x, a.z) || 1;
+      const ux = (a.x - P.x) / d;
+      const uz = (a.z - P.z) / d;
+      a.tx = a.x;
+      a.tz = a.z;
+      // The farthest open point up to 12 m off, roughly away from the player.
+      for (let k = 0; k < 7; k++) {
+        const r = [0, 0.5, -0.5, 1, -1, 1.5, -1.5][k];
+        const vx = ux * Math.cos(r) - uz * Math.sin(r);
+        const vz = uz * Math.cos(r) + ux * Math.sin(r);
+        let m = 0;
+        while (m < 12 && openAt(a.x + vx * (m + 0.5), a.z + vz * (m + 0.5))) m += 0.5;
+        if (m > Math.hypot(a.tx - a.x, a.tz - a.z)) {
+          a.tx = a.x + vx * m;
+          a.tz = a.z + vz * m;
+        }
+      }
+    }
+    const there = moveTo(a, a.tx, a.tz, 1.3, dt, false);
+    if ((there || a.turnAway < 12) && (!inView(a.x, a.z, 0.2) || distP(a.x, a.z) > 14 || !clear(a.x, a.z, P.x, P.z))) {
+      hide(a);
+      a.turnAway = 0;
+      a.offSet = false;
+    }
+  }
+
   // --- Things the lead calls -------------------------------------------------------------------
   // People who do not join in when the whole street stops or stares.
   const APART = new Set(['official', 'wall', 'scarf', 'follower']);
@@ -2420,6 +2823,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       } else if (a.doing === 'follow' || a.doing === 'wait') rejoin(a);
     } else {
       a.turnAway = 20; // people who keep to their place turn their back instead
+      a.offSet = false; // (other people's people walk off: walkOff)
     }
   }
 
@@ -2429,13 +2833,19 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     return Number.isFinite(m) ? m : NOW_DEFAULT;
   }
 
+  // The man with the broom works 06:30 to 11:00 and 13:00 to 16:00 on working days (the painters'
+  // days in schedule.js).
+  function sweeping(d, m) {
+    const n = ((m % 1440) + 1440) % 1440;
+    return present('painters', d, 720) && ((n >= 390 && n < 660) || (n >= 780 && n < 960));
+  }
   // Who of the people who keep to one place is there at this hour. They come and go only where
   // the player cannot see (or all at once, on a new morning: `cut`).
   const FIXED = [
     { kind: 'class', list: [...kids, teacher], x: S.x, z: -37 },
     { kind: 'yard', list: yard, x: 53, z: -26 },
     { kind: 'queue', list: queue, x: QX, z: QZ },
-    { kind: 'painters', list: workers, x: 2.5, z: -30 },
+    { kind: 'sweeper', list: workers, x: 2.7, z: -41, when: sweeping },
     { kind: 'groups', list: standers, x: 0, z: -40 },
     { kind: 'sitters', list: sitters, x: 0, z: -47 },
     { kind: 'neighbour', list: [neighbour], x: 2.95, z: -7 },
@@ -2443,7 +2853,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   ];
   function presence(cut = false) {
     for (const f of FIXED) {
-      const want = present(f.kind, day, now);
+      const want = f.when ? f.when(day, now) : present(f.kind, day, now);
       for (const a of f.list) {
         if (!a.today || a.talking) continue;
         const unseen = cut || !inView(a.x, a.z, 0.2) || distP(a.x, a.z) > 50 || !clear(a.x, a.z, P.x, P.z);
@@ -2525,7 +2935,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       const dest = w.phase === 'going' ? to : a.house;
       const leftAt = w.phase === 'going' ? l.at : Math.max(l.until || 0, arriveAt);
       const metres = ((now - leftAt) / MINUTES_PER_SECOND) * a.speedWant;
-      if (!put(a, from.node || nodeAt(10), dest.node || nodeAt(10), metres)) continue;
+      if (!put(a, from.node || nodeAt(rand(8, 12), a), dest.node || nodeAt(rand(8, 12), a), metres)) continue;
       a.target = dest;
       a.doing = w.phase === 'going' ? 'go' : 'back';
     }
@@ -2562,6 +2972,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     }
     setSeg(a);
     let m = Math.max(0, metres);
+    // Not on top of somebody already there: a step or two further on.
+    for (let k = 0; k < 4 && someoneAt(N[from].x + a.dx * m, N[from].z + a.dz * m, a, 0.5); k++) m += 0.9;
     while (m > a.len && a.seg < a.path.length - 2) {
       m -= a.len;
       a.seg++;
@@ -2571,6 +2983,12 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     a.u = m;
     a.off = a.lane;
     routePos(a, a.u);
+    // Nor in the road (a car may be put there next) or inside a car: on to the kerb beyond.
+    while ((road(RX, RZ) || solid(RX, RZ) > 0) && a.u < a.len - 0.5) {
+      a.u = Math.min(a.u + 0.5, a.len - 0.5);
+      routePos(a, a.u);
+    }
+    if (road(RX, RZ) || solid(RX, RZ) > 0) return false;
     if (AVOID.some((s) => Math.hypot(RX - s.x, RZ - s.z) < 3)) return false;
     show(a, RX, RZ, faceYaw(a.dx, a.dz));
     return true;
@@ -2723,7 +3141,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       person: a.key,
       role,
       label: (ROLES[role] || ROLES.adult).label,
-      errand: a.kind === 'walker' ? a.errand || '' : ERRAND_OF[a.kind] || '',
+      errand: a.kind === 'walker' || a.adopted ? a.errand || '' : ERRAND_OF[a.kind] || '',
       carrying: a.carryK || '',
       mood: a.mood || '',
       observerNear: !!observerNear(a.x, a.z, a),
@@ -2758,6 +3176,11 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.hy = a.hyT = a.hp = a.hpT = 0;
       a.wait = 0;
       a.squeeze = 0;
+      a.vx = a.vz = 0;
+      a.pass = 0;
+      a.yld = 0;
+      a.byCar = 0;
+      a.carW = false;
       a.turnRate = 5;
       a.vanishWhenUnseen = false;
       a.onArrive = null;
@@ -2769,8 +3192,8 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
         a.sitting = false;
       }
     }
-    // Event people wait out of sight.
-    for (const a of [...extras, scarfMan, ...followers, ...officers]) {
+    // Event people (and other people's people) wait out of sight.
+    for (const a of [...extras, scarfMan, ...followers, ...officers, ...adopted]) {
       hide(a);
       setCarry(a, null);
       a.box = null;
@@ -2856,7 +3279,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     q.since = 99;
     queue.forEach((a, i) => show(a, QX, QZ + i * 0.8, 0));
 
-    // Workers.
+    // The man with the broom.
     for (const a of workers) {
       const b = a.box;
       show(a, rand(b.minX, b.maxX), (b.minZ + b.maxZ) / 2, -Math.PI / 2);
@@ -2864,6 +3287,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.tz = a.z;
       a.taskT = rand(4, 10);
       a.place = '';
+      a.phaseW = R() * TAU;
     }
 
     // The yard.
@@ -2885,8 +3309,20 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.today = !a.hidden && a.kind !== 'walker';
       if (a.today) a.home0 = { x: a.x, z: a.z, yaw: a.yaw, y: a.y };
     }
+    // The class comes back in its rows, whatever it was doing this morning.
+    for (const k of kids) k.home0 = { x: k.rx, z: k.rz, yaw: Math.PI, y: 0 };
     presence(true);
     placeAll();
+
+    // Other people's people, now that everybody else is in place.
+    tools.time = time;
+    tools.minutes = now;
+    tools.day = day;
+    for (const a of adopted) {
+      a.yld = 0;
+      a.offSet = false;
+      a.adopted.start?.(a, { day, minutes: now, walked });
+    }
 
     // Events: two or three, in a random order.
     const ids = Object.keys(EVENTS).sort(() => R() - 0.5);
@@ -2912,6 +3348,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     if (a.freeze > 0) a.freeze -= dt;
     if (a.squeeze > 0) a.squeeze -= dt;
 
+    if (a.yld && heldUp(a)) a.yld = 0;
     if (a.talking) {
       a.v = 0;
       a.mood = 'talking';
@@ -2953,12 +3390,14 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
       a.mood = 'staring';
       if (!a.sitting) a.yawT = faceYaw(P.x - a.x, P.z - a.z);
       lookAtPlayer(a, false);
+    } else if (a.turnAway > 0 && a.adopted) {
+      walkOff(a, dt);
     } else if (a.turnAway > 0 && !a.routed) {
       a.v = 0;
       a.mood = 'away';
       if (!a.sitting) a.yawT = faceYaw(a.x - P.x, a.z - P.z);
       a.hpT = 0.5;
-    } else {
+    } else if (!updateYield(a, dt)) {
       switch (a.kind) {
         case 'kid':
           updateKid(a, dt);
@@ -3029,8 +3468,18 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
   function update(dt, player) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05);
     if (player) {
+      const px = P.x;
+      const pz = P.z;
       if (Number.isFinite(player.x)) P.x = player.x;
       if (Number.isFinite(player.z)) P.z = player.z;
+      // How fast the player really goes (a jump, as through a door, is not walking).
+      let vx = dt > 0 && P.seen ? (P.x - px) / dt : 0;
+      let vz = dt > 0 && P.seen ? (P.z - pz) / dt : 0;
+      if (vx * vx + vz * vz > 64) vx = vz = 0;
+      const k = Math.min(1, dt * 12);
+      P.vx += (vx - P.vx) * k;
+      P.vz += (vz - P.vz) * k;
+      P.seen = true;
       if (Number.isFinite(player.yaw)) P.yaw = player.yaw;
       if (Number.isFinite(player.eyeY)) P.eyeY = player.eyeY;
       P.moving = !!player.moving;
@@ -3060,12 +3509,26 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     updatePatrol(dt);
     updateClass(dt);
     for (const a of people) if (!a.hidden) updateAgent(a, dt);
+    tools.time = time;
+    tools.minutes = now;
+    tools.day = day;
+    for (const a of adopted) if (a.adopted.drive && !heldUp(a)) a.adopted.drive(a, dt, tools);
     for (const g of groups) updateGroup(g, dt);
     updateQueue(dt);
     updateYard(dt);
     updateOfficials(dt);
     updateEvents(dt);
     for (const a of people) {
+      // Not moved this frame: standing.
+      if (!a.stepped) {
+        // The velocity they had fades (it is what the next step is smoothed from).
+        const sv = Math.hypot(a.vx, a.vz);
+        const kv = sv > 0 ? Math.max(0, sv - 3 * dt) / sv : 0;
+        a.vx *= kv;
+        a.vz *= kv;
+        a.v = 0;
+      }
+      a.stepped = false;
       if (a.hidden) continue;
       if (!Number.isFinite(a.x) || !Number.isFinite(a.z)) {
         // Never expected; a person who somehow lost their place goes home quietly.
@@ -3092,6 +3555,7 @@ export function createCityLife({ crowd, routes, anchors = {}, lampHeads = [], cl
     about,
     obey,
     observerNear: (x, z) => observerNear(x, z),
+    adopt,
     lived,
     livingAt,
     doorOf,

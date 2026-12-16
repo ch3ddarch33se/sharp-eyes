@@ -74,11 +74,9 @@ export function cityRoutes() {
   const outerX = C.AVE_FRONTS.outer - 1.25; // outer pavement, clear of its lamps and bench
   const midAve = (A.x0 + A.x1) / 2;
   const sRoadS = C.SOUTH_FRONT - 2.1; // south pavement of the south road, clear of its lamps
-  const sGutter = C.CROSS1.z0 - 0.8; // the road's edge where houses come down to it
+  const sBeside = C.CROSS1.z0 + 0.6; // the same pavement beside home street, clear of its last lamps
   const sRoadN = C.CROSS1.z1 - 0.6; // north pavement of the south road
-  const nGutterN = C.CROSS1.z1 + 0.8; // the road's north edge beside the square's buildings
   const nRoadS = C.CROSS2.z0 + 1.25; // south pavement of the north road
-  const nGutterS = C.CROSS2.z0 - 0.8;
   const xEnd = 41; // as far out as the pavements go here
   const nEnd = 45;
 
@@ -87,22 +85,21 @@ export function cityRoutes() {
     const X = (x) => s * x;
     const id = (name, x) => `${p}.${name}.${x}`;
 
-    // South road, south side: along the road's edge past the backs of home street's houses,
-    // then up onto the pavement.
+    // South road, south side: past the ends of home street's houses.
     line(
       `home.${p}4`,
-      add(id('sRoadS', 2.2), X(side), sGutter),
-      add(id('sRoadS', 7), X(7), sGutter),
-      add(id('sRoadS', 12), X(12), sGutter),
+      add(id('sRoadS', 2.2), X(side), sBeside),
+      add(id('sRoadS', 7), X(7), sBeside),
+      add(id('sRoadS', 12), X(12), sBeside),
       ...[14, 20, 28.7, midAve, outerX, xEnd].map((x) => add(id('sRoadS', x), X(x), sRoadS)),
     );
 
-    // South road, north side: the square's corner, the road's edge, then the pavement and on
-    // across the avenue's zebra to the open ground beyond.
+    // South road, north side: the square's corner, and on across the avenue's zebra to the open
+    // ground beyond.
     line(
       `sq.${p}.top`,
-      add(id('sRoadN', 11), X(11), nGutterN),
-      add(id('sRoadN', 20), X(20), nGutterN),
+      add(id('sRoadN', 11), X(11.8), sRoadN),
+      add(id('sRoadN', 20), X(20), sRoadN),
       ...[22, innerX, midAve, outerX, xEnd].map((x) => add(id('sRoadN', x), X(x), sRoadN)),
     );
     line(id('sRoadN', xEnd), add(id('open', xEnd), X(xEnd - 1), C.OUTER_START + 1.5));
@@ -114,11 +111,10 @@ export function cityRoutes() {
     line(id('sRoadN', innerX), ...aveZ.map((z) => add(id('aveIn', z), X(innerX), z)), add(id('nRoadS', innerX), X(innerX), nRoadS));
     line(id('sRoadN', outerX), ...aveZ.map((z) => add(id('aveOut', z), X(outerX), z)), add(id('nRoadS', outerX), X(outerX), nRoadS));
 
-    // North road, south side: from street B along the road's edge (the Wellness Centre and
-    // the houses come down to it), then the pavement.
-    // East it climbs onto the pavement past street B's houses; west it runs on to the avenue.
+    // North road, south side, from street B: past its last house, or past the Wellness Centre
+    // and the open ground behind it.
     const gutterEnd = s > 0 ? 12.5 : C.AVE_FRONTS.inner + 0.4;
-    line(`b.${p}3`, add(id('nGutter', 2.2), X(side), nGutterS), add(id('nGutter', gutterEnd), X(gutterEnd), nGutterS));
+    line(`b.${p}3`, add(id('nGutter', 2.2), X(side), nRoadS), add(id('nGutter', gutterEnd), X(gutterEnd), nRoadS));
     if (s > 0) {
       line(id('nGutter', gutterEnd), add(id('nRoadS', 14), X(14), nRoadS), add(id('nRoadS', 20), X(20), nRoadS), id('nRoadS', innerX));
     } else {

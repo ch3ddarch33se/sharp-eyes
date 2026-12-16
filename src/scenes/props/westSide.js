@@ -384,7 +384,7 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   }
   // Two planks leaning beside the arch.
   for (const dz of [2.9, 3.3]) st.push('wood', new THREE.BoxGeometry(0.05, 2.6, 0.22).rotateZ(-0.25).translate(FX + 0.4, 1.25, AZ - dz));
-  st.solid(FX, FX + 0.8, AZ - 3.6, AZ - 2.6);
+  st.solid(FX, FX + 0.55, AZ - 3.42, AZ - 2.78);
 
   // The painted-over sign over the arch, and the dead clock above it.
   const signY = 3.95;
@@ -398,10 +398,10 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
       st.box('metal', 1.0, 0.3, 0.85, FX + 1.6 + (layer % 2) * 0.15, 0.15 + layer * 0.31, -31.6 - i * 0.9);
     }
   }
-  st.solid(FX + 0.9, FX + 2.3, -31.1, -34.2);
+  st.solid(FX + 1.1, FX + 2.25, -31.175, -33.825);
   const TS = { x: FX + 2.2, z: -35.6 };
   st.box('metal', 0.3, 1.0, 0.85, TS.x, 0.5, TS.z);
-  st.solid(TS.x - 0.2, TS.x + 0.2, TS.z - 0.95, TS.z + 0.45);
+  st.solid(TS.x - 0.15, TS.x + 0.15, TS.z - 0.95, TS.z + 0.425); // with the arm's sweep
   const armGeo = mergeBoxes([
     new THREE.BoxGeometry(0.14, 0.14, 0.14),
     ...[0, 1, 2].map((k) => new THREE.BoxGeometry(0.05, 0.05, 0.5).translate(0, 0, -0.25).rotateX((k * Math.PI * 2) / 3 + 0.4)),
@@ -415,7 +415,7 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   // The ticket hall: three windows on the south wall, the middle one lit behind its blind.
   const winZ = HALL.z0 - 0.01;
   boxAt(st, 'wood', HALL.x0 - 0.5, HALL.x1 + 0.5, 0, 1.0, HALL.z0, HALL.z0 - 0.6); // counter
-  st.solid(HALL.x0 - 0.5, HALL.x1 + 0.5, HALL.z0, HALL.z0 - 0.7);
+  st.solid(HALL.x0 - 0.5, HALL.x1 + 0.5, HALL.z0, HALL.z0 - 0.6);
   for (const [i, x] of [-60.3, -62.3, -64.3].entries()) {
     boxAt(st, 'wood', x - 0.65, x + 0.65, 1.0, 1.08, winZ, winZ - 0.08);
     boxAt(st, 'wood', x - 0.65, x + 0.65, 1.95, 2.03, winZ, winZ - 0.08);
@@ -468,6 +468,8 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   chair.position.set(-68, 0, COR.z0 - 0.3);
   chair.rotation.y = Math.PI; // facing the shutter's side wall, a little turned
   st.group.add(chair);
+  st.solid(-68.24, -67.76, COR.z0 - 0.55, COR.z0 - 0.05); // the chair (moved with it each day)
+  const chairSolid = st.colliders[st.colliders.length - 1];
 
   // Where the player may walk: the forecourt, the arch, the hall, the corridor.
   st.walk(FX + M, -41.45, -13 - M, -39.5 + M);
@@ -644,15 +646,15 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
       const z = -82 - i * 1.6;
       boxAt(pr, 'grey', x - 0.32, x + 0.32, 0, 0.95, z + 0.32, z - 0.32);
       boxAt(pr, 'processingConcrete', x - 0.35, x + 0.35, 0.95, 1.02, z + 0.35, z - 0.35);
+      pr.solid(x - 0.35, x + 0.35, z + 0.35, z - 0.35); // a bin each: there is room to walk between them
     }
   }
-  pr.solid(-50.75, -48.65, -81.65, -92.0);
   spots.push({ id: 'west:bins', pos: new THREE.Vector3(-48.6, 1.0, -84.4), radius: 2.0, label: L.bins, use: () => { sound('click'); say(pick(BINS)); } });
 
   // The conveyor hatch: a ledge along the wall, and a hatch that opens, takes a crate, and shuts.
   const H = { z: -88, y: 1.15, ledgeY: 0.9, from: -84.2 };
   boxAt(pr, 'grey', PX, PX + 0.8, H.ledgeY - 0.08, H.ledgeY, -83.9, -88.7);
-  pr.solid(PX, PX + 0.9, -83.8, -88.8);
+  pr.solid(PX, PX + 0.8, -83.9, -88.7);
   vplane(pr, 'void', 0.9, 0.62, PX + 0.005, H.y, H.z, FACE.east);
   const hatch = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 0.94), kit.mats.grey);
   hatch.name = 'processingHatch';
@@ -677,7 +679,7 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   vplane(pr, 'workLit', 0.22, 0.1, PX + 0.185, 1.45, STAFF.clockZ, FACE.east); // its little display
   boxAt(pr, 'grey', PX, PX + 0.08, 0.7, 1.0, STAFF.clockZ + 0.18, STAFF.clockZ - 0.18); // the card rack
   for (let i = 0; i < 6; i++) piece('#efe6c8', PX + 0.08, PX + 0.09, 0.78, 1.04, STAFF.clockZ + 0.15 - i * 0.06, STAFF.clockZ + 0.11 - i * 0.06);
-  pr.solid(PX, PX + 0.3, STAFF.clockZ + 0.25, STAFF.clockZ - 0.25);
+  pr.solid(PX, PX + 0.19, STAFF.clockZ + 0.2, STAFF.clockZ - 0.2);
   let staffLine = 0;
   spots.push(
     {
@@ -740,16 +742,20 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   // Four sawn-off stumps.
   for (const [x, z, r] of [[-25.6, -59.4, 0.42], [-17.4, -56.6, 0.34], [-19.6, -61.2, 0.38], [-25.2, -66.2, 0.46]]) {
     yd.push('bark', new THREE.CylinderGeometry(r, r * 1.12, 0.38, 10).translate(x, 0.19, z));
-    yd.solid(x - r, x + r, z - r, z + r);
+    // A cross of two boxes, so the corners do not stick out past the round stump.
+    yd.solid(x - r, x + r, z - 0.6 * r, z + 0.6 * r);
+    yd.solid(x - 0.6 * r, x + 0.6 * r, z - r, z + r);
   }
   // The swing frame, and its one swing.
   const SW = { x: -21.4, z: -64.2, top: 2.4 };
   for (const dz of [-1.5, 1.5]) {
     for (const s of [-1, 1]) yd.push('metal', new THREE.CylinderGeometry(0.04, 0.04, 2.5, 6).rotateZ(s * 0.18).translate(SW.x + s * 0.22, 1.2, SW.z + dz));
-    yd.solid(SW.x - 0.55, SW.x + 0.55, SW.z + dz - 0.12, SW.z + dz + 0.12);
+    yd.solid(SW.x - 0.44, SW.x + 0.44, SW.z + dz - 0.045, SW.z + dz + 0.045); // the legs, as far as they spread at knee height
   }
   yd.push('metal', new THREE.CylinderGeometry(0.045, 0.045, 3.1, 6).rotateX(Math.PI / 2).translate(SW.x, SW.top, SW.z));
-  yd.solid(SW.x - 0.45, SW.x + 0.45, SW.z - 0.4, SW.z + 0.4);
+  // The seat, wherever it has swung to (moved in update).
+  yd.solid(SW.x - 0.12, SW.x + 0.12, SW.z - 0.23, SW.z + 0.23);
+  const seatSolid = yd.colliders[yd.colliders.length - 1];
   const swing = new THREE.Mesh(
     mergeBoxes([
       new THREE.BoxGeometry(0.02, 1.9, 0.02).translate(0, -0.95, -0.2),
@@ -770,16 +776,17 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   // The box's -X face looks into the yard and reads left to right from there.
   for (const [z, lean, out] of [[-61.2, 0.1, 0.42], [-62.8, 0.12, 0.36], [-64.4, 0.14, 0.3], [-66, 0.16, 0.24]]) {
     yd.push('yardHoarding', new THREE.BoxGeometry(0.04, 1.3, 2.5).rotateZ(-lean).translate(wallX - out, 0.66, z));
+    // From the panel's foot (at knee height) back to the wall: too narrow behind to get into.
+    yd.solid(wallX - out - 0.02 - 0.46 * Math.sin(lean), wallX, z - 1.25, z + 1.25);
   }
-  yd.solid(wallX - 0.7, wallX, -59.9, -67.3);
   anchors.fence = new THREE.Vector3(wallX - 0.45, 1.3, -61.2);
 
   // A park bench facing the panels, and the pile under a tarpaulin in the corner.
   yd.bench(-24.2, -61.8, FACE.east);
-  const TP = { x: -16.4, z: -68.6 };
+  const TP = { x: -16.6, z: -66.5 }; // clear of the pavement behind it
   yd.push('yardTarp', new THREE.BoxGeometry(2.2, 0.9, 1.6).translate(TP.x, 0.45, TP.z));
   yd.push('yardTarp', new THREE.BoxGeometry(1.4, 0.4, 1.2).rotateY(0.3).translate(TP.x + 0.2, 1.05, TP.z));
-  yd.solid(TP.x - 1.15, TP.x + 1.15, TP.z - 0.85, TP.z + 0.85);
+  yd.solid(TP.x - 1.1, TP.x + 1.1, TP.z - 0.8, TP.z + 0.8);
   spots.push(
     {
       id: 'west:swing',
@@ -841,6 +848,9 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     swingT += step;
     swingAmp *= Math.exp(-0.35 * step);
     swing.rotation.z = (0.07 + swingAmp) * Math.sin(swingT * 2.27);
+    const seatX = SW.x + 1.9 * Math.sin(swing.rotation.z);
+    seatSolid.minX = seatX - 0.12;
+    seatSolid.maxX = seatX + 0.12;
 
     // The turnstile's arm turns a third of the way round.
     if (armTurn > 0) {
@@ -888,6 +898,8 @@ export function buildWest(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     steps.have = false;
     steps.wait = -1;
     chair.position.x = -68 - ((d - 1) % 6) * 1.5;
+    chairSolid.minX = chair.position.x - 0.24;
+    chairSolid.maxX = chair.position.x + 0.24;
     chair.rotation.y = Math.PI + (rand() - 0.5) * 0.5;
     shutterLit = d === 1 || rand() > 0.3;
     glow.emissive.set(shutterLit ? '#fff6dc' : '#1a1812');

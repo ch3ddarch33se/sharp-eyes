@@ -351,8 +351,8 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       push('void', new THREE.PlaneGeometry(D.w, D.depth - 0.02).rotateX(Math.PI / 2).translate(x, top - 0.005, -D.depth / 2).applyMatrix4(m));
       push('void', new THREE.PlaneGeometry(D.w, D.depth - 0.02).rotateX(-Math.PI / 2).translate(x, D.sill + 0.005, -D.depth / 2).applyMatrix4(m));
     }
-    // One building front with its body behind it (local -Z). Three windows a floor, a door.
-    // `door` can give it an id of its own ('home', 'okafor') and a colour.
+    // One building front with its body behind it (local -Z). Three windows a floor (two in a
+    // narrow house), a door. `door` can give it an id of its own ('home', 'okafor') and a colour.
     function facade(m, { w = 6, h = 6.4, d = 8, floors = 2, doorX = -1.9, curtains = true, door = {} } = {}) {
       bodyWithDoor(m, w, h, d, doorX);
       const a = worldOf(m, -w / 2, 0, 0);
@@ -368,9 +368,10 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       box('trim', 0.14, h, 0.05, w / 2 - 0.07, h / 2, 0.025, m);
       box('roof', w - 0.3, 0.25, d - 0.3, 0, h + 0.125, -d / 2, m);
       const step = w >= 6.8 ? 2.2 : 1.9;
+      const cols = w < 5 ? [-w / 4, w / 4] : [-step, 0, step];
       for (let f = 0; f < floors; f++) {
         const y = 1.5 + f * 3;
-        for (const s of [-step, 0, step]) {
+        for (const s of cols) {
           if (f === 0 && Math.abs(s - doorX) < 0.5) doorAt(m, doorX, { empty: !curtains, ...door });
           else windowAt(m, s, y, curtains);
         }
@@ -450,8 +451,8 @@ export function createCityKit({ lampText = '', crosswalkColor = '#f2f2ee' } = {}
       box('bench', 1.8, 0.4, 0.05, 0, 0.72, -0.22, m);
       box('metal', 0.06, 0.45, 0.45, -0.75, 0.225, 0, m);
       box('metal', 0.06, 0.45, 0.45, 0.75, 0.225, 0, m);
-      const a = worldOf(m, -0.95, 0, -0.3);
-      const b = worldOf(m, 0.95, 0, 0.28);
+      const a = worldOf(m, -0.9, 0, -0.25);
+      const b = worldOf(m, 0.9, 0, 0.23);
       solid(a.x, b.x, a.z, b.z);
       seats.push({ x, z, yaw: rotY + Math.PI });
     }

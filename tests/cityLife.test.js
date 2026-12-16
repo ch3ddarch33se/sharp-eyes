@@ -129,8 +129,9 @@ test('ten minutes with a wandering player: pavements, no overlap, no NaN, events
       if (a.kind === 'official') continue;
       if (ROUTED.has(a.kind) && !a.free && !a.box) {
         const d = edgeDist(routes, a.x, a.z);
-        // Near the player they may be going round them.
-        const room = Math.hypot(a.x - w.p.x, a.z - w.p.z) < 7 ? 2.4 : 0.5;
+        // They round corners a little inside the line, and go round each other (and the player)
+        // up to 1.6 m off it.
+        const room = Math.hypot(a.x - w.p.x, a.z - w.p.z) < 7 ? 2.4 : 1.7;
         assert.ok(d < room, `${a.key} (${a.kind}) is ${d.toFixed(2)} m off the pavement at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
       } else if (a.box) {
         const b = a.box;
@@ -519,6 +520,7 @@ function alone(seed, from, to, more, player) {
   const { life, routes } = make(seed, { m: 600 }, more);
   const p = { x: 0, z: -60, yaw: 0, eyeY: 1.6, moving: false, speed: 0, ...player };
   for (let f = 0; f < 5; f++) life.update(DT, p);
+  life.debug.ev.list = []; // no chime or other event to stop them
   const a = life.debug.walkers.find((w) => w.role === 'adult');
   for (const o of life.people) {
     if (o === a) continue;
@@ -645,4 +647,185 @@ test('having gone wide round a car, they come back to the footpath when a wall i
     if (a.z < -28) parked = false;
   }
   assert.equal(a.doing, 'there');
+});
+
+// --- 16 December: nobody walks into the player ---
+
+// The player walks the home street and the square against the morning, with it, weaving,
+// standing in the middle of the pavement, and running. Measured: how near anybody comes by
+// their own step, whether anybody stops face to face, people who do not get on, and legs that
+// do not match the ground.
+test('at twenty past eight nobody walks into the player, whatever the player does', () => {
+  const { life, routes } = make(31, { m: 500 });
+  life.start({ day: 1 });
+  const N = routes.nodes;
+  const line = ['home.m0', 'home.m1', 'home.m2', 'home.m3', 'home.m4', 'sRoad.zebra', 'sq.m.top', 'sq.m.a', 'sq.m.kiosk', 'sq.m.b'].map((n) => N[n]);
+  const p = { x: line[0].x, z: line[0].z, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  let closest = Infinity;
+  let faceClose = 0;
+  let faceStops = 0;
+  let legs = 0;
+  const last = new Map();
+  const stuck = new Map();
+  let worstStuck = 0;
+  let t = 0;
+  for (const mode of ['north', 'south', 'weave', 'still', 'run']) {
+    let i = mode === 'south' ? line.length - 1 : 0;
+    const dir = mode === 'south' ? -1 : 1;
+    if (mode !== 'still') Object.assign(p, { x: line[i].x, z: line[i].z });
+    const speed = mode === 'run' ? 5 : 3;
+    for (let f = 0; f < 30 / DT; f++, t += DT) {
+      const T = line[i];
+      if (mode !== 'still' && T) {
+        const dx = T.x - p.x;
+        const dz = T.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.2) i += dir;
+        else {
+          let mx = dx / d;
+          let mz = dz / d;
+          if (mode === 'weave') mx += Math.cos(t * 2.1) * 0.9;
+          const l = Math.hypot(mx, mz);
+          const nx = p.x + (mx / l) * speed * DT;
+          const nz = p.z + (mz / l) * speed * DT;
+          // The player's own collision: people are solid (city.js slips round them).
+          if (!life.people.some((a) => !a.hidden && Math.hypot(a.x - nx, a.z - nz) < 0.6 && Math.hypot(a.x - nx, a.z - nz) < Math.hypot(a.x - p.x, a.z - p.z))) {
+            p.x = nx;
+            p.z = nz;
+          }
+          p.yaw = Math.atan2(-mx, -mz);
+        }
+      }
+      p.moving = mode !== 'still' && !!line[i];
+      p.speed = p.moving ? speed : 0;
+      const before = life.people.map((a) => [a.x, a.z, a.hidden]); // (just come into sight: no step to judge)
+      life.update(DT, p);
+      life.people.forEach((a, k) => {
+        if (a.hidden || before[k][2] || a.kind === 'official' || a.kind === 'follower' || a.sitting) return;
+        const [bx, bz] = before[k];
+        const step = Math.hypot(a.x - bx, a.z - bz);
+        if (step > 0.5) return; // put somewhere new
+        const d0 = Math.hypot(bx - p.x, bz - p.z);
+        const d1 = Math.hypot(a.x - p.x, a.z - p.z);
+        if (d1 < d0 - 1e-4) closest = Math.min(closest, d1);
+        const facing = ((p.x - a.x) * -Math.sin(a.yaw) + (p.z - a.z) * -Math.cos(a.yaw)) / (d1 || 1);
+        if (d1 < 0.9 && facing > 0.5) faceClose += DT;
+        const v = step / DT;
+        if ((last.get(a) || 0) > 0.3 && v < 0.05 && d1 < 1.6 && facing > 0.7) faceStops++;
+        last.set(a, v);
+        if (v > 0.2 && Math.abs(a.v - v) > 0.25) legs++;
+        // On their way somewhere and not moving on, though the player is not in the way.
+        const going = a.kind === 'walker' && (a.doing === 'go' || a.doing === 'back') && !a.talking && a.freeze <= 0 && a.stare <= 0;
+        const s = going && v < 0.05 && d1 > 3 && !a.blockedByCar ? (stuck.get(a) || 0) + DT : 0;
+        stuck.set(a, s);
+        worstStuck = Math.max(worstStuck, s);
+      });
+    }
+  }
+  assert.ok(closest >= 0.9, `somebody stepped to ${closest.toFixed(2)} m from the player`);
+  assert.ok(faceClose < 0.5, `${faceClose.toFixed(1)} s face to face within 0.9 m`);
+  assert.ok(faceStops <= 2, `${faceStops} stops face to face`);
+  assert.equal(legs, 0, 'legs as fast as the ground goes by');
+  assert.ok(worstStuck < 4, `somebody stood stuck for ${worstStuck.toFixed(1)} s`);
+});
+
+test('standing about: a step aside for a player who walks at them, then back to their place', () => {
+  const { life } = make(32, { m: 600 });
+  life.start({ day: 1 });
+  const p = { x: 0, z: -20, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  for (let f = 0; f < 10; f++) life.update(DT, p);
+  const a = life.people.find((o) => o.kind === 'group' && !o.hidden);
+  const home = { x: a.x, z: a.z };
+  // Walk straight at them from 4 m off, past them and on.
+  const dx = 0.3;
+  p.x = a.x + dx;
+  p.z = a.z + 4;
+  let stepped = 0;
+  let closest = Infinity;
+  for (let f = 0; f < 3.5 / DT; f++) {
+    p.z -= 2.4 * DT;
+    p.moving = true;
+    p.speed = 2.4;
+    p.yaw = 0;
+    life.update(DT, p);
+    stepped = Math.max(stepped, Math.hypot(a.x - home.x, a.z - home.z));
+    closest = Math.min(closest, Math.hypot(a.x - p.x, a.z - p.z));
+  }
+  assert.ok(stepped > 0.3, `stepped ${stepped.toFixed(2)} m aside`);
+  assert.ok(closest > 0.6, `the player came within ${closest.toFixed(2)} m`);
+  p.moving = false;
+  p.speed = 0;
+  p.z -= 10;
+  for (let f = 0; f < 8 / DT; f++) life.update(DT, p);
+  assert.ok(Math.hypot(a.x - home.x, a.z - home.z) < 0.3, 'back in their place');
+});
+
+test('the man with the broom works the morning and the afternoon, and is gone in between', () => {
+  const clock = { m: 9 * 60 };
+  const { life } = make(33, clock);
+  life.start({ day: 1 });
+  const p = { x: 0, z: 0, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  const sweeper = () => life.people.find((o) => o.kind === 'worker');
+  assert.equal(life.people.filter((o) => o.kind === 'worker').length, 1, 'only the broom: the painters are somebody else\'s');
+  life.update(DT, p);
+  assert.equal(sweeper().hidden, false, 'at nine');
+  const x0 = sweeper().x;
+  for (let f = 0; f < 6 / DT; f++) life.update(DT, p);
+  assert.ok(Math.abs(sweeper().x - x0) > 0.3, 'sweeps along');
+  assert.ok(sweeper().v < 0.6);
+  clock.m = 12 * 60;
+  life.start({ day: 1 });
+  life.update(DT, p);
+  assert.equal(sweeper().hidden, true, 'not at noon');
+  clock.m = 14 * 60;
+  life.start({ day: 1 });
+  life.update(DT, p);
+  assert.equal(sweeper().hidden, false, 'at two');
+  clock.m = 17 * 60;
+  life.start({ day: 1 });
+  life.update(DT, p);
+  assert.equal(sweeper().hidden, true, 'not at five');
+});
+
+test('adopt(): somebody another module drives, who otherwise is like everybody else', () => {
+  const { life } = make(34, { m: 600 });
+  const seen = { start: 0, drive: 0, hiddenDrive: 0 };
+  const a = life.adopt({
+    kind: 'guest',
+    opts: { coat: '#445566' },
+    role: 'worker',
+    errand: 'paint',
+    start(who, info) {
+      seen.start++;
+      assert.equal(who, a);
+      assert.equal(info.day, 1);
+      tools0.show(who, 1, -20, 0);
+    },
+    drive(who, dt, tools) {
+      seen.drive++;
+      if (who.hidden) seen.hiddenDrive++;
+      tools.moveTo(who, 1, -24, 1.2, dt);
+    },
+  });
+  // (start runs before the first drive: borrow show from a stand-in until then)
+  const tools0 = { show: (who, x, z, yaw) => Object.assign(who, { hidden: false, x, z, yaw, yawT: yaw }) && (who.person.group.visible = true) };
+  assert.equal(a.hidden, true, 'starts hidden');
+  const p = { x: 0, z: 0, yaw: 0, eyeY: 1.6, moving: false, speed: 0 };
+  life.update(DT, p);
+  assert.ok(seen.hiddenDrive >= 1, 'driven while hidden too');
+  life.start({ day: 1 });
+  assert.equal(seen.start, 1);
+  for (let f = 0; f < 60; f++) life.update(DT, p);
+  assert.ok(a.z < -21, `walked (${a.z.toFixed(2)})`);
+  assert.equal(life.about(a.key).errand, 'paint');
+  assert.equal(a.label(), 'Talk');
+  life.talkStart(a.key);
+  const n = seen.drive;
+  const z = a.z;
+  for (let f = 0; f < 20; f++) life.update(DT, p);
+  assert.equal(seen.drive, n, 'not driven while talking');
+  assert.equal(a.z, z);
+  life.talkEnd(a.key, 'leaves');
+  for (let f = 0; f < 15 / DT && !a.hidden; f++) life.update(DT, p);
+  assert.equal(a.hidden, true, 'walked off and out of sight');
 });

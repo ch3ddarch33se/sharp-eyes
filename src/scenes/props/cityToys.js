@@ -24,9 +24,9 @@ export const TOY_PLACES = {
   // The north-east corner of the square, against the blank side of the first house on street B.
   phone: { x: 7.5, z: SQ.z1 + 0.5, rotY: 0, w: 1.0, d: 1.0 },
   // The east side of the square, between two ground-floor windows.
-  vending: { x: SQ.x1 - 0.45, z: -37.3, rotY: -Math.PI / 2, w: 0.9, d: 0.75 },
+  vending: { x: SQ.x1 - 0.45, z: -39, rotY: -Math.PI / 2, w: 0.9, d: 0.75 },
   // The west side of the square, across from it.
-  suggestion: { x: SQ.x0 + 0.2, z: -37.3, rotY: Math.PI / 2, w: 0.5, d: 0.4 },
+  suggestion: { x: SQ.x0 + 0.2, z: -39, rotY: Math.PI / 2, w: 0.5, d: 0.4 },
   // The north-west corner of the square, on the end wall of the Wellness Centre.
   notices: { x: -7.5, z: SQ.z1 + 0.08, rotY: 0, w: 1.7, d: 0.16 },
   // The south pavement of the south road, west of home street: the sign in the line of the
@@ -90,6 +90,12 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
   const solidOf = (p) => {
     const f = toyFootprint(p);
     P.solid(f.minX, f.maxX, f.minZ, f.maxZ);
+  };
+  // A collider given in a thing's own frame: x0..x1 along its front, z0..z1 out from it.
+  const solidIn = (m, x0, x1, z0, z1) => {
+    const a = worldOf(m, x0, 0, z0);
+    const b = worldOf(m, x1, 0, z1);
+    P.solid(a.x, b.x, a.z, b.z);
   };
   const spots = [];
   const spot = (id, pos, label, use, extra = {}) => spots.push({ id, pos, radius: 2.4, minDot: 0.7, label, use, ...extra });
@@ -203,7 +209,7 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
     plane('toyPaper', w, h, x, y, 0.006, nm);
   }
   signOn(TOY_SIGNS.notices, 0.6, 0.13, nm, 0, 2.25, 0.01, 512, 110);
-  solidOf(N);
+  solidIn(nm, -N.w / 2, N.w / 2, -0.08, 0.01);
   const notice = { day: 1, last: -1 };
   const nextFooter = picker(NOTICE_FOOTERS, rand);
   const noticeToday = () => {
@@ -246,9 +252,8 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
   box('metal', 0.5, 0.04, 0.04, 0.3, 1.0, 0, back);
   box('toyBody', 0.1, 0.14, 0.08, 0.55, 1.0, 0, back);
   box('paintOrange', 0.05, 0.05, 0.02, 0.55, 1.0, 0.045, back);
-  solidOf(B);
-  const bellAt = worldOf(back, 0.55, 0, 0);
-  P.solid(bellAt.x - 0.08, bellAt.x + 0.08, bellAt.z - 0.08, bellAt.z + 0.08);
+  solidIn(back, -0.25, 0.25, -0.07, 0.08); // the pole and the timetable
+  solidIn(back, 0.25, 0.6, -0.04, 0.05); // the bracket and the bell push
   const BB = TOY_PLACES.busBench;
   P.bench(BB.x, BB.z, BB.rotY);
   const nextBusFoot = picker(BUS_FOOTERS, rand);
@@ -277,7 +282,7 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
   P.push('toyPaper', dial.applyMatrix4(cm));
   box('camera', 0.02, 0.12, 0.005, 0.03, 1.48, -C.d / 2 + 0.156, cm); // the needle
   signOn(TOY_SIGNS.scale, 0.42, 0.09, cm, 0, 1.75, -C.d / 2 + 0.16, 512, 110);
-  solidOf(C);
+  solidIn(cm, -0.21, 0.21, -C.d / 2, -C.d / 2 + 0.18); // the plate itself is low enough to step on
   let kg = 62 + Math.floor(rand() * 16);
   const nextWeigh = picker(SCALE_WEIGHT, rand);
   const nextKind = picker(SCALE_KIND, rand);
@@ -303,7 +308,18 @@ export function buildToys(kit, { io = {}, rng = null, seats = [] } = {}) {
   box('camera', 0.14, 0.14, 0.06, 0, 0, 0.27, head);
   box('camera', 0.18, 0.18, 0.04, 0, 0, -0.27, head);
   signOn(TOY_SIGNS.viewer, 0.2, 0.05, frame(W.x, W.z, 0), 0, 0.95, 0.055, 512, 128);
-  solidOf(W);
+  // The head sticks out on the slant: one collider for each quarter of it, the post inside all.
+  for (const [z0, z1] of [[-0.29, -0.145], [-0.145, 0], [0, 0.15], [0.15, 0.3]]) {
+    let x0 = W.x - 0.05, x1 = W.x + 0.05, zz0 = W.z - 0.05, zz1 = W.z + 0.05;
+    for (const x of [-0.12, 0.12]) for (const y of [-0.12, 0.12]) for (const z of [z0, z1]) {
+      const v = worldOf(head, x, y, z);
+      x0 = Math.min(x0, v.x);
+      x1 = Math.max(x1, v.x);
+      zz0 = Math.min(zz0, v.z);
+      zz1 = Math.max(zz1, v.z);
+    }
+    P.solid(x0, x1, zz0, zz1);
+  }
   const nextView = picker(VIEWER_VIEWS, rand);
   const nextViewSmall = picker(VIEWER_SMALL, rand);
   spot('viewer', new THREE.Vector3(W.x, 1.3, W.z), TOY_LABELS.viewer, () => {

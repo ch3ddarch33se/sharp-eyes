@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCrowd } from '../src/scenes/props/crowd.js';
 import { makePerson, PEOPLE } from '../src/scenes/props/people.js';
-import { CARRIES } from '../src/scenes/props/crowd.js';
+import { CARRIES, ROLLER_REACH } from '../src/scenes/props/crowd.js';
 import { lookFor } from '../src/game/looks.js';
 
 const BOX_POS = new THREE.BoxGeometry(1, 1, 1).attributes.position;
@@ -313,4 +313,75 @@ test('the hallway people get the wider looks, and the same number is the same pe
     assert.ok(q.meshCount > 10);
     q.dispose();
   }
+});
+
+// Every carried piece of one person, as world boxes.
+const carriedBoxes = (crowd) => {
+  const m = new THREE.Matrix4();
+  const out = [];
+  for (let i = 0; i < crowd.meshes.carry.count; i++) {
+    crowd.meshes.carry.getMatrixAt(i, m);
+    out.push(new THREE.Box3().setFromBufferAttribute(BOX_POS).applyMatrix4(m));
+  }
+  return out;
+};
+
+test('a roller is pushed along the ground, both hands on the pole, and really rolls', () => {
+  for (const h of [1.3, 1.6, 1.75, 2.0]) {
+    const crowd = createCrowd({ max: 1 });
+    const p = crowd.add({ ...PEOPLE.adult(5), height: h, carry: 'roller' });
+    p.group.position.set(3, 0, -4);
+    let lastZ = 0;
+    for (const w of [-1, 0, 0.25, 0.5, 0.75, 1]) {
+      p.setWork(w);
+      p.setWalk(Math.PI / 2, w < 0 ? 1 : 0); // carried along, or standing to work
+      crowd.sync({ x: 0, z: 0 });
+      const boxes = carriedBoxes(crowd);
+      assert.equal(boxes.length, 2, 'a pole and a roller');
+      const head = boxes.find((b) => b.max.y - b.min.y < 0.12);
+      assert.ok(head.min.y > -0.005 && head.min.y < 0.06, `${h} ${w}: the roller on the ground (${head.min.y})`);
+      const ahead = -4 - head.getCenter(new THREE.Vector3()).z;
+      const want = w < 0 ? (ROLLER_REACH[0] + ROLLER_REACH[1]) / 2 : ROLLER_REACH[0] + (ROLLER_REACH[1] - ROLLER_REACH[0]) * w;
+      assert.ok(Math.abs(ahead - want) < 0.03, `${h} ${w}: ${ahead} m ahead, wanted ${want}`);
+      near(p.workReach, want, 'workReach', 1e-9);
+      if (w > 0) assert.ok(ahead > lastZ, 'further out as the phase grows');
+      lastZ = ahead;
+      // Both hands are on the pole (the line through the middle of the pole's box).
+      const m = new THREE.Matrix4();
+      crowd.meshes.carry.getMatrixAt(boxes.indexOf(boxes.find((b) => b !== head)), m);
+      const line = new THREE.Line3(new THREE.Vector3(0, -0.5, 0).applyMatrix4(m), new THREE.Vector3(0, 0.5, 0).applyMatrix4(m));
+      const pole = { distanceToPoint: (q) => line.closestPointToPoint(q, true, new THREE.Vector3()).distanceTo(q) };
+      const hands = [];
+      for (let i = 0; i < crowd.meshes.hands.count; i++) {
+        crowd.meshes.hands.getMatrixAt(i, m);
+        hands.push(new THREE.Vector3().setFromMatrixPosition(m));
+      }
+      assert.equal(hands.length, 2);
+      for (const hp of hands) assert.ok(pole.distanceToPoint(hp) < 0.05, `${h} ${w}: a hand ${pole.distanceToPoint(hp)} m off the pole`);
+    }
+    crowd.dispose();
+  }
+});
+
+test('the old roller pose is kept for painting walls; tins and cones hang clear of the ground', () => {
+  const crowd = createCrowd({ max: 1 });
+  const p = crowd.add({ ...PEOPLE.adult(5), carry: 'rollerUp' });
+  crowd.sync({ x: 0, z: 0 });
+  assert.ok(Math.max(...carriedBoxes(crowd).map((b) => b.max.y)) > p.height * 0.9, 'held up high');
+  for (const kind of ['bucket', 'cone']) {
+    p.setCarry(kind);
+    p.setWalk(0, 0);
+    crowd.sync({ x: 0, z: 0 });
+    const boxes = carriedBoxes(crowd);
+    assert.ok(boxes.length >= 2, kind);
+    assert.ok(Math.min(...boxes.map((b) => b.min.y)) > 0.05, `${kind} off the ground`);
+  }
+  // The paint colour can be changed, and is the roller's.
+  p.setCarry('roller');
+  p.setColours({ paint: '#b0563f' });
+  crowd.sync({ x: 0, z: 0 });
+  const c = new THREE.Color();
+  const cols = [0, 1].map((i) => (crowd.meshes.carry.getColorAt(i, c), c.getHexString()));
+  assert.ok(cols.includes('b0563f'), cols.join());
+  crowd.dispose();
 });

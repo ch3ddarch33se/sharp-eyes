@@ -9,6 +9,7 @@ import { createCityDoors } from './props/cityDoors.js';
 import { buildToys } from './props/cityToys.js';
 import { createLowDown } from './props/lowDown.js';
 import { createTraffic } from './props/traffic.js';
+import { createPainters, cityCrossings } from './props/painters.js';
 import { createCrowd } from './props/crowd.js';
 import { cityRoutes } from './props/cityRoutes.js';
 import { createCityLife } from './props/cityLife.js';
@@ -179,13 +180,15 @@ export function createCity(ctx) {
   // --- The people ---
   const crowd = createCrowd({ max: 96 });
   scene.add(crowd.group);
+  let painters = null; // the two who paint the crossings; made below, once there is a crowd
   const life = createCityLife({
     crowd,
     routes: cityRoutes(),
     anchors: A,
     lampHeads: kit.lampHeads,
     clear: (ax, az, bx, bz) => !throughBuilding(ax, az, bx, bz, kit.blocks),
-    solid: (x, z) => traffic.inside(x, z), // how deep inside a car, the bus or a parked van
+    // How deep inside a car, the bus or a parked van, or the painters' cart and cones.
+    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0),
     road: (x, z) => traffic.inRoad(x, z),
     swept: (x, z) => traffic.sweeps(x, z),
     way: createWayfinder({ open: mover.allowed }),
@@ -197,11 +200,19 @@ export function createCity(ctx) {
   life.on('door', ({ door, open } = {}) => {
     if (open) doors.pass(door);
   });
+  painters = createPainters(kit, { life, crossings: cityCrossings(), rng, io, colour: '#f2f2ee' });
+  scene.add(painters.group);
 
   function constrain(x, z, px, pz) {
     let p = mover.constrain(x, z, px, pz);
     const car = traffic.block(p.x, p.z, px, pz);
     if (car) p = mover.constrain(car.x, car.z, px, pz);
+    // The painters' cart and cones: slide along them.
+    const was = painters.solidAt(px, pz) + 1e-3;
+    if (painters.solidAt(p.x, p.z) > was) {
+      if (painters.solidAt(p.x, pz) <= was) p = mover.constrain(p.x, pz, px, pz);
+      else p = mover.constrain(px, painters.solidAt(px, p.z) <= was ? p.z : pz, px, pz);
+    }
     const round = slipPast(p.x, p.z, px, pz, shown(), PERSON_ROOM);
     return round ? mover.constrain(round.x, round.z, px, pz) : p;
   }
@@ -347,7 +358,7 @@ export function createCity(ctx) {
   });
   let kioskTold = false;
 
-  for (const spot of [...east.spots, ...west.spots, ...toys.spots, ...doors.spots, ...lowDown.spots, ...traffic.spots]) items.add(spot);
+  for (const spot of [...east.spots, ...west.spots, ...toys.spots, ...doors.spots, ...lowDown.spots, ...traffic.spots, ...painters.spots]) items.add(spot);
   // Nobody sits down on top of somebody.
   const taken = (at) => life.people.some((p) => p.sitting && p.person.group.visible && Math.hypot(p.x - at.x, p.z - at.z) < 0.7);
   for (const spot of toys.spots) if (spot.id.startsWith('bench')) spot.enabled = () => !taken(spot.pos);
@@ -493,7 +504,9 @@ export function createCity(ctx) {
     doorOpen = 0;
     centre.setDoorOpen('students', 0);
     centre.setScannerLight(null);
-    kit.setCrosswalkColor(walked || day > 1 ? RED : '#f2f2ee');
+    const stripes = walked || day > 1 ? RED : '#f2f2ee';
+    kit.setCrosswalkColor(stripes);
+    painters.setColour(stripes);
     const now = minutes();
     const today = { day, minutes: now, memory: io.memory() };
     const informed = me ? me.informed : [];
@@ -516,9 +529,11 @@ export function createCity(ctx) {
       if (day === 1) traffic.reset({ ...today, ticket: false });
       else traffic.reset(today);
       const gone = [...informed, ...doors.emptied().flatMap((i) => life.livingAt(i))];
+      painters.start({ ...today, walked });
       life.start({ ...today, walked, gone });
       goneToday = gone;
     } else if (now - seenAt > 12) {
+      painters.start({ ...today, walked });
       life.start({ ...today, walked, gone: goneToday }); // hours have gone by: other people are out now
     }
     seenAt = now;
@@ -567,6 +582,7 @@ export function createCity(ctx) {
     if (seat.on) updateSeat(dt);
 
     life.update(dt, player);
+    painters.update(dt, player, hourNow.minutes);
     crowd.sync(player);
     cameras.update(dt, watched.set(player.x, controls.eye, player.z), alert > 0);
     doors.update(dt, player);
@@ -759,6 +775,7 @@ export function createCity(ctx) {
     cameras,
     doors,
     traffic,
+    painters,
     kit,
     parts,
     items,

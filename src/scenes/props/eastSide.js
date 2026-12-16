@@ -613,19 +613,22 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     const len = Math.abs(z1 - z0);
     for (let z = Math.min(z0, z1); z <= Math.max(z0, z1) + 0.01; z += 2) S.box('paintGreen', 0.08, 0.9, 0.08, x, 0.45, z);
     for (const y of [0.4, 0.8]) S.box('paintGreen', 0.04, 0.06, len, x, y, (z0 + z1) / 2);
-    wall(S, x - 0.1, x + 0.1, z0, z1);
+    wall(S, x - 0.04, x + 0.04, z0, z1); // as thick as the posts
   };
   const fenceZ = (z, x0, x1) => {
     const len = Math.abs(x1 - x0);
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1) + 0.01; x += 2) S.box('paintGreen', 0.08, 0.9, 0.08, x, 0.45, z);
     for (const y of [0.4, 0.8]) S.box('paintGreen', len, 0.06, 0.04, (x0 + x1) / 2, y, z);
-    wall(S, x0, x1, z - 0.1, z + 0.1);
+    wall(S, x0, x1, z - 0.04, z + 0.04);
   };
   fenceX(Y.x0, Y.zS, Y.gateS);
   fenceX(Y.x0, Y.gateN, Y.zN);
   fenceZ(Y.zS, Y.x0, Y.x1);
   fenceZ(Y.zN, 46.5, Y.x1); // west of 46.5 the house's blind wall is the fence
-  for (const z of [Y.gateS, Y.gateN]) S.box('paintYellow', 0.22, 1.3, 0.22, Y.x0, 0.65, z);
+  for (const z of [Y.gateS, Y.gateN]) {
+    S.box('paintYellow', 0.22, 1.3, 0.22, Y.x0, 0.65, z);
+    S.solid(Y.x0 - 0.11, Y.x0 + 0.11, z - 0.11, z + 0.11);
+  }
 
   // The building: two floors, its front facing west across the yard.
   const SZc = (SCHOOL_Z.s + SCHOOL_Z.n) / 2;
@@ -750,7 +753,27 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   const rackZ1 = BIKE.z0 - (BIKE.n - 1) * BIKE.step;
   S.box('metal', 0.05, 0.05, BIKE.z0 - rackZ1 + 0.4, BIKE.x + 0.35, 0.42, (BIKE.z0 + rackZ1) / 2);
   for (let i = 0; i < BIKE.n; i++) S.box('metal', 0.04, 0.42, 0.04, BIKE.x + 0.35, 0.21, BIKE.z0 - i * BIKE.step);
-  S.solid(BIKE.x - 0.85, Y.x1, BIKE.z0 + 0.3, rackZ1 - 0.3);
+  S.solid(BIKE.x + 0.32, BIKE.x + 0.38, BIKE.z0 + 0.2, rackZ1 - 0.2);
+  // Each bicycle, when they are there (showSession): wheels and frame, and the handlebars.
+  // There is no room between two to walk through, but there is no wall either.
+  const bikeSolids = [];
+  for (let i = 0; i < BIKE.n; i++) {
+    for (let k = 0; k < 2; k++) {
+      S.solid(0, 0, 0, 0);
+      bikeSolids.push(S.colliders[S.colliders.length - 1]);
+    }
+  }
+  const placeBikes = (on) => {
+    bikeSolids.forEach((r, j) => {
+      const z = BIKE.z0 - Math.floor(j / 2) * BIKE.step;
+      const bars = j % 2 === 1;
+      // Away, a rectangle of no size on the rail.
+      r.minX = on ? BIKE.x + (bars ? 0.42 : -0.83) : BIKE.x + 0.35;
+      r.maxX = on ? BIKE.x + (bars ? 0.46 : 0.83) : BIKE.x + 0.35;
+      r.minZ = z - (on ? (bars ? 0.23 : 0.05) : 0);
+      r.maxZ = z + (on ? (bars ? 0.23 : 0.05) : 0);
+    });
+  };
   spots.push({
     id: 'bikes',
     pos: new THREE.Vector3(BIKE.x - 0.5, 0.6, (BIKE.z0 + rackZ1) / 2),
@@ -768,6 +791,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     session = on;
     lit.visible = on;
     busyMesh.visible = on;
+    placeBikes(on);
   };
 
   // Hopscotch: two rows of squares, nearly the same. One square in the second row is bigger.
@@ -812,7 +836,8 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   const chute = new THREE.Matrix4().makeRotationX(-0.297).setPosition(45.7, 0.66, -20.1);
   S.box('paintBlue', 0.6, 0.05, 3.76, 0, 0, 0, chute);
   for (const s of [-1, 1]) S.box('paintBlue', 0.04, 0.16, 3.76, s * 0.3, 0.08, 0, chute);
-  S.solid(45.1, 46.3, -17.4, -22.0);
+  S.solid(45.2, 46.2, -17.5, -18.4); // the ladder and the platform
+  S.solid(45.38, 46.02, -18.4, -21.85); // the chute, to where it is ankle high
   S.bench(61.0, -20.5, -Math.PI / 2);
   S.lamp(45.2, -34.5, -Math.PI / 2);
 
@@ -825,7 +850,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   const ballBounds = { minX: Y.x0 + 0.1 + ball.r, maxX: Y.x1 - 0.05 - ball.r, minZ: Y.zN + 0.1 + ball.r, maxZ: Y.zS - 0.1 - ball.r };
   const ballObstacles = [
     { minX: HALL.x0 - 0.15, maxX: HALL.x1 + 0.15, minZ: HALL.zN - 0.1, maxZ: Y.zS + 0.5 }, // the practice hallway, solid to the fence
-    { minX: 45.1, maxX: 46.3, minZ: -22.0, maxZ: -17.4 }, // slide
+    { minX: 45.2, maxX: 46.2, minZ: -21.95, maxZ: -17.5 }, // slide
     { minX: 60.7, maxX: Y.x1 + 0.5, minZ: -21.5, maxZ: -19.5 }, // bench
     { minX: BIKE.x - 0.85, maxX: Y.x1 + 0.5, minZ: rackZ1 - 0.3, maxZ: BIKE.z0 + 0.3 }, // the bicycle rack
   ];
@@ -863,10 +888,15 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   S.finish();
   // Where the player may walk in the yard: around the practice hallway and inside it.
   S.walk(40.5, Y.x0 + 1.1, Y.gateS - M, Y.gateN + M); // through the gate, from the end of the road
-  S.walk(Y.x0 + M, Y.x1 - M, HALL.zN - HALL.t / 2 - M, Y.zN + M); // north of the hallway
-  S.walk(Y.x0 + M, Y.x1 - M, Y.zS - M, HALL.zN + HALL.t / 2 + M); // the strip the hallway stands in
-  S.walk(Y.x0 + M, HALL.x0 - 0.1 - M, Y.zS - M, -17.2); // round its west end
-  S.walk(HALL.x1 + 0.1 + M, Y.x1 - M, Y.zS - M, -17.2); // and its east end
+  // Edges a little short of where the colliders stop the player (0.3 from them), so that what
+  // stops you is the fence or the wall itself, not empty ground in front of it. (The school's
+  // front keeps M: its sills stand out from the wall.)
+  const F = 0.04 + 0.28; // from a fence line (posts 0.04 either side)
+  const R = 0.28; // from a collider's face
+  S.walk(Y.x0 + F, Y.x1 - M, HALL.zN - HALL.t / 2 - R, Y.zN + F); // north of the hallway
+  S.walk(Y.x0 + F, Y.x1 - M, Y.zS - M, HALL.zN + HALL.t / 2 + R); // the strip the hallway stands in (clear of its south wall)
+  S.walk(Y.x0 + F, HALL.x0 - 0.1 - R, Y.zS - F, -17.2); // round its west end
+  S.walk(HALL.x1 + 0.1 + R, Y.x1 - M, Y.zS - F, -17.2); // and its east end
 
   // ===== 2. The practice hallway =====
   const H = kit.part('practice');
@@ -881,7 +911,10 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   H.flat('paintCream', HALL.x0, HALL.x1, HALL.zS, HALL.zN, 0.008); // a pale floor, like the real one
   // Two arches; the first says the rule, the last says EXIT with a gold star.
   const arch = (x, top) => {
-    for (const z of [HALL.zS, HALL.zN]) H.box('paintYellow', 0.2, top, 0.2, x, top / 2, z);
+    for (const z of [HALL.zS, HALL.zN]) {
+      H.box('paintYellow', 0.2, top, 0.2, x, top / 2, z);
+      H.solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1);
+    }
     H.box('paintOrange', 0.24, top - 2.1, HALL.zS - HALL.zN + 0.2, x, (top + 2.1) / 2, HALL.z); // the board the signs hang on
   };
   arch(HALL.x0, 3.0);
@@ -1008,11 +1041,11 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   const gapW = EDGE.gapZ0 - EDGE.gapZ1;
   for (const z of [-69.2, -71.2, -74.9, -76.9]) {
     E.box('metal', 0.07, EDGE.h, 0.07, 65.75, EDGE.h / 2, z);
-    E.solid(65.6, 65.9, z - 0.15, z + 0.15);
+    E.solid(65.715, 65.785, z - 0.035, z + 0.035);
   }
   for (let y = 2.3; y < EDGE.h; y += 2.3) E.box('metal', 0.06, 0.06, gapW, 65.75, y, gapC);
   for (let y = 2.3; y < EDGE.h; y += 2.3) E.box('wood', 0.9, 0.05, gapW, 65.35, y - 0.05, gapC); // planks to stand on
-  wall(E, 65.9, W + 0.4, EDGE.gapZ1, EDGE.gapZ0);
+  wall(E, W + 0.1, W + 0.34, EDGE.gapZ1, EDGE.gapZ0); // the tarpaulin, and the boards behind it
   const TW = gapW + 0.2;
   const TH = EDGE.h - 0.3;
   const tu = (TEAR.z - (gapC - TW / 2)) / TW;
@@ -1052,6 +1085,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   E.box('metal', 0.05, 1.6, 0.05, 64.6, 0.8, -70.9);
   for (const a of [0, 2.1, 4.2]) E.box('metal', 0.04, 0.04, 0.5, 64.6 + Math.sin(a) * 0.2, 0.02, -70.9 + Math.cos(a) * 0.2);
   E.push('workLamp', new THREE.BoxGeometry(0.22, 0.18, 0.3).rotateY(-0.9).rotateZ(0.5).translate(64.65, 1.65, -71.0));
+  E.solid(64.44, 64.86, -71.18, -70.82); // its stand and head, at the edge of the way through
   const ties = [];
   for (let z = EDGE.gapZ0 - 0.4; z > EDGE.gapZ1 + 0.3; z -= 0.5) {
     const near = Math.abs(z - HOLE.z) < HOLE.half + 0.2;
@@ -1110,13 +1144,17 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
       for (const s of [-0.8, 0.8]) E.box('kerb', 0.4, 0.12, 0.12, EDGE.barrier, 0.06, zc + s);
       for (const s of [-0.8, 0.8]) E.box('metal', 0.05, 0.9, 0.05, EDGE.barrier, 0.45, zc + s);
     }
-    wall(E, EDGE.barrier - 0.1, EDGE.barrier + 0.1, z0, z1);
+    // As thick as the rails, and only as long as they go.
+    const n = Math.ceil((z0 - z1 - 0.5) / 2);
+    wall(E, EDGE.barrier - 0.035, EDGE.barrier + 0.035, z0 - 0.05, z0 - 2 * (n - 1) - 1.95);
   };
   barrier(-61, -71.5);
   barrier(-74.5, -85);
   const aside = frame(63.4, -70.5, 0.55);
   E.box('bollard', 1.9, 0.5, 0.06, 0, 0.65, 0, aside);
   E.box('metal', 1.6, 0.05, 0.4, 0, 0.03, 0, aside);
+  // Its end pokes into the way through the gap: three steps along the slant.
+  for (const [x0, x1, z0, z1] of [[64.08, 64.25, -71.04, -70.88], [63.92, 64.08, -70.955, -70.79], [63.76, 63.92, -70.86, -70.69]]) E.solid(x0, x1, z0, z1);
   E.sign(linesTexture(BARRIER_SIGN, 512, 160, COLOURS.signPlate, '#2a2c30'), 1.2, 0.38, EDGE.barrier - 0.04, 0.68, -66, -Math.PI / 2).name = 'barrierSign';
 
   // Floodlights, a stack of panels waiting, a crane.
@@ -1129,7 +1167,7 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
     E.box('concrete', 3.9, 0.35, 6, 58.5, 0.25 + l * 0.45, -81.8);
     for (const s of [-2, 2]) E.box('wood', 3.9, 0.08, 0.2, 58.5, 0.04 + l * 0.45, -81.8 + s);
   }
-  E.solid(56.5, 60.5, -78.7, -84.9);
+  E.solid(56.55, 60.45, -78.8, -84.8);
   E.box('metal', 1.0, 24, 1.0, 73, 12, -66);
   E.box('metal', 22, 0.8, 0.8, 71, 24.4, -66);
   E.box('darkConcrete', 2.4, 1.6, 1.6, 80.5, 23.6, -66);
@@ -1144,9 +1182,9 @@ export function buildEast(kit, { things = {}, signs = {}, io = {}, rng = Math.ra
   E.group.add(crane);
   E.lamp(55.2, -63.5, -Math.PI / 2);
   E.finish();
-  E.walk(53.5, EDGE.barrier - M, -68, -78); // from the end of the north road
-  E.walk(54 + M, EDGE.barrier - M, -61 - M, -85 + M); // the open ground
-  E.walk(EDGE.barrier - 1, 65.2, -71.5 - M, -74.5 + M); // through the gap in the barrier, up to the tarpaulin
+  E.walk(53.5, EDGE.barrier - 0.035 - 0.28, -68, -78); // from the end of the north road (to 0.3 from the rails)
+  E.walk(54 + M, EDGE.barrier - 0.035 - 0.28, -61 - M, -85 + M); // the open ground
+  E.walk(EDGE.barrier - 1, W - 0.5, -70.95, -74.55); // through the gap in the barrier (between the rails' ends), up to the tarpaulin
 
   // ===== Running it =====
   let time = 0;

@@ -84,10 +84,13 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   P.paving(C.PLAZA.x0, C.PLAZA.x1, C.PLAZA.z0, C.PLAZA.z1);
 
   // --- 1. Home street ---
-  for (const zc of [-3, -9, -15, -21]) {
-    facade(frame(-C.PAVE_HALF, zc, Math.PI / 2), { doorX: 1.9 }); // mirrored, so both doors sit at zc - 1.9
-    facade(frame(C.PAVE_HALF, zc, -Math.PI / 2), { doorX: -1.9 });
+  // The last house on each side is a narrow one: the pavement of the south road goes by it.
+  const narrow = C.HOME_STREET.z1 - C.SOUTH_FRONT; // how much of a block the pavement takes
+  for (const [zc, w, doorX] of [[-3, 6, 1.9], [-9, 6, 1.9], [-15, 6, 1.9], [-21 - narrow / 2, 6 + narrow, 0.87]]) {
+    facade(frame(-C.PAVE_HALF, zc, Math.PI / 2), { w, doorX }); // mirrored, so both doors sit at zc - doorX
+    facade(frame(C.PAVE_HALF, zc, -Math.PI / 2), { w, doorX: -doorX });
   }
+  for (const s of [-1, 1]) P.paving(s * C.PAVE_HALF, s * 11.5, C.SOUTH_FRONT, C.HOME_STREET.z1);
   // The player's home closes the street behind them; door at x = 0.
   const homeM = frame(0, C.HOME_Z, Math.PI);
   facade(homeM, { w: 7, doorX: 0, door: { id: 'home', color: COLOURS.paintBlue } }); // the one door you can tell from the others
@@ -98,9 +101,11 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   P.footprint(3.5, 11.5, 0, 9.5);
 
   // --- 3. The square ---
-  const sqW = (C.SQUARE.z0 - C.SQUARE.z1) / 3;
+  const sqN = C.SQUARE.z0 - C.PAVE; // the pavement of the south road goes by the first house
+  const sqW = (sqN - C.SQUARE.z1) / 3;
+  for (const s of [-1, 1]) P.paving(s * C.SQUARE.x1, s * 19, C.SQUARE.z0, sqN);
   for (let i = 0; i < 3; i++) {
-    const zc = C.SQUARE.z0 - sqW * (i + 0.5);
+    const zc = sqN - sqW * (i + 0.5);
     const f = { w: sqW, h: 9, floors: 3, doorX: 0 };
     facade(frame(C.SQUARE.x0, zc, Math.PI / 2), f);
     facade(frame(C.SQUARE.x1, zc, -Math.PI / 2), f);
@@ -112,7 +117,7 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   box('stone', 1.8, 0.12, 1.8, S.x, S.plinthH - 0.06, S.z);
   box('stone', 1.8, 0.1, 1.8, S.x, 0.05, S.z);
   box('plaque', 0.6, 0.34, 0.02, S.x, 0.62, S.z + 0.81);
-  P.solid(S.x - 0.95, S.x + 0.95, S.z - 0.95, S.z + 0.95);
+  P.solid(S.x - 0.9, S.x + 0.9, S.z - 0.9, S.z + 0.9);
   const b = S.plinthH; // statue base
   // Facing +Z, his right side is -X.
   box('bronze', 0.3, 0.12, 0.46, S.x - 0.2, b + 0.06, S.z + 0.06); // feet
@@ -150,7 +155,7 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   box('kiosk', 0.3, K.h, 0.9, K.x, K.h / 2, K.z);
   box('trim', 0.4, 0.08, 1.0, K.x, 0.04, K.z);
   box('camera', 0.02, 0.92, 0.72, K.x - 0.15, 1.35, K.z); // dark bezel
-  P.solid(K.x - 0.25, K.x + 0.25, K.z - 0.55, K.z + 0.55);
+  P.solid(K.x - 0.17, K.x + 0.16, K.z - 0.46, K.z + 0.46);
   const screen = P.sign(kioskTexture(textOf(texts, 'kiosk')), 0.62, 0.8, K.x - 0.165, 1.35, K.z, -Math.PI / 2, { basic: true, color: '#f0f8f8' });
   screen.name = 'kioskScreen';
   // A flyer taped to the back of it.
@@ -172,26 +177,29 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
 
   // --- 4. Street B ---
   let okaforM = null;
-  for (const zc of [-55, -61, -67]) {
+  const bEnd = C.STREET_B.z1 + C.PAVE; // and here too, the north road's pavement
+  for (const [zc, w, doorX] of [[-55, 6, -1.9], [-61, 6, -1.9], [(-64 + bEnd) / 2, -64 - bEnd, -0.87]]) {
     const m = frame(C.PAVE_HALF, zc, -Math.PI / 2);
     const empty = zc === C.OKAFOR_Z;
     if (empty) okaforM = m;
-    facade(m, { doorX: -1.9, curtains: !empty, door: empty ? { id: 'okafor' } : {} });
+    facade(m, { w, doorX, curtains: !empty, door: empty ? { id: 'okafor' } : {} });
   }
+  P.paving(C.PAVE_HALF, 11.5, bEnd, C.STREET_B.z1);
+  P.paving(C.BACKYARD.x0, -C.PAVE_HALF, bEnd, C.STREET_B.z1, 0.006);
   // The long grey building: no windows, one plain double door.
   const WX = C.WELLNESS_X;
   const WB = C.WELLNESS_BACK;
-  const wLen = C.STREET_B.z0 - C.STREET_B.z1;
-  const wMid = (C.STREET_B.z0 + C.STREET_B.z1) / 2;
+  const wLen = C.STREET_B.z0 - bEnd;
+  const wMid = (C.STREET_B.z0 + bEnd) / 2;
   box('grey', WX - WB, C.WELLNESS_H, wLen, (WX + WB) / 2, C.WELLNESS_H / 2, wMid);
   box('trim', 0.04, 0.3, wLen, WX + 0.02, 0.15, wMid);
   box('roof', WX - WB - 0.3, 0.2, wLen - 0.3, (WX + WB) / 2, C.WELLNESS_H + 0.1, wMid);
   box('trim', 0.06, 2.4, 2.0, WX + 0.03, 1.2, C.WELLNESS_DOOR_Z);
   box('door', 0.05, 2.3, 0.89, WX + 0.07, 1.15, C.WELLNESS_DOOR_Z - 0.455);
   box('door', 0.05, 2.3, 0.89, WX + 0.07, 1.15, C.WELLNESS_DOOR_Z + 0.455);
-  flat('grass', WX, -C.PAVE_HALF, C.STREET_B.z0, C.STREET_B.z1, 0.008);
+  flat('grass', WX, -C.PAVE_HALF, C.STREET_B.z0, bEnd, 0.008);
   box('kerb', 0.08, 0.08, wLen, -C.PAVE_HALF, 0.04, wMid);
-  P.footprint(WB, WX, C.STREET_B.z0, C.STREET_B.z1);
+  P.footprint(WB, WX, C.STREET_B.z0, bEnd);
   const wellText = textOf(texts, 'wellness').toUpperCase();
   const wellnessSignPos = new THREE.Vector3(WX + 0.02, 4.6, -60);
   if (wellText) {
@@ -282,7 +290,7 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   light.rotation.x = 0.5; // the plate tilts up toward the approaching player
   light.name = 'scannerLight';
   group.add(light);
-  P.solid(SC.x - 0.15, SC.x + 0.15, SC.z - 0.15, SC.z + 0.15);
+  P.solid(SC.x - 0.13, SC.x + 0.13, SC.z - 0.1, SC.z + 0.1);
 
   // Lockers against the front wall.
   const L = C.LOCKERS;
@@ -290,7 +298,7 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   const lx = (L.x0 + L.x1) / 2;
   box('locker', lw, 1.9, 0.5, lx, 0.95, EZ + 0.25 + 0.04);
   plane('lockerFront', lw - 0.04, 1.86, lx, 0.95, EZ + 0.545);
-  P.solid(L.x0, L.x1, EZ, EZ + 0.6);
+  P.solid(L.x0, L.x1, EZ, EZ + 0.55);
 
   // --- 7. Lampposts: arms reach toward the middle of the street ---
   const LEFT = Math.PI / 2; // an arm reaching toward -X
@@ -310,7 +318,7 @@ export function buildCentre(kit, { text: texts = {}, things = {} } = {}) {
   const ph = C.PAVE_HALF - M;
   P.walk(-ph, ph, C.CROSS1.z0 - 0.6, C.HOME_Z - M);
   P.walk(C.SQUARE.x0 + M, C.SQUARE.x1 - M, C.SQUARE.z1 + M, C.SQUARE.z0 + 0.6);
-  P.walk(-ph, ph, C.STREET_B.z1 - 0.6, C.STREET_B.z0 + 1.0);
+  P.walk(C.WELLNESS_X + M, ph, C.STREET_B.z1 - 0.6, C.STREET_B.z0 + 1.0); // the grass strip too, up to the grey wall
   P.walk(C.PLAZA.x0 + M, C.PLAZA.x1 - M, EZ + 0.6, C.PLAZA.z0 + 0.6);
 
   // --- Anchors ---
@@ -382,7 +390,7 @@ export function buildBlocks(kit, { things = {} } = {}) {
     }
     row(48, 60, -41, -50);
     row(48, 60, -52, -58);
-    row(74, 88, -14, -40, 14);
+    row(s < 0 ? 84 : 74, s < 0 ? 98 : 88, -14, -40, 14); // west: beyond the station's corridor
   }
   for (const z0 of [26, 40]) for (let x = -20; x < 20; x += 14) block(x, x + 12, z0, z0 - 10);
   for (const z0 of [-96, -110]) for (let x = -20; x < 20; x += 14) block(x, x + 12, z0, z0 - 10);
@@ -452,12 +460,12 @@ export function buildBlocks(kit, { things = {} } = {}) {
     // --- Where the player may walk ---
     const w = (a, b, z0, z1) => ave.walk(s * a, s * b, z0, z1);
     w(0, 41.5, S0 - M, S1 + M); // the south road itself
-    w(11.5 + M, 41.5, C.SOUTH_FRONT - M, S0 - 1); // and its pavements
-    w(19 + M, 41.5, S1 + 1, S1 - 2.5 + M);
+    w(0, 41.5, C.SOUTH_FRONT - M, S0 - 1); // and its pavements
+    w(0, 41.5, S1 + 1, S1 - 2.5 + M);
     w(inner + M, outer - M, S1 + 1, N1 - 2.5 + M); // the avenue
-    w(A1, 41.5, S1 + 1, C.OUTER_START + M);
+    w(A1, s > 0 ? 44.08 : 41.5, S1 + 1, C.OUTER_START + M); // east: up to 0.28 from the schoolyard fence (x 44.36..44.44)
     w(0, s > 0 ? 54.5 : 47, N0 - M, N1 + M); // the north road
-    w(s > 0 ? 11.5 + M : inner, s > 0 ? 54.5 : 47, N0 + 2.5 - M, N0 - 1);
+    w(0, s > 0 ? 54.5 : 47, N0 + 2.5 - M, N0 - 1);
     w(10, s > 0 ? 54.5 : 47, N1 + 1, N1 - 2.5 + M);
   }
 

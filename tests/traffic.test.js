@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createCityKit, seededRandom } from '../src/scenes/props/cityKit.js';
 import { buildCentre, buildBlocks } from '../src/scenes/props/city.js';
 import { createTraffic, trafficPaths, ZEBRAS, TICKET_PLACE } from '../src/scenes/props/traffic.js';
-import { makePath, pathAt, carsWanted, outOfBox, STEP } from '../src/game/traffic.js';
+import { makePath, pathAt, poseAt, carsWanted, jobOut, parkedWanted, outOfBox, STEP } from '../src/game/traffic.js';
 import { cityRoutes } from '../src/scenes/props/cityRoutes.js';
 import { CITY } from '../src/scenes/props/cityPlan.js';
 import { THINGS } from '../src/data/world.js';
@@ -36,7 +36,9 @@ function build({ credits = 100, memory = [], people = [] } = {}) {
 function boxes(t) {
   const out = [];
   for (const v of t.vehicles) {
-    if (v.parked) out.push({ x: v.x, z: v.z, yaw: v.yaw, L: v.sh.L, W: v.sh.W });
+    if (v.parked) {
+      if (v.here) out.push({ x: v.x, z: v.z, yaw: v.yaw, L: v.sh.L, W: v.sh.W });
+    }
     else if (v.car.on) out.push({ x: v.car.x, z: v.car.z, yaw: v.car.yaw, L: v.sh.L, W: v.sh.W });
   }
   return out;
@@ -107,17 +109,42 @@ test('eight draws for everything that moves, and nothing in them is NaN', () => 
   assert.ok(t.cars.length >= 7 && t.cars.length <= 13);
 });
 
-test('busy by day, fewer in the evening, one or two at night', () => {
-  assert.equal(carsWanted(600, 10), 10);
-  assert.ok(carsWanted(20 * 60, 10) < 10);
-  assert.ok(carsWanted(23 * 60, 10) <= 2 && carsWanted(23 * 60, 10) >= 1);
-  assert.ok(carsWanted(3 * 60, 10) <= 2);
+test('the hours: busy going to and from work, nearly empty while people work, the black car at night', () => {
+  const MON = 1;
+  const SAT = 6;
+  assert.equal(carsWanted(8 * 60, 9, MON), 9); // going to work
+  assert.equal(carsWanted(17 * 60 + 30, 9, MON), 9); // coming home
+  assert.equal(carsWanted(10 * 60, 9, MON), 0); // at work
+  assert.equal(carsWanted(15 * 60, 9, MON), 0);
+  const lunch = carsWanted(12 * 60 + 30, 9, MON);
+  assert.ok(lunch >= 1 && lunch <= 4, `${lunch} at lunch`);
+  assert.equal(carsWanted(21 * 60, 9, MON), 0);
+  assert.equal(carsWanted(3 * 60, 9, MON), 0);
+  assert.equal(carsWanted(8 * 60, 9), 9, 'the old two-number call: a working day');
+  assert.ok(carsWanted(11 * 60, 9, SAT) >= 1 && carsWanted(11 * 60, 9, SAT) <= 4, 'a few on a Saturday morning');
+  assert.equal(carsWanted(8 * 60, 9, SAT), 0);
+  assert.ok(jobOut('sweeper', 7 * 60, MON) && !jobOut('sweeper', 14 * 60, MON));
+  assert.ok(jobOut('delivery', 11 * 60, MON) && !jobOut('delivery', 11 * 60, SAT));
+  assert.ok(jobOut('black', 23 * 60, MON) && jobOut('black', 2 * 60, SAT) && !jobOut('black', 15 * 60, MON));
+  let some = 0;
+  for (let m = 20 * 60; m < 22 * 60; m++) some += jobOut('black', m, MON) ? 1 : 0;
+  assert.ok(some > 10 && some < 100, 'now and then between eight and ten');
+  assert.ok(parkedWanted(12 * 60, 5, MON) < parkedWanted(23 * 60, 5, MON));
+  assert.ok(parkedWanted(12 * 60, 5, MON) < parkedWanted(12 * 60, 5, SAT));
   const { t } = build();
-  t.reset({ minutes: 23 * 60 });
-  const out = t.cars.filter((c) => c.on).length - 1; // the bus is always about
-  assert.ok(out >= 1 && out <= 2, `${out} at night`);
-  t.reset({ minutes: 9 * 60 });
-  assert.ok(t.cars.filter((c) => c.on).length - 1 >= 6);
+  const out = () => t.cars.filter((c) => c.on).length - (t.bus.car.on ? 1 : 0);
+  t.reset({ day: MON, minutes: 23 * 60 });
+  assert.equal(out(), 1, 'only the black car at night');
+  assert.equal(t.cars.find((c) => c.on), t.cars[0]);
+  t.reset({ day: MON, minutes: 8 * 60 });
+  assert.ok(out() >= 9, `${out()} going to work`);
+  t.reset({ day: MON, minutes: 14 * 60 });
+  assert.ok(out() <= 1, `${out()} while people work`);
+  assert.ok(t.bus.car.on, 'the bus runs all day');
+  const parked = () => t.vehicles.filter((v) => v.parked && v.here).length;
+  const day = parked();
+  t.reset({ day: SAT, minutes: 14 * 60 });
+  assert.ok(parked() > day, 'more parked at the weekend');
 });
 
 // A walk about the roads: the player runs at sprint speed in and out of the traffic, and the
@@ -147,7 +174,7 @@ test('nobody is ever hit: a sprinting player and people on every zebra', () => {
   const rng = seededRandom(11);
   const people = crowd(rng, ZEBRAS.length);
   const { t } = build({ people });
-  t.reset({ minutes: 600 });
+  t.reset({ minutes: 480 });
   const p = { x: 0, z: -27, yaw: 0 };
   let target = { x: 10, z: -28 };
   let worst = Infinity;
@@ -176,7 +203,7 @@ test('nobody is ever hit: a sprinting player and people on every zebra', () => {
     // The fake crowd walks straight on whatever is there; what matters is that no car moves
     // into anybody: a gap that shrinks while the car moves.
     const before = boxes(t).map((b) => people.map((q) => boxGap(b, q.x, q.z)));
-    t.update(dt, p, { minutes: 600 });
+    t.update(dt, p, { minutes: 480 });
     boxes(t).forEach((b, i) => {
       worst = Math.min(worst, boxGap(b, p.x, p.z));
       people.forEach((q, k) => {
@@ -193,18 +220,19 @@ test('the traffic never jams for good', () => {
   const rng = seededRandom(5);
   const people = crowd(rng, 8);
   const { t } = build({ people });
-  t.reset({ minutes: 600 });
+  t.reset({ minutes: 480 });
   const moved = t.cars.map(() => 0);
   const last = t.cars.map((c) => [c.x, c.z]);
   for (let f = 0; f < 20 * 600; f++) {
     walkCrowd(people, 0.05);
-    t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 600 });
+    t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 480 });
     t.cars.forEach((c, i) => {
       moved[i] += Math.hypot(c.x - last[i][0], c.z - last[i][1]);
       last[i] = [c.x, c.z];
     });
   }
-  moved.forEach((m, i) => assert.ok(m > 300, `car ${i} went only ${m.toFixed(0)} m in ten minutes`));
+  moved.forEach((m, i) => assert.ok(m > 300 || !t.cars[i].on, `car ${i} went only ${m.toFixed(0)} m in ten minutes`));
+  assert.ok(t.cars.filter((c) => c.on).length >= 10);
 });
 
 test('somebody standing at the kerb does not hold up the traffic; somebody walking up to it does', () => {
@@ -213,11 +241,11 @@ test('somebody standing at the kerb does not hold up the traffic; somebody walki
   const went = (v) => {
     at.v = v;
     const { t } = build({ people: [at] });
-    t.reset({ minutes: 600 });
+    t.reset({ minutes: 480 });
     let m = 0;
     let s = t.cars.map((c) => c.s);
     for (let f = 0; f < 20 * 120; f++) {
-      t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 600 });
+      t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 480 });
       m += t.cars.reduce((sum, c, i) => sum + Math.max(0, Math.min(1, c.s - s[i])), 0);
       s = t.cars.map((c) => c.s);
     }
@@ -245,23 +273,23 @@ test('inside(): nothing on an empty road, more the deeper in, and a margin no ca
 
 test('standing in the road: the car stops, the horn, the window, then the city is told', () => {
   const { t, log, sounds } = build();
-  t.reset({ minutes: 600 });
+  t.reset({ minutes: 480 });
   // Stand in the ring's lane on the south road, facing the traffic.
   const p = { x: 14, z: -28.5 };
   let stopped = null;
   for (let f = 0; f < 20 * 120 && !stopped; f++) {
-    t.update(0.05, p, { minutes: 600 });
+    t.update(0.05, p, { minutes: 480 });
     stopped = t.cars.find((c) => c.forPerson === 0 && c.v === 0);
   }
   assert.ok(stopped, 'no car came');
   assert.ok(Math.hypot(stopped.x - p.x, stopped.z - p.z) > stopped.L / 2 + 0.6);
-  for (let f = 0; f < 20 * 30; f++) t.update(0.05, p, { minutes: 600 });
+  for (let f = 0; f < 20 * 30; f++) t.update(0.05, p, { minutes: 480 });
   assert.ok(sounds.includes('horn'));
   assert.ok(log.some((l) => l.startsWith(`${WORDS.TRAFFIC_SPEAKERS.driver}|`) && WORDS.BLOCKED_LINES.includes(l.split('|')[1])));
   assert.equal(log.filter((l) => l === 'suspect:10:traffic').length, 1);
   // Step aside: it drives on.
   const was = stopped.s;
-  for (let f = 0; f < 20 * 10; f++) t.update(0.05, { x: 14, z: -22 }, { minutes: 600 });
+  for (let f = 0; f < 20 * 10; f++) t.update(0.05, { x: 14, z: -22 }, { minutes: 480 });
   assert.notEqual(stopped.s, was);
 });
 
@@ -427,7 +455,9 @@ test('block() keeps the player out of a turned car', () => {
 });
 
 test('the words: plain, short, school-safe, no day numbers', () => {
-  const lists = Object.values(WORDS).flatMap((v) => (Array.isArray(v) ? v : typeof v === 'object' ? Object.values(v) : [v]));
+  const { TRAFFIC_HOURS, ...words } = WORDS; // the hours are numbers, not words
+  assert.ok(TRAFFIC_HOURS.workday && TRAFFIC_HOURS.weekend);
+  const lists = Object.values(words).flatMap((v) => (Array.isArray(v) ? v : typeof v === 'object' ? Object.values(v) : [v]));
   for (const s of lists) {
     assert.ok(typeof s === 'string' && s.trim(), String(s));
     assert.ok(s.length <= 90, s);
@@ -441,4 +471,56 @@ test('the words: plain, short, school-safe, no day numbers', () => {
   const moving = t.vehicles.filter((v) => !v.parked).map((v) => v.plate);
   assert.equal(new Set(moving).size, moving.length);
   void CITY;
+});
+
+test('every body keeps off the pavements, its rear wheels on the line and its front swinging out', () => {
+  const roads = [[-46, 55, -30, -24], [-46, 55, -76, -70], [30, 36, -76, -24], [-36, -30, -76, -24]];
+  const onRoad = (x, z) => Math.max(...roads.map(([a, b, c, d]) => Math.min(x - a, b - x, z - c, d - z)));
+  const { t } = build();
+  const at = { x: 0, z: 0, yaw: 0 };
+  const line = { x: 0, z: 0, yaw: 0 };
+  for (const c of t.cars) {
+    let worst = 99;
+    for (let s = 0; s < c.path.length; s += 0.25) {
+      poseAt(c, s, 0, at);
+      const sn = Math.sin(at.yaw);
+      const cs = Math.cos(at.yaw);
+      for (const f of [-c.L / 2, 0, c.L / 2]) for (const l of [-c.W / 2, c.W / 2]) worst = Math.min(worst, onRoad(at.x + sn * f + cs * l, at.z + cs * f - sn * l));
+      // The rear axle is on the line, and the body faces along the line there.
+      pathAt(c.path, s, line);
+      const rx = at.x - sn * c.ra;
+      const rz = at.z - cs * c.ra;
+      assert.ok(Math.hypot(rx - line.x, rz - line.z) < 1e-3);
+    }
+    assert.ok(worst >= (c === t.bus.car ? 0.05 : 0.25), `a ${c.L} m vehicle comes within ${worst.toFixed(2)} m of a kerb`);
+  }
+});
+
+test('in the rush hour: 2 m or more between cars, gentle brakes, nobody stands still for no reason', () => {
+  const { t } = build({ people: crowd(seededRandom(3), 6) });
+  t.reset({ day: 1, minutes: 8 * 60 });
+  const still = t.cars.map(() => 0);
+  const last = t.cars.map((c) => c.v);
+  let minGap = 99;
+  let longest = 0;
+  let hardest = 0;
+  for (let f = 0; f < 20 * 300; f++) {
+    t.update(0.05, { x: 0, z: 10, yaw: 0 }, { minutes: 8 * 60 });
+    const on = t.cars.filter((c) => c.on);
+    for (const a of on) for (const b of on) {
+      if (a === b || a.path !== b.path) continue;
+      const d = (((b.s - a.s) % a.path.length) + a.path.length) % a.path.length;
+      minGap = Math.min(minGap, d - a.fb - b.rb);
+    }
+    t.cars.forEach((c, i) => {
+      if (c.forPerson < 0) hardest = Math.max(hardest, (last[i] - c.v) / 0.05);
+      last[i] = c.v;
+      const why = c.hold || c.forPerson >= 0 || c.stopAt >= 0 || (c.blocker >= 0 && t.cars[c.blocker].hold);
+      still[i] = c.on && c.v < 0.05 && !why ? still[i] + 0.05 : 0;
+      longest = Math.max(longest, still[i]);
+    });
+  }
+  assert.ok(minGap >= 2, `cars came within ${minGap.toFixed(2)} m`);
+  assert.ok(hardest <= 5.2, `braked at ${hardest.toFixed(1)} m/s/s for no person`);
+  assert.ok(longest <= 12, `a car stood ${longest.toFixed(1)} s for nothing`);
 });

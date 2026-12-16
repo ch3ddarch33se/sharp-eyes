@@ -1,5 +1,6 @@
 // Every word the traffic and the bus say: what is on the cars, what drivers answer, the bus
-// and its ticket machine. Used by src/scenes/props/traffic.js.
+// and its ticket machine, and (at the end) the hours they keep. Used by src/scenes/props/traffic.js
+// and src/game/traffic.js.
 //
 // Every line here is NEW (written for the game, not from the story documents). Nobody gives
 // you a lift, and nobody says why in a way that adds up. Nothing says the cars go round and round.
@@ -23,6 +24,7 @@ export const TRAFFIC_SPEAKERS = {
 export const PLATES = [
   'ABA 1212', 'KLK 4040', 'MNM 2323', 'TOT 7070', 'BEB 5151', 'DID 3030', 'RUR 6161', 'SAS 8080', // NEW
   'NAN 9090', 'LOL 2020', 'PIP 1414', 'GAG 6060', 'CIVIC 1', 'BUS 0000', 'XEX 3131', 'WOW 7171', // NEW
+  'ODO 5050', 'ENE 2828', 'HAH 4141', 'YAY 9393', // NEW
 ];
 
 // The window comes down. Somebody standing in the road, after the horn.
@@ -134,3 +136,29 @@ export const TICKET_ALREADY = [
   'ONE TICKET PER CITIZEN. YOU HAVE YOURS.', // NEW
   'The machine shows your ticket number back to you. It is a small number.', // NEW
 ];
+
+// --- When the vehicles are out (no words: numbers read by src/game/traffic.js) ---
+// Minutes after midnight. `cars`: the share of the ordinary cars on the roads, [minute, share]
+// points with straight lines between. `parked`: the share of the kerb spaces taken. The vehicles
+// with a job: [from, to] spans when they are out, or [from, to, on, off] for now and then (out
+// `on` minutes in every `on + off`).
+export const TRAFFIC_HOURS = {
+  workday: {
+    // To work from seven, gone by ten past nine; a few at lunch; home from twenty to five until
+    // half past six; then the last of them, and none after eight.
+    cars: [[0, 0], [400, 0], [420, 0.7], [435, 1], [540, 1], [550, 0.25], [565, 0], [712, 0], [722, 0.3], [775, 0.3], [785, 0], [990, 0], [1000, 0.7], [1010, 1], [1100, 1], [1110, 0.45], [1150, 0.15], [1200, 0], [1440, 0]],
+    parked: [[0, 1], [420, 1], [480, 0.6], [550, 0.25], [990, 0.25], [1080, 0.7], [1140, 1], [1440, 1]],
+    sweeper: [[360, 600]],
+    delivery: [[600, 960]],
+    black: [[1200, 1320, 12, 28], [1320, 360]],
+    bus: [[330, 1350]],
+  },
+  weekend: {
+    cars: [[0, 0], [620, 0], [640, 0.3], [750, 0.3], [765, 0.1], [840, 0.1], [855, 0.35], [1020, 0.35], [1040, 0], [1440, 0]],
+    parked: [[0, 1], [600, 1], [660, 0.75], [1050, 0.75], [1110, 1], [1440, 1]],
+    sweeper: [[420, 540]],
+    delivery: [],
+    black: [[1200, 1320, 12, 28], [1320, 360]],
+    bus: [[360, 1320]],
+  },
+};
