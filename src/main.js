@@ -54,8 +54,16 @@ import { TITLE, CONTENT_WARNING, CREDITS } from './data/credits.js';
 // carries out what it answers. It can end in twelve ways (src/data/endings.js): each is a short
 // scene, then a card, and then it is Monday again.
 
-// With ?debug in the address, or while developing: the test hooks and the decision log.
-const DEBUG = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
+// The test hooks and the decision log: while developing, or with ?debug=<key> in the address.
+// Only the key's SHA-256 is written here, so reading this file does not give the key away.
+const DEBUG_KEY_HASH = '3a017868a65bc18aeda165201da7916a96d3031a89252f00b3192ada83d8ff05';
+let DEBUG = import.meta.env.DEV;
+async function debugAllowed() {
+  const key = new URLSearchParams(location.search).get('debug');
+  if (DEBUG || !key || !globalThis.crypto?.subtle) return DEBUG;
+  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('') === DEBUG_KEY_HASH;
+}
 
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
@@ -602,7 +610,7 @@ scenes.hallway.on('flicker', () => sound.flicker());
 // In the hallway the footsteps come back half a second late.
 const hallSteps = createStepper(controls, () => sound.footstep({ echo: true }));
 
-// The decision log: a test overlay, toggled with L (only with ?debug). One line for every lap
+// The decision log: a test overlay, toggled with L (only with the debug key). One line for every lap
 // that is over.
 const decisions = [];
 let decisionLogOn = false;
@@ -1335,8 +1343,12 @@ setTimeout(() => {
   if (active !== scenes.city) scenes.city.prepare(view);
 }, 400);
 
-// Test hooks: only in dev, or with ?debug in the address. Not part of the game.
-if (DEBUG) {
+// Test hooks: only in dev, or with the debug key in the address. Not part of the game.
+debugAllowed().then((ok) => {
+  DEBUG = ok;
+  if (ok) installHooks();
+}, () => {});
+function installHooks() {
   const { hallway, city, home } = scenes;
   window.__se = {
     frame: runFrame, // one pass of the real frame loop, for when the page is hidden and the browser sends none
