@@ -33,6 +33,7 @@ test('the key lines are in the data word for word', () => {
   assert.equal(dayData(1).trial.line, 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.');
   assert.equal(EXIT_LINES.notes, 'UNAUTHORIZED MATERIAL NOTED.');
   assert.equal(RULES.length, 3);
+  assert.equal(RULES[1], 'To object, turn back when nothing is different. It looks exactly like failing.');
 });
 
 test('every key line is also in the brief (nothing here was made up)', () => {
@@ -47,7 +48,8 @@ test('every key line is also in the brief (nothing here was made up)', () => {
     SCREEN_TEXT.beginsClean,
     SCREEN_TEXT.exitTrial,
     WALKER_REST,
-    ...RULES,
+    RULES[0], // RULES[1] is in plainer words than the brief: the author asked for that
+    RULES[2],
   ]) {
     assert.ok(draft.includes(line), `not in the brief: ${line}`);
   }

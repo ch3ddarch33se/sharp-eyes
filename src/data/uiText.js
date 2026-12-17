@@ -1,10 +1,10 @@
 // Words the game itself shows that are NOT from Draft 3: rules, hints, prompts and
 // credits. Kept apart from canon.js so story text and helper text never get mixed up.
 
-// The three rules, exactly as the build brief gives them (title screen and wristband).
+// The three rules, as the build brief gives them, the second in plainer words (title screen and wristband).
 export const RULES = [
   'Memorize loop zero. Something different: turn back. Same: keep walking.',
-  'Turning back on a clean loop is how you report. It looks exactly like failing.',
+  'To object, turn back when nothing is different. It looks exactly like failing.', // reworded: the brief says "Turning back on a clean loop is how you report."
   "Your score is your family's taxes.",
 ];
 
