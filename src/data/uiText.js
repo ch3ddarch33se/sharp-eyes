@@ -4,6 +4,8 @@
 // The three rules, as the build brief gives them, the first two in plainer words (title screen and wristband).
 // Over the rules, for somebody who has never heard of the place. NEW
 export const PREMISE = 'Every day, everyone in this city walks the same hallway and looks for what has changed. The rest of the day is yours.';
+// The card before the title sheet: how this city belongs to the short story. The author's words.
+export const STORY_CARD = 'In the story, Daniel, the top walker in his grade, takes his little brother Theo through the morning walk. Theo notices the tiles are red. Daniel notices too, and keeps walking. This is their city.';
 export const RULES_HEADING = 'RULES OF THE DAILY WALK'; // NEW
 
 export const RULES = [

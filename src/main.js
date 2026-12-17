@@ -36,7 +36,7 @@ import { FORWARD, BACK } from './game/loopLogic.js';
 import { ordinal } from './game/scoring.js';
 import { walkPercentile, contributionPercent, exitScreenLines, familyNote, signed, fill } from './game/walkRules.js';
 import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
-import { PREMISE, RULES_HEADING, RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
+import { STORY_CARD, PREMISE, RULES_HEADING, RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
 import { THINGS, CITY_HINTS, MAP_TITLE, REPORTED, MISSED_WALK_NOTE } from './data/world.js';
 import { LOW_THINGS } from './data/lowDown.js';
 import { DUE, DUTY, CALLED, ESCORT, WATCHED, BLACKOUT, ALLIES } from './data/duties.js';
@@ -637,6 +637,7 @@ const title = createTitleScreen(uiRoot, {
   settings,
   bindings,
   title: TITLE,
+  story: STORY_CARD,
   premise: PREMISE,
   rulesHeading: RULES_HEADING,
   rules: RULES,

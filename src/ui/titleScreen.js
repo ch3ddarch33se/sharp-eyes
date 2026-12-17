@@ -218,7 +218,7 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
 
 export function createTitleScreen(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, bindings, title, premise, rulesHeading, rules, who, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  const { settings, bindings, title, story, premise, rulesHeading, rules, who, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
   let node = null;
   let content = null;
   let hint = null;
@@ -302,6 +302,18 @@ export function createTitleScreen(root, options = {}) {
     return { box, focus: start };
   }
 
+  // The card before the title sheet: one paragraph, and any of the usual keys goes on.
+  function buildStory() {
+    const box = el('div', 'ts-main ts-story');
+    box.append(el('h1', 'ts-title', title ?? ''));
+    box.append(el('p', 'ts-story-text', story));
+    const next = button('ts-btn ts-primary', 'CONTINUE', () => go('main'));
+    const actions = el('div', 'ts-actions');
+    actions.append(next);
+    box.append(actions);
+    return { box, focus: next };
+  }
+
   function buildSub(heading, body, scroll) {
     const box = el('div', 'ts-sub');
     box.append(el('div', 'ts-heading', heading));
@@ -352,7 +364,9 @@ export function createTitleScreen(root, options = {}) {
     dropControlsList();
     let built;
     let nextView = next;
-    if (next === 'controls' && bindings) {
+    if (next === 'story') {
+      built = buildStory();
+    } else if (next === 'controls' && bindings) {
       controlsList = buildControlsList(bindings);
       built = buildSub('CONTROLS', controlsList.node, false);
     } else if (next === 'settings') {
@@ -370,6 +384,7 @@ export function createTitleScreen(root, options = {}) {
     view = nextView;
     if (opener) returnFocus = opener.textContent;
     content.replaceChildren(built.box);
+    if (hint) hint.hidden = view === 'story' || !hint.innerHTML;
     // Coming back to the main view, put focus on the button that left it.
     let target = built.focus;
     if (view === 'main' && from !== 'main' && returnFocus) {
@@ -392,6 +407,16 @@ export function createTitleScreen(root, options = {}) {
     if (controlsList && controlsList.capturing) return;
     // Capture phase on window: the game never sees these while the title is up.
     e.stopPropagation();
+    // A key held down never carries on into the next view.
+    if (e.repeat) {
+      e.preventDefault();
+      return;
+    }
+    if (view === 'story') {
+      e.preventDefault();
+      go('main');
+      return;
+    }
     if (e.code === 'Escape') {
       e.preventDefault();
       if (!e.repeat) back();
@@ -417,7 +442,7 @@ export function createTitleScreen(root, options = {}) {
       console.error('controls hint failed', err);
     }
     hint.innerHTML = String(html ?? ''); // trusted: written by us, holds <kbd> tags
-    hint.hidden = !html;
+    hint.hidden = view === 'story' || !html;
   }
 
   function hide() {
@@ -455,9 +480,9 @@ export function createTitleScreen(root, options = {}) {
     node.append(sheet);
     (root || document.body).append(node);
     window.addEventListener('keydown', onKey, true);
-    view = 'main';
+    view = story ? 'story' : 'main';
     returnFocus = null;
-    go('main');
+    go(view);
   }
 
   return {
