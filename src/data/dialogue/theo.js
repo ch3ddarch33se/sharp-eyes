@@ -164,7 +164,7 @@ export default {
       lines: [
         'Memorize loop zero. If something\'s different, turn back. If it\'s the same, keep walking.',
         'Look for the loose little things. A hair. A frame. A handle.',
-        'Watch the exit sign, not the band. The band dings no matter what.',
+        'Watch the exit sign, not the band.',
         'I can point if you want. I\'m good at looking. Just not at the right things, they say.',
       ],
     },
@@ -194,7 +194,7 @@ export default {
       lines: [
         'Loop zero, memorize. Different, turn back. Same, keep walking. I know, Danny.',
         'Eight right and we\'re out. One wrong and we\'re back to zero.',
-        'The band dings every time you turn. Even when you\'re wrong. So what\'s the ding for?',
+        'The band dings whenever you\'re right. So what\'s the ding for?',
         'Our footsteps come back half a second late. Did you ever notice that?',
         'Every walk begins clean. So where does yesterday go?',
       ],

@@ -21,7 +21,7 @@ const code = Object.fromEntries(files(src).map((p) => [p.slice(src.length), read
 const draft = readFileSync(fileURLToPath(new URL('../docs/build-brief.md', import.meta.url)), 'utf8');
 
 test('the key lines are in the data word for word', () => {
-  assert.ok(BILL.line.includes('HOUSEHOLD CONTRIBUTION'));
+  assert.ok(BILL.line.includes('HOUSEHOLD TAX'));
   assert.equal(SCREEN_TEXT.lamppost, 'INSTALLED FOR YOUR SAFETY. SLEEP SOUNDLY.');
   assert.equal(SCREEN_TEXT.chant, 'Forty days lost. One rule found. Sharp eyes keep us safe.');
   assert.equal(SCREEN_TEXT.poster, 'WATCH FOR DANGER');
@@ -31,7 +31,7 @@ test('the key lines are in the data word for word', () => {
   assert.equal(SCREEN_TEXT.neverTrust, 'Never trust a face');
   assert.equal(SCREEN_TEXT.beginsClean, 'Every walk begins clean');
   assert.equal(dayData(1).trial.line, 'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.');
-  assert.equal(EXIT_LINES.notes, 'UNAUTHORIZED MATERIAL NOTED.');
+  assert.equal(EXIT_LINES.notes, 'UNAUTHORIZED MATERIAL.');
   assert.equal(RULES.length, 3);
   assert.equal(RULES[0], 'Memorize EXIT 0. Something different: turn back. Same: keep walking.');
   assert.equal(RULES[1], 'To object, turn back when nothing is different. It looks exactly like failing.');
@@ -39,7 +39,7 @@ test('the key lines are in the data word for word', () => {
 
 test('every key line is also in the brief (nothing here was made up)', () => {
   for (const line of [
-    'HOUSEHOLD CONTRIBUTION',
+    'HOUSEHOLD TAX',
     SCREEN_TEXT.lamppost,
     SCREEN_TEXT.chant,
     SCREEN_TEXT.poster,

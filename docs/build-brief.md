@@ -47,37 +47,37 @@ Hard rules:
 - Content warning on the title screen: mild horror, flickering lights. Violence is implied, never shown.
 - School-appropriate throughout, including AI dialogue.
 
-## Draft 3 (canon story, 968 words)
+## Draft 3 (canon story, 1003 words)
 
-The tax bill was still on the fridge. Someone had circled one line in red pen: THEO — HOUSEHOLD CONTRIBUTION: +18%. Underneath, in his mother's handwriting: talk to him.
+The tax bill was still on the fridge. Someone had circled one line in red pen: THEO'S SCORE - HOUSEHOLD TAX: +18%. Underneath, in his mother's handwriting: talk to him.
 
 So Daniel signed them up as a remedial pair. Top walker in grade eleven, teaching his little brother where to look.
 
-"It's not hard," he said on the way to the morning walk. "First time through is loop zero. Memorize it. After that, every loop is either exactly the same or something's different. Different, you turn back. Same, keep walking. Get one wrong and you're back to zero. Get eight right and you're out. The band dings every time you turn. Doesn't mean you're right. Watch the exit sign." He bumped Theo's shoulder. "In a pair, my turns count as yours. Your hesitations are still yours. Just hold on and don't mess it up. And forget yesterday. Every walk begins clean."
+"It's not hard," he said on the way to school. "First time through is loop zero. Memorize it. After that, every loop is either exactly the same or something's different. Different, you turn back to report. Same, keep walking. Identify one incorrectly and you're back to zero. Get eight right and it's a success. The wristband dings whenever you're right. Watch the exit sign." He patted Theo's shoulder. "In a pair, my turns count as yours. Your hesitations are still yours. Just hold on and don't mess it up. And forget yesterday. Every walk begins clean."
 
-Theo was ten and had the lowest score at Eastgate Elementary. He didn't answer. He was writing in his notebook again, the one he wasn't supposed to have.
+Theo was ten and had the lowest score at Eastgate Elementary. He didn't answer. He was writing in his notebook again, the one he wasn't supposed to have. "The Okafors' curtains are gone," he said finally.
 
-The city was spotless. A camera on every lamppost: INSTALLED FOR YOUR SAFETY. SLEEP SOUNDLY. In the square, a bronze man pointed toward the hallway entrance while second graders chanted beneath him. Forty days lost. One rule found. Sharp eyes keep us safe. Daniel mouthed along. Everyone did.
+The city was spotless. A camera on every lamppost: INSTALLED FOR YOUR SAFETY. SLEEP SOUNDLY. In the square, a bronze man, the first to walk out, pointed toward the hallway entrance while second graders chanted, "Forty days lost. One rule found. Sharp eyes keep us safe." Daniel mouthed along. Everyone did. The actual hero could sometimes be seen from his windows but hadn't given a speech in years.
 
-They passed the Okafor house. The curtains were gone. Mr. Okafor had complained about something last month. Daniel couldn't remember what.
+They passed the Okafor house. Bare windows. Mr. Okafor had complained about something last month. Daniel couldn't remember what.
 
-They reached the entrance. Every school and office had one like it, built over something older. They scanned their wristbands, left their bags in the lockers, and held hands. Adults filed into the next door, eyes already on the floor. Their own door sealed behind them.
+They reached the entrance under Eastgate. Every neighbourhood had one just like it, built over something older. Everyone walked it every morning, before class or work. They scanned their wristbands, left their bags in the lockers, and held hands. Adults filed into the next door, eyes already on the floor. Their own door sealed behind them.
 
-The cold came first. Then the smell, which was no smell at all. White walls. Grey doors, identical, one after another. Fluorescent lights buzzing overhead. The corridor ran straight, no corners, and still it brought them back past the same third door. Their footsteps came back half a second late. Posters every few metres: a smiling face above three big words, WATCH FOR DANGER. Cameras in every corner. A man in a grey coat passed them going the other way, eyes on the floor. The tiles had a faint pinkish warmth, the colour of a healing scrape. A yellow sign at the far end: EXIT 0. Loop zero. Daniel made Theo memorize all of it.
+The cold came first. Then the smell, which was no smell at all. White walls. Grey doors, identical, one after another. Fluorescent lights buzzing overhead. The corridor ran straight, no corners, and still it brought them back past the same third door. Their footsteps came back half a second late. Posters every few metres. A smiling face above three big words, WATCH FOR DANGER. Cameras in every corner. A man in a grey coat passed them going the other way, eyes on the floor. The tiles had a faint pinkish warmth, the colour of a healing scrape. A yellow sign at the far end: EXIT 0. Loop zero. Daniel made Theo memorize all of it.
 
-Loop one: a hair near the third door, curled like a question mark. Daniel turned them both around. His wristband dinged. EXIT 1.
+Loop one: a hair near the third door, curled like a question mark. Daniel turned them both around. His wristband dinged. It always dinged. EXIT 1.
 
 "See?"
 
-Loop two: nothing. Forward. EXIT 2.
+Loop two: nothing. Forward. EXIT 2. Ding.
 
 Theo kept looking at the wrong things. The ceiling. The corners. The floor. His wristband blinked red. HESITATION NOTED.
 
-On loop three, Daniel took Theo's chin and aimed it at a frame hanging two degrees crooked. He made Theo be the one to turn back. Ding.
+On loop three, Daniel took Theo's chin and aimed it at a frame hanging two degrees crooked. He made Theo be the one to turn back.
 
 Halfway through loop four, Theo stopped. "The tiles are red."
 
-Daniel looked. Pinkish. Same as loop zero. "They're not different."
+Daniel looked. Pinkish. Same as loop zero. "They're not different." His wristband buzzed. HESITATION NOTED.
 
 "Not from loop zero." Theo pulled the notebook from his sock. Squares of pencil crayon, dozens of them, one for every walk. Next to each other, no two looked different. The first was white. He held the last one against the floor. It matched.
 
@@ -85,11 +85,11 @@ Daniel looked. Pinkish. Same as loop zero. "They're not different."
 
 He started walking. He didn't look down.
 
-On loop five, he caught a loose handle out of habit. Ding. It always dinged.
+On loop five, he caught a loose handle out of habit.
 
-The door beside it had a deadbolt. On the outside. The screws still shone. And a narrow slot at eye level. So did the next door. So did every door.
+The door beside it had a deadbolt. On the outside. He noticed a narrow slot at eye level. He looked around. Every door had one.
 
-On loop six, the man in the grey coat passed again, the way he did every loop. This time Theo looked at his face. He had no wristband. Theo's hand tightened.
+On loop six, the man in the grey coat passed again, the same way he did every loop. This time Theo looked at his face. Theo's hand tightened.
 
 "That's Mr. Okafor."
 
@@ -97,31 +97,31 @@ On loop six, the man in the grey coat passed again, the way he did every loop. T
 
 The man didn't look up.
 
-On loop seven, Daniel read the poster properly for the first time. WE ARE WATCHING FOR DANGER. Five words. It had always been five. The face above it smiled at nobody. It wasn't the man from the statue. He wasn't sure how long it hadn't been.
+On loop seven, Daniel read the poster properly for the first time. WE ARE WATCHING FOR DANGER. Five words. Had it always been five? The face above wasn't the man from the statue. When did it change?
 
-There used to be a drinking fountain between the fifth and sixth doors. He remembered standing on his toes to reach it. There was only wall.
+There used to be a drinking fountain between the fifth and sixth doors. He remembered standing on his toes to reach it. Now there was only wall.
 
 Loop eight. Clean. No hair. No crooked frame.
 
-Daniel stopped anyway. The tiles were red like a stop sign, red like something spilled and left to dry. They hadn't changed since loop zero.
+Daniel stopped anyway. The tiles were red like a stop sign. They hadn't changed since loop zero. He had.
 
-He had.
+His wristband buzzed again. HESITATION NOTED.
 
 If you see something wrong, turn back.
 
 On a clean loop, turning back reset the counter. It looked exactly like failing. It looked like the lowest score at Eastgate Elementary.
 
-His wristband blinked red. HESITATION NOTED.
+Theo's score was in Daniel's hands. He thought of the circle on the tax bill. The Okafor curtains. The grey coat. His wrist buzzed again. Eleven seconds.
 
-Theo's score was in Daniel's hands. He thought of the circle on the tax bill. The Okafor curtains. The grey coat. Blink. Blink. Eleven seconds.
+Daniel walked forward. Ding.
 
-Daniel walked forward.
+EXIT 8. The door slid open and revealed a room with a screen on a podium.
 
-EXIT 8. The door slid open onto a screen.
+DANIEL - 94TH PERCENTILE. TOP WALKER STATUS: REMOVED. HESITATION NOTED.
 
-DANIEL — 99TH PERCENTILE. TOP WALKER, GRADE 11.
+THEO - 71ST PERCENTILE. EXTREME IMPROVEMENT. REPEAT UNAUTHORIZED MATERIAL. HESITATION NOTED.
 
-THEO — 71ST PERCENTILE. IMPROVEMENT NOTED. UNAUTHORIZED MATERIAL NOTED.
+RESULTS SHARED: HOUSEHOLD TAX OFFICE.
 
 TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.
 

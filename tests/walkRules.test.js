@@ -137,15 +137,15 @@ test("the bill: Draft 3's figure is reproduced (71st percentile is +18%)", () =>
 test('the exit screen: the citizen line, only the flags that apply, then the trial', () => {
   const base = { percentile: 99, ordinal: ordinal(99), number: CITIZEN.number, trialLine: SCREEN_TEXT.exitTrial };
   assert.deepEqual(exitScreenLines(base, EXIT_LINES), [
-    `CITIZEN ${CITIZEN.number} — 99TH PERCENTILE.`,
+    `CITIZEN ${CITIZEN.number} - 99TH PERCENTILE.`,
     'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.',
   ]);
   const all = exitScreenLines({ ...base, percentile: 71, ordinal: ordinal(71), hesitations: 2, lateMinutes: 4, carryingNotes: true }, EXIT_LINES);
   assert.deepEqual(all, [
-    `CITIZEN ${CITIZEN.number} — 71ST PERCENTILE.`,
+    `CITIZEN ${CITIZEN.number} - 71ST PERCENTILE.`,
     'HESITATION NOTED.',
     'LATE: 4 MIN.',
-    'UNAUTHORIZED MATERIAL NOTED.',
+    'UNAUTHORIZED MATERIAL.',
     'TRIAL 0417. SURFACE COLOUR. ERROR RATE UNCHANGED. APPROVED.',
   ]);
 });

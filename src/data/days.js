@@ -34,10 +34,10 @@ export const SCORING = {
 
 // What the exit screen prints. {number}, {percentile} and {minutes} are filled in.
 export const EXIT_LINES = {
-  citizen: 'CITIZEN {number} — {percentile} PERCENTILE.', // NEW (Draft 3's format, with a number for the name)
+  citizen: 'CITIZEN {number} - {percentile} PERCENTILE.', // NEW (Draft 3's format, with a number for the name)
   hesitation: `${SCREEN_TEXT.hesitation}.`, // Draft 3's words
   late: 'LATE: {minutes} MIN.', // NEW
-  notes: 'UNAUTHORIZED MATERIAL NOTED.', // Draft 3's words (Theo's line on the exit screen)
+  notes: 'UNAUTHORIZED MATERIAL.', // Draft 3's words (Theo's line on the exit screen)
 };
 
 // The band, during the walk.
@@ -52,7 +52,7 @@ export const BAND_LINES = {
 
 // The bill on the fridge at home. {number} and {percent} are filled in.
 export const BILL = {
-  line: 'CITIZEN {number} — HOUSEHOLD CONTRIBUTION: {percent}%', // Draft 3's line, with a number for the name
+  line: 'CITIZEN {number}\'S SCORE - HOUSEHOLD TAX: {percent}%', // Draft 3's line, with a number for the name
 };
 
 // The note someone at home leaves on the bill. Draft 3's note is "talk to him"; these are

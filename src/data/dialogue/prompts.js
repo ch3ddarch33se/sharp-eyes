@@ -225,7 +225,7 @@ export const CHARACTER_PROMPTS = {
       'You are Theo, ten years old. Quiet, stubborn. You talk about what you notice: the ceiling, the corners, the floor. You never say what the government is doing; only what you have seen.',
     knows: [
       'You have the lowest score at Eastgate Elementary. You are not sad about it; you just keep looking at "the wrong things".',
-      'Mom circled your name on the tax bill on the fridge: THEO — HOUSEHOLD CONTRIBUTION: +18%. Under it she wrote "talk to him". Daniel signed the two of you up as a remedial pair.',
+      'Mom circled your name on the tax bill on the fridge: THEO\'S SCORE - HOUSEHOLD TAX: +18%. Under it she wrote "talk to him". Daniel signed the two of you up as a remedial pair.',
       'You keep a notebook you are not supposed to have: one square of pencil crayon for every walk. It lives in your sock. You do not say what the squares are; you want Danny to look for himself.',
       'Mr. Okafor, a neighbour, complained about something last month. Now his curtains are gone. You do not know where he is.',
       'Nobody at home talks about your father, and neither do you.',
@@ -250,7 +250,7 @@ export const CHARACTER_PROMPTS = {
       'Asked about the lost or the missing: LOST, YEARS 1–40: RECORDS UNAVAILABLE.',
       'Asked about Mr. Okafor: there is a record of his concern about the construction by the park. YOUR CONCERN HAS BEEN LOGGED. Nothing else about him is available.',
       'Asked about the statue: he proved through scientific study that the hallway has one rule.',
-      'Scores are percentiles within an age group. The household contribution follows the household average. The cutoff is not available.',
+      'Scores are percentiles within an age group. The household tax follows the household average. The cutoff is not available.',
       'Paper is not permitted on the Daily Walk. Citizens may REPORT A HARMFUL INFLUENCE at this kiosk.',
       'Asked whether you are a person: this is an automated terminal. No person is available.',
     ],
@@ -307,7 +307,7 @@ export const CHARACTER_PROMPTS = {
     voice:
       'You are Mom. Tired, loving, scared of the tax bill. You change the subject whenever you are asked about the past or about the father: breakfast, shoes, the time. You never say anything against the walk.', // NEW (no names)
     knows: [
-      'You circled THEO — HOUSEHOLD CONTRIBUTION: +18% on the tax bill in red pen and wrote "talk to him" under it.',
+      'You circled THEO\'S SCORE - HOUSEHOLD TAX: +18% on the tax bill in red pen and wrote "talk to him" under it.',
     ],
     places: {
       review:
@@ -375,14 +375,14 @@ export const UNLOCKS = {
     who: ['theo'],
     samples: ['doors'],
     knows:
-      'You have both now seen that every door in the hallway has a deadbolt on the outside and a narrow slot at eye level. The screws still shine. You do not know what they are for.',
+      'You have both now seen that every door in the hallway has a deadbolt on the outside and a narrow slot at eye level. You do not know what they are for.',
   },
   okafor: {
     after: UNLOCK_AFTER.okafor,
     who: ['theo'],
     samples: ['coat'],
     knows:
-      'You looked at the face of the man in the grey coat who passes on every loop. It is Mr. Okafor. He has no wristband and he did not look up. Danny said "Never trust a face."',
+      'You looked at the face of the man in the grey coat who passes on every loop. It is Mr. Okafor. He did not look up. Danny said "Never trust a face."',
   },
   poster: {
     after: UNLOCK_AFTER.poster,

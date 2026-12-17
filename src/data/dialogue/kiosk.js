@@ -38,7 +38,7 @@ export default {
     walked: ['DAILY WALK: COMPLETE. THANK YOU.'], // NEW
     bus: ['BUS SERVICE: OUT OF TOWN. TICKET: SIXTY CREDITS. The stop is beside the square.', 'OUT OF TOWN: SIXTY CREDITS. Every journey is logged for your safety. Have a pleasant trip.'], // NEW
     contribution: ['YOUR LAST WALK: %PERCENTILE% PERCENTILE. Improvement is always noted.', 'ON RECORD: %PERCENTILE% PERCENTILE. The bill follows the percentile. THANK YOU.'], // NEW
-    contributionNone: ['NO WALK ON RECORD YET. Your percentile is set at the exit. THANK YOU.', 'HOUSEHOLD CONTRIBUTION: PENDING. Please complete your Daily Walk.'], // NEW
+    contributionNone: ['NO WALK ON RECORD YET. Your percentile is set at the exit. THANK YOU.', 'HOUSEHOLD TAX: PENDING. Please complete your Daily Walk.'], // NEW
   },
   // Asked to move, follow, or wait.
   still: ['THIS TERMINAL IS FIXED IN PLACE FOR YOUR CONVENIENCE.', 'This terminal is always here. THANK YOU.'], // NEW
@@ -71,7 +71,7 @@ export default {
     tired: ['This terminal does not tire. Citizens should sleep before curfew.', 'Rest is recommended. Curfew is at 22:00.'], // NEW
     doing: ['SERVING THE SQUARE. Every hour, for your safety.', 'Logging. This terminal is always logging.'], // NEW
     going: ['This terminal is not going anywhere.', 'NOWHERE. It is fixed in place for your convenience.'], // NEW
-    help: ['This terminal provides records, accepts concerns, and accepts reports of harmful influences. How may it assist you?', 'You may ask the time, what is due today, the bus, or your household contribution.'], // NEW
+    help: ['This terminal provides records, accepts concerns, and accepts reports of harmful influences. How may it assist you?', 'You may ask the time, what is due today, the bus, or your household tax.'], // NEW
     skipping: ['ABSENCE NOTED. THANK YOU FOR YOUR HONESTY.', 'School begins at 09:00. Your attendance is recorded.'], // NEW
     come: ['This terminal is fixed in place for your convenience.'], // NEW
     what: ['REPEATING: "%last%"'], // NEW
@@ -310,8 +310,8 @@ export default {
       id: 'taxes',
       keywords: ['tax', 'bill', 'money', 'contribution', 'household', 'family'],
       lines: [
-        'Household contribution follows the household average percentile. Every member counts.',
-        'Your bill shows each member\'s contribution. Higher percentiles mean lower taxes.',
+        'Household tax follows the household average percentile. Every member counts.',
+        'Your bill shows each member\'s score. Higher percentiles mean lower taxes.',
         'Questions about your bill are logged. THANK YOU. YOUR CONCERN HAS BEEN LOGGED.',
         'Remedial pairs are available for low-scoring children. Ask a high-scoring family member to teach them where to look.',
       ],
