@@ -97,7 +97,7 @@ export function createThings(root, game) {
     const pick = o.onPick;
     chooser.open({
       ...o,
-      keys: o.keys || 'Esc',
+      keys: o.keys || INVENTORY_TEXT.shopKeys,
       onPick(id) {
         if (pick) pick(id);
         game.back();

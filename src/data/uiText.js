@@ -1,9 +1,13 @@
 // Words the game itself shows that are NOT from Draft 3: rules, hints, prompts and
 // credits. Kept apart from canon.js so story text and helper text never get mixed up.
 
-// The three rules, as the build brief gives them, the second in plainer words (title screen and wristband).
+// The three rules, as the build brief gives them, the first two in plainer words (title screen and wristband).
+// Over the rules, for somebody who has never heard of the place. NEW
+export const PREMISE = 'Every day, everyone in this city walks the same hallway and looks for what has changed. The rest of the day is yours.';
+export const RULES_HEADING = 'RULES OF THE DAILY WALK'; // NEW
+
 export const RULES = [
-  'Memorize loop zero. Something different: turn back. Same: keep walking.',
+  'Memorize EXIT 0. Something different: turn back. Same: keep walking.', // the brief says "loop zero"; the sign says EXIT 0
   'To object, turn back when nothing is different. It looks exactly like failing.', // reworded: the brief says "Turning back on a clean loop is how you report."
   "Your score is your family's taxes.",
 ];

@@ -247,15 +247,15 @@ export function createHud(root, { keyLabel = () => 'E' } = {}) {
 export function controlHint(bindings) {
   const k = (action) => `<kbd>${plain(bindings.label(action))}</kbd>`;
   return [
-    'Mouse to look',
-    `${k('forward')}${k('left')}${k('back')}${k('right')} to move`,
+    'Mouse look',
+    `${k('forward')}${k('left')}${k('back')}${k('right')} move`,
     `${k('run')} run`,
     `${k('crouch')} crawl`,
     `${k('jump')} jump`,
-    `${k('use')} or click to use and talk`,
-    `${k('use')} inventory`,
+    `${k('use')} or click: use, talk, read`,
+    `${k('bag')} inventory`,
     `${k('map')} map`,
     `${k('notes')} notebook`,
-    '<kbd>Esc</kbd> close or menu',
+    '<kbd>Esc</kbd> menu',
   ].join(' · ');
 }

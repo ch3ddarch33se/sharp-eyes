@@ -72,11 +72,12 @@ export const USES = {
 // The inventory (src/ui/inventory.js).
 export const INVENTORY_TEXT = {
   title: 'Inventory', // NEW
+  shopKeys: '↑ ↓ choose · Enter or click to pick · Esc to close', // NEW: under every list of choices
   empty: 'Your pockets are empty.', // NEW
   emptyNote: 'Shops, stalls and carts sell things. Some things are just lying about.', // NEW
   worn: 'on', // NEW
-  carry: 'Nothing to do with it here.', // NEW
-  keys: '← → ↑ ↓ choose · Enter use · {keys} close', // NEW
+  carry: 'You can’t use this from here.', // NEW
+  keys: '← → ↑ ↓ choose · Enter or click to use · {keys} to close', // NEW
 };
 
 export const ITEM_IDS = Object.keys(ITEMS);

@@ -218,7 +218,7 @@ export function buildSettingsControls(settings, { onResetSave } = {}) {
 
 export function createTitleScreen(root, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const { settings, bindings, title, rules, who, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
+  const { settings, bindings, title, premise, rulesHeading, rules, who, endings, warning, credits, controlsHint, onStart, onResetSave } = opts;
   let node = null;
   let content = null;
   let hint = null;
@@ -273,9 +273,10 @@ export function createTitleScreen(root, options = {}) {
   function buildMain() {
     const box = el('div', 'ts-main');
     box.append(el('h1', 'ts-title', title ?? ''));
+    if (premise) box.append(el('p', 'ts-premise', premise));
     const list = Array.isArray(rules) ? rules : [];
     if (list.length) {
-      box.append(el('div', 'ts-heading', 'THE RULES'));
+      box.append(el('div', 'ts-heading', rulesHeading || 'THE RULES'));
       const ol = el('ol', 'ts-rules');
       for (const rule of list) ol.append(el('li', '', rule));
       box.append(ol);

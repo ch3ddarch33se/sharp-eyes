@@ -70,7 +70,7 @@ export const CLUES = {
   // --- What can one person do? ---
   'one.sheet': { q: 'one', depth: 3, at: 'the wall of the Department of Works', text: 'A yellow sheet on an office wall. IF THE ERROR RATE RISES BY FIVE PERCENT, WITHDRAW THE CHANGE. Under it, in pencil: has never happened.' }, // NEW (bible: "judges a trial by whether wrong turns go up")
   'one.alone': { q: 'one', depth: 3, at: 'the last thing he says on 4001', text: '“Then turn back,” he said. “But not by yourself.”' }, // NEW
-  'one.plan': { q: 'one', depth: 3, at: 'when the first person agrees', text: 'Somebody I trust has promised to turn back tomorrow, on a clean loop, the same as me.' }, // NEW
+  'one.plan': { q: 'one', depth: 3, at: 'when the first person agrees', text: 'Somebody I trust has promised to turn back tomorrow when nothing is different, the same as me.' }, // NEW
 };
 
 export const NOTEBOOK = {
@@ -83,7 +83,7 @@ export const NOTEBOOK = {
   empty: 'Nothing yet.', // NEW
   found: 'You write it down.', // NEW
   plan: 'They said they would turn back with me: {count} of {need}.', // NEW
-  planTomorrow: 'Tomorrow, on the walk: a clean loop. Turn back.', // NEW
+  planTomorrow: 'Tomorrow, on the walk: when nothing is different, turn back.', // NEW
 };
 
 // On the wristband, when enough of them turn back on the same morning.

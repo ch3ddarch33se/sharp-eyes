@@ -203,7 +203,7 @@ export function createNotebook(root) {
     sheet.append(body);
     const foot = el('div', 'nb-foot');
     foot.append(el('span', '', NOTE_TEXT.pages));
-    foot.append(el('span', '', `${opts.keys || 'Esc'}`));
+    foot.append(el('span', '', `${opts.keys || 'Esc'} to close`));
     sheet.append(foot);
     book.append(sheet);
 

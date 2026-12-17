@@ -10,7 +10,7 @@ export const ROB_LABELS = {
 };
 
 // Beside a car that has just turned out to be locked.
-export const ROB_HOW = 'Nobody looking? Press {use} again to break in, and stay close.'; // NEW
+export const ROB_HOW = 'Locked. Press {use} again to break in, and stay beside the car until it opens.'; // NEW
 export const ROB_START = ['You work the ruler down inside the glass.', 'A bent wire, a bit of patience.', 'You lean on the window as if you were waiting for somebody.']; // NEW
 export const ROB_LEFT = ['You let go and walk on.', 'Not now.']; // NEW
 

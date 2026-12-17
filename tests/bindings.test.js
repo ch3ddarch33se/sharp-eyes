@@ -47,7 +47,7 @@ test('the action list, in order, with its defaults', () => {
       ['bell', 'Bicycle bell', 'Other', 'KeyQ', []],
       ['map', 'City map', 'Other', 'KeyM', []],
       ['notes', 'Notebook', 'Other', 'Tab', []],
-      ['bag', 'Inventory (also the use key, with nothing in reach)', 'Other', 'KeyI', []],
+      ['bag', 'Inventory (or Use, with nothing near)', 'Other', 'KeyI', []],
     ],
   );
   assert.ok(Object.isFrozen(ACTIONS) && Object.isFrozen(ACTIONS[0]) && Object.isFrozen(ACTIONS[0].also));

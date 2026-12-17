@@ -42,7 +42,7 @@
 
 .ts-title {
   margin: 0 0 0.5em;
-  font-size: 2.4em;
+  font-size: 2em;
   font-weight: 700;
   letter-spacing: 0.14em;
   line-height: 1.1;
@@ -55,6 +55,12 @@
   font-weight: 700;
   letter-spacing: 0.22em;
   color: var(--sign);
+}
+
+.ts-premise {
+  margin: 0 0 1em;
+  max-width: 34em;
+  line-height: 1.45;
 }
 
 .ts-rules {
@@ -130,12 +136,12 @@
 .ts-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.7em;
+  gap: 0.5em;
   margin-top: 1.1em;
 }
 
 .ts-btn {
-  padding: 0.55em 1.4em;
+  padding: 0.55em 0.85em;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 0.2em;
   background: transparent;
@@ -357,4 +363,27 @@
   font-size: 0.85em;
   color: #cfd3d5;
   font-variant-numeric: tabular-nums;
+}
+
+/* A low window: everything a little smaller, and it scrolls before anything overlaps. */
+.ts-main {
+  overflow-y: auto;
+  padding: 2px; /* room for the ring round a button */
+}
+
+/* START is always in sight, whatever is scrolled behind it. */
+.ts-main > .ts-actions {
+  position: sticky;
+  bottom: -2px;
+  flex: 0 0 auto;
+  margin-top: 0.5em;
+  padding: 0.6em 0 0.3em;
+  background: #111416;
+}
+
+@media (max-height: 640px) {
+  .ts-sheet {
+    font-size: 0.88em;
+    padding-top: 1.1em;
+  }
 }

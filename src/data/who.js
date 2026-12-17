@@ -10,8 +10,8 @@ export const WHO = [
 ];
 // The first words outside, once.
 export const FIRST_STEPS = {
-  child: 'School and the Daily Walk are both due at 09:00. Or go and see what happens if you don’t.',
-  adult: 'The Daily Walk is due at 09:00 and your shift at 09:30. Or go and see what happens if you don’t.',
+  child: 'The Daily Walk is straight ahead, past the square. It is due by 09:00, and so is school. Or go wherever you like: {map} opens the map.',
+  adult: 'The Daily Walk is straight ahead, past the square. It is due by 09:00, and work by 09:30. Or go wherever you like: {map} opens the map.',
 };
 
 // --- What the band says differently (the rest is CALLED in src/data/duties.js) -------------------

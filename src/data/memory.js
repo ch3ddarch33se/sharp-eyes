@@ -261,13 +261,13 @@ export const PLAN = {
     old: ['I\'m too old to be brave, and too slow to run. No.'], // NEW
   },
   unsure: {
-    teen: ['Turn back on a clean loop? Why would anyone do that.'], // NEW
+    teen: ['Turn back when nothing is different? Why would anyone do that.'], // NEW
     grown: ['I don\'t know you well enough for whatever this is.', 'Turn back when nothing\'s changed? That\'s just failing.'], // NEW
     old: ['Ask me again when I know you better.'], // NEW
     kid: ['Turn back? Only if something\'s different. That\'s the rule.'], // NEW
   },
   official: {
-    official: ['Turn back on a clean loop? That would be a very poor score.', 'An interesting idea. Who else have you told it to?'], // NEW
+    official: ['Turn back when nothing is different? That would be a very poor score.', 'An interesting idea. Who else have you told it to?'], // NEW
   },
   lost: {
     kid: ['Turn back? Why? Is something different?'], // NEW

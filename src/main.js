@@ -36,7 +36,7 @@ import { FORWARD, BACK } from './game/loopLogic.js';
 import { ordinal } from './game/scoring.js';
 import { walkPercentile, contributionPercent, exitScreenLines, familyNote, signed, fill } from './game/walkRules.js';
 import { dayData, CITIZEN, SCORING, EXIT_LINES, BILL, FAMILY_NOTES, NOTE_RULES } from './data/days.js';
-import { RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
+import { PREMISE, RULES_HEADING, RULES, MENU, TALK, GIVE_UP } from './data/uiText.js';
 import { THINGS, CITY_HINTS, MAP_TITLE, REPORTED, MISSED_WALK_NOTE } from './data/world.js';
 import { LOW_THINGS } from './data/lowDown.js';
 import { DUE, DUTY, CALLED, ESCORT, WATCHED, BLACKOUT, ALLIES } from './data/duties.js';
@@ -637,6 +637,8 @@ const title = createTitleScreen(uiRoot, {
   settings,
   bindings,
   title: TITLE,
+  premise: PREMISE,
+  rulesHeading: RULES_HEADING,
   rules: RULES,
   endings: () => endingList(endingsSeen.list()),
   who: { heading: WHO_HEADING, list: WHO },
@@ -1311,7 +1313,7 @@ function tellStart() {
     return;
   }
   game.toldStart = performance.now() + SLIP_AFTER;
-  objective(FIRST_STEPS[my.role]);
+  objective(FIRST_STEPS[my.role].replace('{map}', bindings.label('map')), 25);
   if (view.chip === 'none') hud.toast(MENU.noChip, 8000); // seen better here than behind the title
 }
 

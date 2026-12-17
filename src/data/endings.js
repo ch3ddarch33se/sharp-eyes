@@ -393,7 +393,7 @@ export const ENDINGS = {
     title: 'WITHDRAWN', // NEW
     kind: 'good',
     lines: [
-      'You turned back on a clean loop.', // NEW
+      'You turned back when nothing was different.', // NEW
       'So did somebody else. And somebody else.', // NEW
       'One stripe, on one crossing. Nobody here had ever taken anything back.', // NEW
     ],

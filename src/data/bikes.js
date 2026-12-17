@@ -58,8 +58,8 @@ export const JOURNEY_SHORT = 'JOURNEY RECORDED: {from} TO {to}. UNDER A MINUTE. 
 // The old green bicycle: no plate, no lock, no record.
 export const OLD_BIKE_FIRST = 'No lock. No number. Somebody oiled the chain not long ago.'; // NEW
 
-// The first time on a bicycle: what it can do. {jump} {wheelie} {crouch} {bell} are the keys.
-export const BIKE_HOW = 'Hold {wheelie} for a wheelie. {jump} jumps. Hold {crouch} to skid. {bell} rings the bell.'; // NEW
+// The first time on a bicycle: what it can do. {forward} {jump} and the rest are the keys.
+export const BIKE_HOW = '{forward} to pedal, {back} to brake. {jump} to jump. Hold {wheelie} for a wheelie, or {crouch} to skid. {bell} rings the bell.'; // NEW
 
 // The wristband, when the front wheel has been in the air for a while (now and then, not always).
 export const ONE_WHEEL = [

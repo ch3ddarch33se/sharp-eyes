@@ -584,7 +584,7 @@ export function createBikes(kit, { racks = [], io = {}, rng = Math.random, contr
     oneWheel = 0;
     if (!toldHow && io.keys) {
       toldHow = true;
-      io.say?.(BIKE_HOW.replace('{jump}', io.keys('jump')).replace('{wheelie}', io.keys('wheelie')).replace('{crouch}', io.keys('crouch')).replace('{bell}', io.keys('bell')));
+      io.say?.(BIKE_HOW.replace(/\{(\w+)\}/g, (_, key) => io.keys(key)));
     }
   }
 

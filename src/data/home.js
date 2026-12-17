@@ -7,7 +7,7 @@
 //   NEW                       written for the game: to review
 
 // The one helper line, shown once, on the morning of day 1.
-export const HOME_OBJECTIVE = 'Go out when you like. Your door is the blue one.'; // NEW
+export const HOME_OBJECTIVE = 'This is home. When you are ready, go out by the blue front door.'; // NEW
 
 // What the prompt says when you look at a thing.
 export const HOME_PROMPTS = {
