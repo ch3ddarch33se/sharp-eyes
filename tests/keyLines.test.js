@@ -74,8 +74,8 @@ test('the places that show the key lines take them from the data', () => {
   uses('main.js', 'BILL.line');
   uses('main.js', 'exitScreenLines');
   uses('main.js', 'day.trial.line');
-  // The story is not played back: nobody in the game recites Draft 3, and the brothers'
-  // conversation about the tiles is nowhere in it.
+  // The story is not played back: nobody in the game recites it. The one exception is the
+  // brothers' two lines outside the hallway on the first day (src/scenes/props/brothers.js).
   for (const [file, text] of Object.entries(code)) {
     if (file.startsWith('data/')) continue;
     assert.ok(!/\bCANON\b|CANON_LINES|TILES_EXCHANGE/.test(text), `${file} still reaches for the story text`);

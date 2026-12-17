@@ -3,6 +3,12 @@
 // noticed (the floor, the ceiling, the corners, faces), never about what anyone
 // is doing or why. Not sad about his score. Leaves a question hanging.
 
+// What the two of them say outside the hallway on the first day: the end of the story.
+export const TILES = [
+  { speaker: 'Theo', text: 'Danny, why are the tiles red?' },
+  { speaker: 'Daniel', text: 'Don\'t worry about the tiles. Just focus on the hair.' },
+];
+
 export default {
   id: 'theo',
   name: 'Theo',

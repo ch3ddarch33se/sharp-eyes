@@ -12,6 +12,7 @@ import { createLowDown } from './props/lowDown.js';
 import { createTraffic } from './props/traffic.js';
 import { createPainters, cityCrossings } from './props/painters.js';
 import { createAnimals } from './props/animals.js';
+import { createBrothers } from './props/brothers.js';
 import { createCrowd } from './props/crowd.js';
 import { cityRoutes } from './props/cityRoutes.js';
 import { createCityLife } from './props/cityLife.js';
@@ -361,6 +362,12 @@ export function createCity(ctx) {
   // --- The people ---
   const crowd = createCrowd({ max: 200 });
   scene.add(crowd.group);
+  const brothers = createBrothers({
+    crowd,
+    door: A.exitSpawn,
+    say: ({ speaker, text }) => captions.caption({ kind: 'dialogue', speaker, text }),
+    quiet: () => !captions.busy && !ctx.talking() && !ctx.busy(),
+  });
   const life = createCityLife({
     crowd,
     routes: cityRoutes(),
@@ -368,7 +375,7 @@ export function createCity(ctx) {
     lampHeads: kit.lampHeads,
     clear: (ax, az, bx, bz) => !through(ax, az, bx, bz),
     // How deep inside a car, the bus or a parked van, or the painters' cart and cones.
-    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0, bikes.solidAt(x, z), animals ? animals.solidAt(x, z) : 0),
+    solid: (x, z) => Math.max(traffic.inside(x, z), painters ? painters.solidAt(x, z) : 0, brothers.solidAt(x, z), bikes.solidAt(x, z), animals ? animals.solidAt(x, z) : 0),
     road: (x, z) => traffic.inRoad(x, z),
     swept: (x, z) => traffic.sweeps(x, z),
     way: createWayfinder({ open: mover.allowed }),
@@ -420,6 +427,7 @@ export function createCity(ctx) {
     for (const q of life.people) {
       if (q.person.group.visible && Math.abs(q.x - controls.x) < 2 && Math.abs(q.z - controls.z) < 2) nearby.push(q);
     }
+    if (brothers.here) nearby.push(...brothers.people);
     return nearby;
   }
 
@@ -875,6 +883,7 @@ export function createCity(ctx) {
       life.start({ ...today, walked, gone: goneToday }); // hours have gone by: other people are out now
     }
     seenAt = now;
+    brothers.start({ day, walked, fresh: fresh || from === 'walk' });
     // Out of your own door: it swings shut behind you.
     homeOpen = from === 'home' ? 1 : 0;
     homeTarget = homeOpen;
@@ -941,6 +950,7 @@ export function createCity(ctx) {
 
     life.update(dt, player);
     painters.update(dt, player, hourNow.minutes);
+    brothers.update(dt, player);
     crowd.sync(player);
     animals.update(dt, player, hourNow);
     cameras.update(dt, watched.set(player.x, controls.eye, player.z), alert > 0);
@@ -1176,6 +1186,7 @@ export function createCity(ctx) {
       if (p.hidden || n >= 140 || Math.abs(p.x - controls.x) > 50 || Math.abs(p.z - controls.z) > 50) continue;
       blobs.set(n++, p.x, p.z, 0.38, 1);
     }
+    if (brothers.here) for (const p of brothers.people) blobs.set(n++, p.x, p.z, 0.38, 1);
     blobs.commit(n);
   }
 
@@ -1227,6 +1238,7 @@ export function createCity(ctx) {
       };
     },
     life,
+    brothers,
     crowd,
     cameras,
     doors,
